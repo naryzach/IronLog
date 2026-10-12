@@ -1,0 +1,62 @@
+# IronLog
+
+An Android workout tracker: build workouts, log weight and reps, see how to load the bar, and keep your data safe on a cloud service or your NAS.
+
+Kotlin, Jetpack Compose (Material 3), Room, DataStore, WorkManager, OkHttp. No account, no ads, no analytics: everything lives on your phone unless you set up a backup.
+
+## Features
+
+| | |
+|---|---|
+| **Exercise library** | About 900 built-in exercises: 70 hand-written ones with step-by-step instructions and tips, plus ~830 more from the open free-exercise-db dataset (muscles, equipment, instructions; see Credits). Every name follows one convention: the movement on top and the equipment on the line underneath ("Leg Press" / Machine), whether it came from Strong ("Leg Press (Machine)") or the library ("Machine Leg Press"); the stored name is never touched. Search by any words of the name, equipment or muscle, filter by muscle or equipment, create your own, star favourites, hide ones you never use. Your own and imported exercises are kept and enriched when they match a library entry. |
+| **Cartoon demos** | About 95% of the non-timed exercises have a looping cartoon animation, drawn from 113 movement patterns (squats, presses, rows, curls, olympic lifts, kettlebell work, core, plyometrics, 15 stretches...). Each is picked by an ordered set of name/equipment/muscle rules (`AnimationMatcher`), so a "Lat Pushdown" gets the cable pushdown and an "Incline Dumbbell Curl" gets the curl. 57 of them also have a **front view**: flip between Side and Front above the animation. Lying and bench movements (bench press, crunches, floor work) are side-view only, and foam rolling, cardio machines and a few odd gadgets have no demo. Attach your own GIF, image or video to any exercise (copied into the app and included in backups), or paste a link. |
+| **Muscle maps** | Front and back cartoon body charts highlight primary (red) and secondary (amber) muscles. The Stats tab reuses the chart as a training-load heat map. |
+| **Build workouts** | Routines (sets, rep range, rest) or an empty workout you fill in as you go. Adding an exercise: tap it in the picker (each row shows a small picture of the movement so you can tell versions apart) and it is added at once; press and hold to pick several, and two or more become a **superset** (done back to back, one rest after each round; link or unlink exercises later from the exercise menu). Sets start empty with last time's weight and reps shown faintly as placeholders: type over them, or tick the set to take them as they are. Swipe a set to the right to delete it (with Undo). Optional setting: take "previous" from the last time you did the *same workout* (same routine or name, like Chest day) and fall back to the exercise's last time. Reorder and remove exercises mid-workout, warm-up / drop / failure sets, notes, rest timer with vibration. |
+| **Load the bar** | Tap the scale icon next to a weight: a diagram shows exactly which plates go on each end of the barbell (or plate-loaded dumbbell), using only plates you own. Step to the next loadable weight with +/-. Configure bar weights and plate inventory in Settings (kg and lb kept separately), and tap a plate's color dot to match the plates in your gym. |
+| **Analytics** | Workouts and volume per week, streaks, estimated 1RM (Epley) and top-weight progress per exercise, rep records, live PR badges while you train, muscle balance heat map. |
+| **Import / export** | Full backup `.zip` (data + your media), JSON, and a per-set CSV. Imports JSON, zip and CSV, including other apps' CSVs (comma or semicolon separated; column names auto-detected and exercise names fuzzy-matched). Tested with a real Strong export: 703 workouts / 9,119 sets (2017-2026) imported with nothing skipped. Exercises that aren't in the library get muscles and a demo animation guessed from their name. Set notes and cardio distance are kept as exercise notes. |
+| **Layout** | Clean look (white or near-black surfaces, hairline-outlined cards, blue accent) in light and dark. Tabs: Today, History, a raised center Start button, Stats, More (Exercises, equipment, import/export, backup, appearance live under More). Today shows your next routine, a week strip of days trained, quick stats, routines and recent workouts. The exercise page has Demo / Muscles / History tabs. Opening a past workout shows a read-only summary (date and time, duration, volume, records, muscles worked, every set); the Edit button brings back the editable table, Done returns to the summary. |
+| **Focus mode** | Flip the target icon in a workout (or turn it on in More): logs one set at a time with big steppers and a Done button, then a full-screen rest countdown, and the next set is ready when it ends. A small + in the corner adds an exercise without leaving focus mode; supersets alternate between their exercises. The compact table stays the default. |
+| **Colors** | Settings > Appearance & colors: light / dark / system, Warm / Neutral / Pure (OLED black) backgrounds, and your own accent, secondary and muscle-highlight colors (presets or any hex). The whole app re-themes live. |
+| **Backup** | To a folder via the system picker (Google Drive, Dropbox, OneDrive, Nextcloud, local), or to any WebDAV server (Synology, QNAP, TrueNAS, Unraid, OpenMediaVault, Nextcloud). Manual, after every workout, daily or weekly (WorkManager, optionally Wi-Fi only), keep-last-N pruning, one-tap restore. |
+
+## Build and run
+
+Needs the Android SDK (API 35) and JDK 17+; the repo includes the Gradle wrapper.
+
+```
+gradlew.bat :app:assembleDebug        # APK: app/build/outputs/apk/debug/app-debug.apk
+gradlew.bat :app:assembleRelease      # APK: app/build/outputs/apk/release/app-release.apk (faster, see below)
+gradlew.bat :app:installDebug         # install on a connected device / emulator
+gradlew.bat :app:testDebugUnitTest    # 89 unit tests
+```
+
+Or open the folder in Android Studio. `IronLog.apk` in the project root is a ready-built release APK you can sideload. It is not debuggable, so it starts about 2.5x faster than `IronLog-debug.apk` (about 1.3 s vs 3.7 s cold start on the emulator) and is smaller (12.5 MB vs 19 MB). Both are signed with the local debug key, so either installs over the other and keeps your data, but only from the machine that holds that key.
+
+## Setting up backup
+
+**Google Drive / Dropbox / OneDrive / Nextcloud:** Settings > Backup > *Cloud service or folder* > Choose folder, and pick a folder from that provider in the system picker. IronLog never sees your cloud password; it only gets access to the folder you chose.
+
+**NAS:** enable WebDAV on the NAS (Synology: *WebDAV Server* package; QNAP: *WebDAV*; Nextcloud: `https://host/remote.php/dav/files/USER/`), then Settings > Backup > *NAS / WebDAV server*, enter the address, user and password, and press *Test connection & save*. The password is stored encrypted with a key in the Android Keystore and is excluded from Android's own backups. For a self-signed HTTPS certificate the app shows you the certificate fingerprint and lets you trust that one certificate; it never switches certificate checking off. Plain `http://` works on a home network (the app warns you).
+
+SMB-only NAS: any file-manager app that mounts SMB shares as a storage provider (e.g. Solid Explorer, CX File Explorer) appears in the folder picker, so you can still back up to the share.
+
+## Notes on the design
+
+- Weights are stored in kilograms; the display unit (kg / lb) is a setting, so switching never rewrites history. Dumbbell weights are per dumbbell.
+- Plate maths uses the fewest plates, heaviest closest to the collar (100 kg = 25 + 15 per side, the way competitions load).
+- The animations are procedural (2-bone IK skeletons driven by a few key poses) rather than bundled video, so they add almost nothing to the APK size and have no licensing baggage. They live in `ui/figure/` (`AnimsLegs`, `AnimsPush`, `AnimsPull`, `AnimsCore`, `AnimsPower`, `AnimsStretch`; each `FigureAnim` is one movement in one view). `FigurePreviewTest` renders contact sheets to `app/build/previews/`, checks that no limb leaves the canvas or sinks through the floor (`figure_problems.txt`), and `BodyPreviewTest` does the same for the muscle map.
+- Mapping an exercise to an animation: `data/io/AnimationMatcher.kt`. It is an ordered rule table, first match wins, with regression tests in `AnimationMatcherTest`. `ExerciseLibraryTest` writes `app/build/previews/uncovered.txt` (library entries with no demo) and `assignments.txt` (what every exercise got), which is the quickest way to audit a change.
+- Database changes: `AppDatabase` is versioned with explicit migrations (v2 added `supersetId` to workout exercises); schemas are exported to `app/schemas`. Backups and JSON exports carry the superset ids, and older files still import.
+- Exercise library changes: the library is `app/src/main/assets/exercise_library.json`, generated by `python tools/build_exercise_library.py path/to/exercises.json`. Bump `ExerciseSeed.VERSION` and installs re-sync (your favourites, hidden flags and attached media are preserved; built-in exercises get their animation re-picked, so matcher improvements reach them; your own exercises keep the animation you gave them).
+
+## Credits
+
+The extra exercises (names, muscles, equipment, instructions) come from [free-exercise-db](https://github.com/yuhonas/free-exercise-db) by yuhonas, released under the Unlicense (public domain). Only its text data is used; none of its images are bundled.
+
+## Not done / ideas
+
+- Direct Google Drive API sign-in and SMB/SFTP backup (the folder picker and WebDAV cover these in practice).
+- Cardio (distance/time) tracking, body-weight and measurements log, supersets inside saved routines (they work in workouts).
+- The rest timer only vibrates while the app is open; there is no background notification yet.
+- Release signing, ProGuard/R8 rules and a Play Store listing.

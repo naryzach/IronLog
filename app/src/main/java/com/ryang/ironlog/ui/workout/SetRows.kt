@@ -1,0 +1,287 @@
+package com.ryang.ironlog.ui.workout
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Scale
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ryang.ironlog.data.SetType
+import com.ryang.ironlog.data.TrackType
+import com.ryang.ironlog.data.WeightUnit
+import com.ryang.ironlog.data.db.ExerciseEntity
+import com.ryang.ironlog.data.db.SetEntity
+import com.ryang.ironlog.data.formatWeight
+import com.ryang.ironlog.domain.OneRepMax
+import com.ryang.ironlog.ui.components.FitText
+import kotlin.math.abs
+
+/** A small, dense numeric input - much easier to use in a table of sets than a full OutlinedTextField. */
+@Composable
+fun CompactField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "",
+    keyboardType: KeyboardType = KeyboardType.Number,
+    highlight: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val bg = if (highlight) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainerHighest
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.height(42.dp),
+        singleLine = true,
+        textStyle = TextStyle(
+            color = MaterialTheme.colorScheme.onSurface, fontSize = MaterialTheme.typography.bodyLarge.fontSize,
+            fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+        ),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        decorationBox = { inner ->
+            Box(
+                Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(10.dp)).background(bg).padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        if (value.isEmpty()) Text(placeholder, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), fontWeight = FontWeight.Medium)
+                        inner()
+                    }
+                    trailing?.invoke()
+                }
+            }
+        },
+    )
+}
+
+private fun sameDisplay(a: Double, b: Double) = abs(a - b) < 0.005
+
+/** Parses what the user typed, tolerating a decimal comma. */
+private fun parseNumber(text: String): Double? = text.trim().replace(',', '.').toDoubleOrNull()
+
+private fun displayText(value: Double): String = if (value == 0.0) "" else formatWeight(value)
+
+fun previousText(p: SetEntity?, unit: WeightUnit, track: TrackType?): String = when {
+    p == null -> "-"
+    track == TrackType.DURATION -> "${p.durationSec}s"
+    track == TrackType.BODYWEIGHT_REPS && p.weightKg == 0.0 -> "BW × ${p.reps}"
+    track == TrackType.BODYWEIGHT_REPS -> "+${formatWeight(unit.fromKg(p.weightKg))} × ${p.reps}"
+    else -> "${formatWeight(unit.fromKg(p.weightKg))} × ${p.reps}"
+}
+
+/** What an empty weight box suggests: last time's weight, else "BW" for bodyweight moves, else 0. */
+fun weightPlaceholder(p: SetEntity?, unit: WeightUnit, track: TrackType?): String = when {
+    p != null && p.weightKg > 0.0 -> formatWeight(unit.fromKg(p.weightKg))
+    track == TrackType.BODYWEIGHT_REPS -> "BW"
+    else -> "0"
+}
+
+/** What an empty reps (or seconds) box suggests. */
+fun repsPlaceholder(p: SetEntity?, track: TrackType?): String = when {
+    track == TrackType.DURATION -> p?.durationSec?.takeIf { it > 0 }?.toString() ?: "sec"
+    else -> p?.reps?.takeIf { it > 0 }?.toString() ?: "0"
+}
+
+fun isPersonalRecord(set: SetEntity, best: ExerciseBest?): Boolean {
+    if (best == null || !set.completed || set.type == SetType.WARMUP || set.weightKg <= 0 || set.reps <= 0) return false
+    val e1rm = OneRepMax.estimate(set.weightKg, set.reps) ?: 0.0
+    return set.weightKg > best.weightKg + 1e-6 || e1rm > best.e1rmKg + 1e-6
+}
+
+@Composable
+fun SetRow(
+    index: Int,
+    set: SetEntity,
+    previous: SetEntity?,
+    /** The numbers an empty set suggests (and takes when ticked): last time's, or the set before this one. */
+    placeholder: SetEntity?,
+    exercise: ExerciseEntity?,
+    unit: WeightUnit,
+    isPr: Boolean,
+    canShowPlates: Boolean,
+    onChange: (SetEntity) -> Unit,
+    onToggle: () -> Unit,
+    onDelete: () -> Unit,
+    onPlates: () -> Unit,
+) {
+    val track = exercise?.trackType ?: TrackType.WEIGHT_REPS
+    val showWeight = track != TrackType.DURATION
+
+    // Local text so typing "8." or clearing the field isn't fought by the database round-trip.
+    var weightText by remember(set.id) { mutableStateOf(displayText(unit.fromKg(set.weightKg))) }
+    var repsText by remember(set.id) { mutableStateOf(if (track == TrackType.DURATION) displayText(set.durationSec.toDouble()) else displayText(set.reps.toDouble())) }
+    // Pick up changes made elsewhere (plate sheet, unit switch, toggle autofill) - but never while the user is
+    // typing in the field: a stale database echo of an earlier keystroke would otherwise overwrite newer ones.
+    var weightFocused by remember { mutableStateOf(false) }
+    var repsFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(set.weightKg, unit, weightFocused) {
+        if (weightFocused) return@LaunchedEffect
+        val shown = unit.fromKg(set.weightKg)
+        if (!sameDisplay(parseNumber(weightText) ?: 0.0, shown)) weightText = displayText(shown)
+    }
+    LaunchedEffect(set.reps, set.durationSec, repsFocused) {
+        if (repsFocused) return@LaunchedEffect
+        val v = (if (track == TrackType.DURATION) set.durationSec else set.reps).toDouble()
+        if (!sameDisplay(parseNumber(repsText) ?: 0.0, v)) repsText = displayText(v)
+    }
+    val focusManager = LocalFocusManager.current
+
+    var menu by remember { mutableStateOf(false) }
+    val done = set.completed
+    val rowBg = if (done) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else MaterialTheme.colorScheme.surface.copy(alpha = 0f)
+
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(rowBg).padding(vertical = 3.dp, horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(Modifier.width(34.dp)) {
+            val typeColor = when (set.type) {
+                SetType.WARMUP -> MaterialTheme.colorScheme.tertiary
+                SetType.DROP -> MaterialTheme.colorScheme.secondary
+                SetType.FAILURE -> MaterialTheme.colorScheme.error
+                SetType.NORMAL -> MaterialTheme.colorScheme.onSurface
+            }
+            Box(
+                Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).clickable { menu = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (set.type == SetType.NORMAL) "$index" else set.type.short,
+                    fontWeight = FontWeight.Bold, color = typeColor,
+                )
+            }
+            DropdownMenu(menu, { menu = false }) {
+                SetType.entries.forEach { t ->
+                    DropdownMenuItem(
+                        text = { Text(t.label) },
+                        onClick = { menu = false; onChange(set.copy(type = t)) },
+                        trailingIcon = if (t == set.type) ({ Icon(Icons.Filled.Check, null) }) else null,
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text("Delete set", color = MaterialTheme.colorScheme.error) },
+                    leadingIcon = { Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                    onClick = { menu = false; onDelete() },
+                )
+            }
+        }
+
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            if (isPr) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.EmojiEvents, "Personal record", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.tertiary)
+                    Text(" PR", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelLarge)
+                }
+            } else {
+                FitText(
+                    previousText(previous, unit, track),
+                    MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant), minSize = 10.sp,
+                )
+            }
+        }
+
+        if (showWeight) {
+            CompactField(
+                value = weightText,
+                onValueChange = { raw ->
+                    val cleaned = raw.filter { it.isDigit() || it == '.' || it == ',' }
+                    weightText = cleaned
+                    onChange(set.copy(weightKg = unit.toKg((parseNumber(cleaned) ?: 0.0).coerceAtLeast(0.0))))
+                },
+                placeholder = weightPlaceholder(placeholder, unit, track),
+                keyboardType = KeyboardType.Decimal,
+                modifier = Modifier.width(if (canShowPlates) 92.dp else 72.dp).onFocusChanged { weightFocused = it.isFocused },
+                trailing = if (canShowPlates) ({
+                    Icon(
+                        Icons.Filled.Scale, "Show how to load this weight",
+                        Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onPlates).padding(4.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }) else null,
+            )
+        }
+        CompactField(
+            value = repsText,
+            onValueChange = { raw ->
+                val cleaned = raw.filter { it.isDigit() }.take(4)
+                repsText = cleaned
+                val n = cleaned.toIntOrNull() ?: 0
+                onChange(if (track == TrackType.DURATION) set.copy(durationSec = n) else set.copy(reps = n))
+            },
+            placeholder = repsPlaceholder(placeholder, track),
+            modifier = Modifier.width(if (showWeight) 60.dp else 100.dp).onFocusChanged { repsFocused = it.isFocused },
+        )
+        Box(
+            Modifier.size(40.dp).clip(RoundedCornerShape(10.dp))
+                .background(if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
+                .clickable { focusManager.clearFocus(); onToggle() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.Check, if (done) "Mark set not done" else "Mark set done",
+                tint = if (done) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            )
+        }
+    }
+}
+
+@Composable
+fun SetHeader(track: TrackType, unit: WeightUnit, canShowPlates: Boolean) {
+    val style = MaterialTheme.typography.labelMedium
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("SET", Modifier.width(34.dp), style = style, color = color, textAlign = TextAlign.Center)
+        FitText("PREVIOUS", style.copy(color = color, textAlign = TextAlign.Center), Modifier.weight(1f), minSize = 8.sp)
+        if (track != TrackType.DURATION) {
+            Text(
+                if (track == TrackType.BODYWEIGHT_REPS) "+${unit.label.uppercase()}" else unit.label.uppercase(),
+                Modifier.width(if (canShowPlates) 92.dp else 72.dp), style = style, color = color, textAlign = TextAlign.Center,
+            )
+        }
+        Text(if (track == TrackType.DURATION) "SECONDS" else "REPS", Modifier.width(if (track == TrackType.DURATION) 100.dp else 60.dp), style = style, color = color, textAlign = TextAlign.Center)
+        Spacer(Modifier.width(40.dp))
+    }
+}

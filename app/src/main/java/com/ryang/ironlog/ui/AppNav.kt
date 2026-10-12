@@ -1,0 +1,284 @@
+package com.ryang.ironlog.ui
+
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ShowChart
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Today
+import androidx.compose.material3.FabPosition
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.ryang.ironlog.ui.components.Fmt
+import com.ryang.ironlog.ui.components.container
+import com.ryang.ironlog.ui.exercises.ExerciseDetailScreen
+import com.ryang.ironlog.ui.exercises.ExerciseEditScreen
+import com.ryang.ironlog.ui.exercises.ExercisesScreen
+import com.ryang.ironlog.ui.history.HistoryScreen
+import com.ryang.ironlog.ui.home.HomeScreen
+import com.ryang.ironlog.ui.home.RoutineEditScreen
+import com.ryang.ironlog.ui.home.StartSheet
+import com.ryang.ironlog.ui.settings.AppearanceScreen
+import com.ryang.ironlog.ui.settings.BackupScreen
+import com.ryang.ironlog.ui.settings.DataScreen
+import com.ryang.ironlog.ui.settings.EquipmentScreen
+import com.ryang.ironlog.ui.settings.SettingsScreen
+import com.ryang.ironlog.ui.stats.ExerciseStatsScreen
+import com.ryang.ironlog.ui.stats.StatsScreen
+import com.ryang.ironlog.ui.workout.WorkoutScreen
+import kotlinx.coroutines.delay
+
+object Routes {
+    const val HOME = "home"
+    const val HISTORY = "history"
+    const val EXERCISES = "exercises"
+    const val STATS = "stats"
+    const val SETTINGS = "settings"
+    const val WORKOUT = "workout/{id}"
+    const val EXERCISE = "exercise/{id}"
+    const val EXERCISE_EDIT = "exercise_edit?id={id}"
+    const val EXERCISE_STATS = "exercise_stats/{id}"
+    const val ROUTINE_EDIT = "routine_edit?id={id}"
+    const val EQUIPMENT = "equipment"
+    const val DATA = "data"
+    const val BACKUP = "backup"
+    const val APPEARANCE = "appearance"
+
+    fun workout(id: String) = "workout/$id"
+    fun exercise(id: String) = "exercise/$id"
+    fun exerciseEdit(id: String? = null) = if (id == null) "exercise_edit" else "exercise_edit?id=$id"
+    fun exerciseStats(id: String) = "exercise_stats/$id"
+    fun routineEdit(id: String? = null) = if (id == null) "routine_edit" else "routine_edit?id=$id"
+}
+
+private data class Tab(val route: String, val label: String, val icon: ImageVector)
+
+/** Two tabs, the raised start button, then two more tabs. */
+private val tabs = listOf(
+    Tab(Routes.HOME, "Today", Icons.Filled.Today),
+    Tab(Routes.HISTORY, "History", Icons.Filled.History),
+    Tab(Routes.STATS, "Stats", Icons.AutoMirrored.Filled.ShowChart),
+    Tab(Routes.SETTINGS, "More", Icons.Filled.MoreHoriz),
+)
+
+/*
+ * Navigation Compose's defaults are a 700 ms crossfade, which is what made every tap feel sluggish.
+ * Tab to tab is a quick fade with no exit animation; opening a detail screen is a short slide, and
+ * going back is a short fade, so the screen you're returning to is usable almost immediately.
+ */
+private const val TAB_FADE_MS = 90
+private const val PUSH_MS = 170
+private const val POP_MS = 140
+
+private fun isTab(route: String?) = tabs.any { it.route == route }
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.betweenTabs() =
+    isTab(initialState.destination.route) && isTab(targetState.destination.route)
+
+private val navEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+    if (betweenTabs()) fadeIn(tween(TAB_FADE_MS))
+    else slideInHorizontally(tween(PUSH_MS, easing = FastOutSlowInEasing)) { it / 6 } + fadeIn(tween(PUSH_MS))
+}
+private val navExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+    if (betweenTabs()) ExitTransition.None else fadeOut(tween(PUSH_MS / 2))
+}
+private val navPopEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+    fadeIn(tween(POP_MS))
+}
+private val navPopExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+    slideOutHorizontally(tween(POP_MS, easing = FastOutSlowInEasing)) { it / 6 } + fadeOut(tween(POP_MS))
+}
+
+private fun NavHostController.goToTab(route: String) = navigate(route) {
+    popUpTo(graph.findStartDestination().id) { saveState = true }
+    launchSingleTop = true
+    restoreState = true
+}
+
+/** The raised centre button: starts a workout from anywhere, or resumes the one in progress. */
+@Composable
+private fun StartButton(inProgress: Boolean, onClick: () -> Unit) {
+    FloatingActionButton(
+        onClick = onClick,
+        shape = CircleShape,
+        containerColor = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        elevation = FloatingActionButtonDefaults.elevation(3.dp, 3.dp, 3.dp, 3.dp),
+        modifier = Modifier.offset(y = 38.dp).size(58.dp),
+    ) { Icon(if (inProgress) Icons.Filled.FitnessCenter else Icons.Filled.Add, if (inProgress) "Resume workout" else "Start workout") }
+}
+
+@Composable
+fun AppNav() {
+    val nav = rememberNavController()
+    val entry by nav.currentBackStackEntryAsState()
+    val route = entry?.destination?.route
+    val c = container()
+    val active by c.workouts.activeWorkout.collectAsStateWithLifecycle(initialValue = null)
+    val onTab = tabs.any { it.route == route }
+    var showStart by remember { mutableStateOf(false) }
+
+    Scaffold(
+        floatingActionButtonPosition = FabPosition.Center,
+        floatingActionButton = {
+            if (onTab) StartButton(
+                inProgress = active != null,
+                onClick = { val a = active; if (a != null) nav.navigate(Routes.workout(a.id)) else showStart = true },
+            )
+        },
+        bottomBar = {
+            Column {
+                val a = active
+                // On the tab screens the raised button (and the Today card) already offer "resume".
+                if (a != null && route != Routes.WORKOUT && !onTab) {
+                    val now by produceState(System.currentTimeMillis()) { while (true) { value = System.currentTimeMillis(); delay(1000) } }
+                    Surface(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().clickable { nav.navigate(Routes.workout(a.id)) }) {
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "${a.name} · ${Fmt.duration(now - a.startedAt)}", Modifier.weight(1f),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.SemiBold,
+                            )
+                            TextButton({ nav.navigate(Routes.workout(a.id)) }) { Text("Resume") }
+                        }
+                    }
+                }
+                if (onTab) NavigationBar {
+                    tabs.forEachIndexed { i, tab ->
+                        if (i == 2) Spacer(Modifier.weight(1f)) // the raised start button sits in this gap
+                        NavigationBarItem(
+                            selected = entry?.destination?.route == tab.route,
+                            onClick = { nav.goToTab(tab.route) },
+                            icon = { Icon(tab.icon, null) },
+                            label = { Text(tab.label) },
+                        )
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        if (showStart) StartSheet(
+            onDismiss = { showStart = false },
+            onOpenWorkout = { nav.navigate(Routes.workout(it)) },
+            onNewRoutine = { nav.navigate(Routes.routineEdit()) },
+        )
+        NavHost(
+            nav, startDestination = Routes.HOME, modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+            enterTransition = navEnter, exitTransition = navExit, popEnterTransition = navPopEnter, popExitTransition = navPopExit,
+        ) {
+            composable(Routes.HOME) {
+                HomeScreen(
+                    onOpenWorkout = { nav.navigate(Routes.workout(it)) },
+                    onEditRoutine = { nav.navigate(Routes.routineEdit(it)) },
+                )
+            }
+            composable(Routes.HISTORY) { HistoryScreen(onOpen = { nav.navigate(Routes.workout(it)) }) }
+            composable(Routes.EXERCISES) {
+                ExercisesScreen(
+                    onBack = { nav.popBackStack() },
+                    onOpen = { nav.navigate(Routes.exercise(it)) },
+                    onCreate = { nav.navigate(Routes.exerciseEdit()) },
+                )
+            }
+            composable(Routes.STATS) { StatsScreen(onOpenExercise = { nav.navigate(Routes.exerciseStats(it)) }) }
+            composable(Routes.SETTINGS) {
+                SettingsScreen(
+                    onExercises = { nav.navigate(Routes.EXERCISES) },
+                    onEquipment = { nav.navigate(Routes.EQUIPMENT) },
+                    onData = { nav.navigate(Routes.DATA) },
+                    onBackup = { nav.navigate(Routes.BACKUP) },
+                    onAppearance = { nav.navigate(Routes.APPEARANCE) },
+                )
+            }
+
+            composable(Routes.WORKOUT, listOf(navArgument("id") { type = NavType.StringType })) { e ->
+                val id = e.arguments?.getString("id").orEmpty()
+                WorkoutScreen(
+                    workoutId = id,
+                    onBack = { nav.popBackStack() },
+                    onOpenExercise = { nav.navigate(Routes.exercise(it)) },
+                    onCreateExercise = { nav.navigate(Routes.exerciseEdit()) },
+                    onEditEquipment = { nav.navigate(Routes.EQUIPMENT) },
+                    onFinished = { done -> nav.navigate(Routes.workout(done)) { popUpTo(Routes.WORKOUT) { inclusive = true } } },
+                    onOpenWorkout = { other -> nav.navigate(Routes.workout(other)) { popUpTo(Routes.WORKOUT) { inclusive = true } } },
+                    onRoutineSaved = { nav.navigate(Routes.routineEdit(it)) },
+                )
+            }
+            composable(Routes.EXERCISE, listOf(navArgument("id") { type = NavType.StringType })) { e ->
+                ExerciseDetailScreen(
+                    exerciseId = e.arguments?.getString("id").orEmpty(),
+                    onBack = { nav.popBackStack() },
+                    onEdit = { nav.navigate(Routes.exerciseEdit(it)) },
+                    onAddedToWorkout = { nav.navigate(Routes.workout(it)) },
+                )
+            }
+            composable(
+                Routes.EXERCISE_EDIT,
+                listOf(navArgument("id") { type = NavType.StringType; nullable = true; defaultValue = null }),
+            ) { e ->
+                ExerciseEditScreen(exerciseId = e.arguments?.getString("id"), onBack = { nav.popBackStack() }, onSaved = { nav.popBackStack() })
+            }
+            composable(Routes.EXERCISE_STATS, listOf(navArgument("id") { type = NavType.StringType })) { e ->
+                ExerciseStatsScreen(e.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() })
+            }
+            composable(
+                Routes.ROUTINE_EDIT,
+                listOf(navArgument("id") { type = NavType.StringType; nullable = true; defaultValue = null }),
+            ) { e ->
+                RoutineEditScreen(e.arguments?.getString("id"), onBack = { nav.popBackStack() }, onCreateExercise = { nav.navigate(Routes.exerciseEdit()) })
+            }
+            composable(Routes.EQUIPMENT) { EquipmentScreen(onBack = { nav.popBackStack() }) }
+            composable(Routes.DATA) { DataScreen(onBack = { nav.popBackStack() }) }
+            composable(Routes.BACKUP) { BackupScreen(onBack = { nav.popBackStack() }) }
+            composable(Routes.APPEARANCE) { AppearanceScreen(onBack = { nav.popBackStack() }) }
+        }
+    }
+}
