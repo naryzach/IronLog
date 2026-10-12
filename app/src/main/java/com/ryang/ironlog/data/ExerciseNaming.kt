@@ -39,8 +39,11 @@ object ExerciseNaming {
         Equipment.EZ_BAR to listOf("ez-bar", "ez bar", "e-z curl bar", "ez curl bar"),
     )
 
-    /** One-word movements that read fine on their own ("Curl", "Row"); anything else needs the equipment word's neighbour to stay descriptive. */
-    private val standalone = setOf("curl", "curls", "row", "rows", "squat", "shrug", "shrugs", "fly", "flyes", "flys", "press", "deadlift", "lunge", "clean", "snatch")
+    /**
+     * One-word movements that are unambiguous on their own ("Squat", "Deadlift"). A bare "Curl", "Row" or "Press"
+     * says too little without its equipment, so those keep the equipment word.
+     */
+    private val standalone = setOf("squat", "deadlift", "lunge", "shrug", "shrugs", "clean", "snatch")
 
     private fun key(term: String) = term.lowercase().replace('-', ' ').replace('_', ' ').trim().replace(Regex("\\s+"), " ")
 

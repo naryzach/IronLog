@@ -31,6 +31,9 @@ class SettingsRepository(private val context: Context) {
         val background = stringPreferencesKey("background_style")
         val focus = booleanPreferencesKey("focus_mode")
         val prevSame = booleanPreferencesKey("previous_same_workout")
+        val notif = booleanPreferencesKey("workout_notification")
+        val notifRest = booleanPreferencesKey("notification_rest")
+        val pinStats = booleanPreferencesKey("pin_workout_stats")
         fun color(slot: ColorSlot) = longPreferencesKey("color_${slot.name.lowercase()}")
 
         fun bar(u: WeightUnit, kind: String) = doublePreferencesKey("bar_${kind}_${u.name}")
@@ -76,6 +79,9 @@ class SettingsRepository(private val context: Context) {
             dumbbellPlateLoaded = this[K.dbPlateLoaded] ?: false,
             focusMode = this[K.focus] ?: false,
             previousFromSameWorkout = this[K.prevSame] ?: false,
+            workoutNotification = this[K.notif] ?: true,
+            notificationRest = this[K.notifRest] ?: true,
+            pinWorkoutStats = this[K.pinStats] ?: true,
             background = this[K.background]?.let { n -> BackgroundStyle.entries.firstOrNull { it.name == n } } ?: BackgroundStyle.CLEAN,
             colors = ColorSlot.entries.mapNotNull { slot -> this[K.color(slot)]?.let { slot to it } }.toMap(),
             plateColors = this[K.plateColors(unit)]?.let(::decodePlateColors) ?: emptyMap(),
@@ -108,6 +114,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun setDumbbellPlateLoaded(enabled: Boolean) = store.edit { it[K.dbPlateLoaded] = enabled }
     suspend fun setFocusMode(on: Boolean) = store.edit { it[K.focus] = on }
     suspend fun setPreviousFromSameWorkout(on: Boolean) = store.edit { it[K.prevSame] = on }
+    suspend fun setWorkoutNotification(on: Boolean) = store.edit { it[K.notif] = on }
+    suspend fun setNotificationRest(on: Boolean) = store.edit { it[K.notifRest] = on }
+    suspend fun setPinWorkoutStats(on: Boolean) = store.edit { it[K.pinStats] = on }
     suspend fun setBackground(style: BackgroundStyle) = store.edit { it[K.background] = style.name }
     suspend fun setColor(slot: ColorSlot, argb: Long) = store.edit { it[K.color(slot)] = argb }
     suspend fun resetColors() = store.edit { prefs -> ColorSlot.entries.forEach { prefs.remove(K.color(it)) } }

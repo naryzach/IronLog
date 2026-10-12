@@ -1,6 +1,10 @@
 package com.ryang.ironlog.ui.settings
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.TextButton
+import androidx.core.app.NotificationManagerCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -100,6 +104,28 @@ fun SettingsScreen(onExercises: () -> Unit, onEquipment: () -> Unit, onData: () 
             )
             SwitchRow("Start rest timer when a set is done", settings.autoStartRest) { scope.launch { c.settings.setAutoStartRest(it) } }
             SwitchRow("Keep screen on during a workout", settings.keepScreenOn) { scope.launch { c.settings.setKeepScreenOn(it) } }
+            SwitchRow("Pin duration, volume and sets to the top", settings.pinWorkoutStats) { scope.launch { c.settings.setPinWorkoutStats(it) } }
+            Text(
+                "They stay in view as you scroll through a workout. You can also long press them in a workout to pin or unpin.",
+                Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SwitchRow("Notification during a workout", settings.workoutNotification) { scope.launch { c.settings.setWorkoutNotification(it) } }
+            Text(
+                "Stays in your notifications while a workout is going: tap it to get back to the workout, or use Complete set to log the next set (with last time's numbers) without opening the app.",
+                Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (settings.workoutNotification) SwitchRow("Show rest time in the notification", settings.notificationRest) { scope.launch { c.settings.setNotificationRest(it) } }
+            if (settings.workoutNotification && !NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+                Text(
+                    "Notifications are turned off for IronLog in your phone's settings, so nothing will show.",
+                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                )
+                TextButton({
+                    context.startActivity(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }, Modifier.padding(horizontal = 8.dp)) { Text("Open notification settings") }
+            }
 
             SectionTitle("Equipment & data", Modifier.padding(horizontal = 16.dp))
             NavRow(Icons.Filled.Tune, "Bars & plates", "Bar weights and the plates you own - used to show how to load a weight", onEquipment)

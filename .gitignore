@@ -16,3 +16,6 @@
 
 .kotlin
 /.gradle
+
+# personal data made from the user's own history
+/IronLog-routines.json

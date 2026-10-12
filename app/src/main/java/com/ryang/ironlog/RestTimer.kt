@@ -16,7 +16,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
 
-data class RestState(val remainingSeconds: Int, val totalSeconds: Int)
+/** [endsAtWall] is when the rest finishes on the wall clock, so the notification can count down on its own. */
+data class RestState(val remainingSeconds: Int, val totalSeconds: Int, val endsAtWall: Long = 0L)
 
 /** App-wide rest countdown so it keeps running while you navigate between screens. */
 class RestTimer(private val context: Context, private val scope: CoroutineScope) {
@@ -24,18 +25,21 @@ class RestTimer(private val context: Context, private val scope: CoroutineScope)
     val state: StateFlow<RestState?> = _state.asStateFlow()
 
     private var endsAt = 0L
+    private var endsAtWall = 0L
     private var total = 0
     private var job: Job? = null
 
     fun start(seconds: Int) {
         total = seconds.coerceIn(5, 3600)
         endsAt = SystemClock.elapsedRealtime() + total * 1000L
+        endsAtWall = System.currentTimeMillis() + total * 1000L
         run()
     }
 
     fun adjust(deltaSeconds: Int) {
         if (_state.value == null) return
         endsAt += deltaSeconds * 1000L
+        endsAtWall += deltaSeconds * 1000L
         total = (total + deltaSeconds).coerceAtLeast(5)
         if (endsAt <= SystemClock.elapsedRealtime()) finish() else publish()
     }
@@ -59,7 +63,7 @@ class RestTimer(private val context: Context, private val scope: CoroutineScope)
 
     private fun publish() {
         val remaining = ceil((endsAt - SystemClock.elapsedRealtime()) / 1000.0).toInt().coerceAtLeast(0)
-        _state.value = RestState(remaining, total)
+        _state.value = RestState(remaining, total, endsAtWall)
     }
 
     private fun finish() {

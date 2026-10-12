@@ -111,6 +111,23 @@ object Fmt {
 
     fun date(millis: Long): String = dateFmt.format(Instant.ofEpochMilli(millis).atZone(zone))
     fun time(millis: Long): String = timeFmt.format(Instant.ofEpochMilli(millis).atZone(zone))
+    private val dayYearFmt = DateTimeFormatter.ofPattern("MMM d, yyyy")
+    private val weekdayYearFmt = DateTimeFormatter.ofPattern("EEE, MMM d, yyyy")
+
+    /** "Oct 8, 2026" */
+    fun shortDayYear(date: LocalDate): String = dayYearFmt.format(date)
+
+    /** "Today", "Yesterday", or "Thu, Oct 8, 2026" - history always says which year. */
+    fun relativeDayYear(millis: Long): String {
+        val d = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+        val today = LocalDate.now(zone)
+        return when (d) {
+            today -> "Today"
+            today.minusDays(1) -> "Yesterday"
+            else -> weekdayYearFmt.format(d)
+        }
+    }
+
     /** "Monday, October 5, 2026" */
     fun fullDate(millis: Long): String = fullDateFmt.format(Instant.ofEpochMilli(millis).atZone(zone))
     fun month(millis: Long): String = monthFmt.format(Instant.ofEpochMilli(millis).atZone(zone))
@@ -158,9 +175,9 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun StatTile(label: String, value: String, modifier: Modifier = Modifier, sub: String? = null) {
+fun StatTile(label: String, value: String, modifier: Modifier = Modifier, sub: String? = null, onClick: (() -> Unit)? = null) {
     AppCard(
-        modifier,
+        if (onClick != null) modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick) else modifier,
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {

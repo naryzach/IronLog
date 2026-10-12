@@ -90,6 +90,7 @@ fun ExerciseDetailScreen(
     onBack: () -> Unit,
     onEdit: (String) -> Unit,
     onAddedToWorkout: (workoutId: String) -> Unit,
+    onOpenSessions: (exerciseId: String) -> Unit = {},
 ) {
     val c = container()
     val exercise by c.exercises.observe(exerciseId).collectAsStateWithLifecycle(initialValue = null)
@@ -140,7 +141,7 @@ fun ExerciseDetailScreen(
                     }
                 }
                 1 -> MusclesTab(ex)
-                else -> ExerciseHistoryList(ex, Modifier.fillMaxWidth())
+                else -> ExerciseHistoryList(ex, Modifier.fillMaxWidth(), onOpenSessions = { onOpenSessions(ex.id) })
             }
         }
     }

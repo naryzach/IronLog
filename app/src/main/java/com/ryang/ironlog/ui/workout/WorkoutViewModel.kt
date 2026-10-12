@@ -98,6 +98,7 @@ class WorkoutViewModel(private val c: AppContainer, val workoutId: String) : Vie
     fun setStart(millis: Long) = viewModelScope.launch { c.workouts.setStartTime(workoutId, millis) }
     fun setDumbbellPlateLoaded(on: Boolean) = viewModelScope.launch { c.settings.setDumbbellPlateLoaded(on) }
     fun setFocusMode(on: Boolean) = viewModelScope.launch { c.settings.setFocusMode(on) }
+    fun setPinStats(on: Boolean) = viewModelScope.launch { c.settings.setPinWorkoutStats(on) }
 
     /**
      * Ticks a set done / not done. Completing a set you left empty takes the numbers shown as its placeholder

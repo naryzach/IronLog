@@ -38,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -72,10 +73,12 @@ import com.ryang.ironlog.ui.settings.BackupScreen
 import com.ryang.ironlog.ui.settings.DataScreen
 import com.ryang.ironlog.ui.settings.EquipmentScreen
 import com.ryang.ironlog.ui.settings.SettingsScreen
+import com.ryang.ironlog.ui.stats.ExerciseSessionsScreen
 import com.ryang.ironlog.ui.stats.ExerciseStatsScreen
 import com.ryang.ironlog.ui.stats.StatsScreen
 import com.ryang.ironlog.ui.workout.WorkoutScreen
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 
 object Routes {
     const val HOME = "home"
@@ -87,6 +90,7 @@ object Routes {
     const val EXERCISE = "exercise/{id}"
     const val EXERCISE_EDIT = "exercise_edit?id={id}"
     const val EXERCISE_STATS = "exercise_stats/{id}"
+    const val EXERCISE_SESSIONS = "exercise_sessions/{id}"
     const val ROUTINE_EDIT = "routine_edit?id={id}"
     const val EQUIPMENT = "equipment"
     const val DATA = "data"
@@ -97,6 +101,7 @@ object Routes {
     fun exercise(id: String) = "exercise/$id"
     fun exerciseEdit(id: String? = null) = if (id == null) "exercise_edit" else "exercise_edit?id=$id"
     fun exerciseStats(id: String) = "exercise_stats/$id"
+    fun exerciseSessions(id: String) = "exercise_sessions/$id"
     fun routineEdit(id: String? = null) = if (id == null) "routine_edit" else "routine_edit?id=$id"
 }
 
@@ -158,8 +163,15 @@ private fun StartButton(inProgress: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-fun AppNav() {
+fun AppNav(openWorkout: StateFlow<String?>, onOpenHandled: () -> Unit) {
     val nav = rememberNavController()
+    // a tap on the workout notification asks for that workout
+    val requested by openWorkout.collectAsStateWithLifecycle()
+    LaunchedEffect(requested) {
+        val id = requested ?: return@LaunchedEffect
+        nav.navigate(Routes.workout(id)) { launchSingleTop = true }
+        onOpenHandled()
+    }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val c = container()
@@ -258,6 +270,7 @@ fun AppNav() {
                     onBack = { nav.popBackStack() },
                     onEdit = { nav.navigate(Routes.exerciseEdit(it)) },
                     onAddedToWorkout = { nav.navigate(Routes.workout(it)) },
+                    onOpenSessions = { nav.navigate(Routes.exerciseSessions(it)) },
                 )
             }
             composable(
@@ -267,7 +280,14 @@ fun AppNav() {
                 ExerciseEditScreen(exerciseId = e.arguments?.getString("id"), onBack = { nav.popBackStack() }, onSaved = { nav.popBackStack() })
             }
             composable(Routes.EXERCISE_STATS, listOf(navArgument("id") { type = NavType.StringType })) { e ->
-                ExerciseStatsScreen(e.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() })
+                val id = e.arguments?.getString("id").orEmpty()
+                ExerciseStatsScreen(id, onBack = { nav.popBackStack() }, onOpenSessions = { nav.navigate(Routes.exerciseSessions(id)) })
+            }
+            composable(Routes.EXERCISE_SESSIONS, listOf(navArgument("id") { type = NavType.StringType })) { e ->
+                ExerciseSessionsScreen(
+                    e.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() },
+                    onOpenWorkout = { nav.navigate(Routes.workout(it)) },
+                )
             }
             composable(
                 Routes.ROUTINE_EDIT,

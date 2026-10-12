@@ -1,11 +1,18 @@
 package com.ryang.ironlog.ui.workout
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import kotlinx.coroutines.delay
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -130,6 +137,7 @@ fun isPersonalRecord(set: SetEntity, best: ExerciseBest?): Boolean {
     return set.weightKg > best.weightKg + 1e-6 || e1rm > best.e1rmKg + 1e-6
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun SetRow(
     index: Int,
@@ -172,8 +180,9 @@ fun SetRow(
     val done = set.completed
     val rowBg = if (done) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else MaterialTheme.colorScheme.surface.copy(alpha = 0f)
 
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(rowBg)) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(rowBg).padding(vertical = 3.dp, horizontal = 2.dp),
+        Modifier.fillMaxWidth().padding(vertical = 3.dp, horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -233,8 +242,8 @@ fun SetRow(
                 },
                 placeholder = weightPlaceholder(placeholder, unit, track),
                 keyboardType = KeyboardType.Decimal,
-                modifier = Modifier.width(if (canShowPlates) 92.dp else 72.dp).onFocusChanged { weightFocused = it.isFocused },
-                trailing = if (canShowPlates) ({
+                modifier = Modifier.width(if (canShowPlates && weightFocused) 96.dp else 72.dp).onFocusChanged { weightFocused = it.isFocused },
+                trailing = if (canShowPlates && weightFocused) ({
                     Icon(
                         Icons.Filled.Scale, "Show how to load this weight",
                         Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onPlates).padding(4.dp),
@@ -252,7 +261,10 @@ fun SetRow(
                 onChange(if (track == TrackType.DURATION) set.copy(durationSec = n) else set.copy(reps = n))
             },
             placeholder = repsPlaceholder(placeholder, track),
-            modifier = Modifier.width(if (showWeight) 60.dp else 100.dp).onFocusChanged { repsFocused = it.isFocused },
+            modifier = Modifier.width(if (showWeight) 64.dp else 100.dp).onFocusChanged { repsFocused = it.isFocused },
+            trailing = if (set.rpe != null && !repsFocused) ({
+                Text("@${formatWeight(set.rpe)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            }) else null,
         )
         Box(
             Modifier.size(40.dp).clip(RoundedCornerShape(10.dp))
@@ -264,6 +276,39 @@ fun SetRow(
                 Icons.Filled.Check, if (done) "Mark set not done" else "Mark set done",
                 tint = if (done) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
             )
+        }
+    }
+    // the strip appears under the focused row, which may be right at the edge of the keyboard: scroll it into view
+    val stripInView = remember { BringIntoViewRequester() }
+    LaunchedEffect(repsFocused) { if (repsFocused) { delay(200); stripInView.bringIntoView() } }
+    AnimatedVisibility(visible = repsFocused && track != TrackType.DURATION, modifier = Modifier.bringIntoViewRequester(stripInView)) {
+        RpeStrip(set.rpe) { onChange(set.copy(rpe = it)) }
+    }
+    }
+}
+
+/** How hard the set felt, 6 to 10 in halves. Shown under the set while its reps are being typed; tap the chosen one again to clear it. */
+@Composable
+private fun RpeStrip(selected: Double?, onPick: (Double?) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 40.dp, end = 4.dp, top = 2.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("RPE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        listOf(6.0, 6.5, 7.0, 7.5, 8.0, 8.5, 9.0, 9.5, 10.0).forEach { v ->
+            val on = selected != null && abs(selected - v) < 0.01
+            Box(
+                Modifier.height(32.dp).widthIn(min = 40.dp).clip(RoundedCornerShape(8.dp))
+                    .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .clickable { onPick(if (on) null else v) }.padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    formatWeight(v), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                    color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                )
+            }
         }
     }
 }
@@ -278,10 +323,10 @@ fun SetHeader(track: TrackType, unit: WeightUnit, canShowPlates: Boolean) {
         if (track != TrackType.DURATION) {
             Text(
                 if (track == TrackType.BODYWEIGHT_REPS) "+${unit.label.uppercase()}" else unit.label.uppercase(),
-                Modifier.width(if (canShowPlates) 92.dp else 72.dp), style = style, color = color, textAlign = TextAlign.Center,
+                Modifier.width(72.dp), style = style, color = color, textAlign = TextAlign.Center,
             )
         }
-        Text(if (track == TrackType.DURATION) "SECONDS" else "REPS", Modifier.width(if (track == TrackType.DURATION) 100.dp else 60.dp), style = style, color = color, textAlign = TextAlign.Center)
+        Text(if (track == TrackType.DURATION) "SECONDS" else "REPS", Modifier.width(if (track == TrackType.DURATION) 100.dp else 64.dp), style = style, color = color, textAlign = TextAlign.Center)
         Spacer(Modifier.width(40.dp))
     }
 }

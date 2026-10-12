@@ -177,6 +177,10 @@ fun FocusView(
             )
             Text(exercise?.displayName ?: "Exercise", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             if (exercise != null) Text(exercise.equipmentLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (current.entry.notes.isNotBlank()) Text(
+                current.entry.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, modifier = Modifier.padding(vertical = 2.dp),
+            )
             Text(
                 "Set $setNumber of ${ordered.size}" + (prev?.let { " · last time ${describeSet(it, exercise, unit)}" } ?: ""),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,

@@ -15,9 +15,13 @@ import com.ryang.ironlog.data.repo.RoutineRepository
 import com.ryang.ironlog.data.repo.WorkoutRepository
 import com.ryang.ironlog.data.settings.SecretStore
 import com.ryang.ironlog.data.settings.SettingsRepository
+import com.ryang.ironlog.notify.WorkoutService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Hand-rolled dependency container: one instance of everything, created with the process. */
@@ -55,6 +59,12 @@ class IronLogApp : Application(), ImageLoaderFactory {
         container.appScope.launch {
             container.exercises.syncBuiltIns()
             container.backups.applySchedule(container.settings.currentBackup())
+        }
+        // the ongoing notification follows the workout in progress (and the setting that turns it off)
+        container.appScope.launch {
+            combine(container.workouts.activeWorkout.map { it != null }, container.settings.settings.map { it.workoutNotification }) { active, on -> active && on }
+                .distinctUntilChanged()
+                .collect { wanted -> WorkoutService.sync(this@IronLogApp, wanted) }
         }
     }
 }

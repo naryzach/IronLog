@@ -31,8 +31,12 @@ class ExerciseNamingTest {
         assertEquals("Incline Bench Press" to "Dumbbell", title("Dumbbell Incline Bench Press", Equipment.DUMBBELL))
         assertEquals("Chest Press" to "Machine", title("Machine Chest Press", Equipment.MACHINE))
         assertEquals("Leg Press" to "Smith machine", title("Smith Machine Leg Press", Equipment.SMITH))
-        assertEquals("Curl" to "EZ bar", title("EZ-Bar Curl", Equipment.EZ_BAR))
-        assertEquals("Curl" to "Dumbbell", title("Dumbbell Curl", Equipment.DUMBBELL))
+        assertEquals("Squat" to "Dumbbell", title("Dumbbell Squat", Equipment.DUMBBELL))
+        assertEquals("Deadlift" to "Barbell", title("Barbell Deadlift", Equipment.BARBELL))
+        // a bare "Curl" or "Row" would say too little, so those keep their equipment word
+        assertEquals("EZ-Bar Curl" to "EZ bar", title("EZ-Bar Curl", Equipment.EZ_BAR))
+        assertEquals("Dumbbell Curl" to "Dumbbell", title("Dumbbell Curl", Equipment.DUMBBELL))
+        assertEquals("Barbell Row" to "Barbell", title("Barbell Row", Equipment.BARBELL))
     }
 
     @Test fun `names where the equipment is part of the movement are left alone`() {

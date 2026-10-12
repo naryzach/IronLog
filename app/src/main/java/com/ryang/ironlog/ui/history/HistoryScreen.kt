@@ -40,6 +40,9 @@ import com.ryang.ironlog.data.db.WorkoutFull
 import com.ryang.ironlog.data.settings.AppSettings
 import com.ryang.ironlog.ui.components.EmptyState
 import com.ryang.ironlog.ui.components.Fmt
+import com.ryang.ironlog.ui.components.TimeframeBar
+import com.ryang.ironlog.ui.components.rememberTimeframe
+import java.time.LocalDate
 import com.ryang.ironlog.ui.components.container
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -56,6 +59,11 @@ fun HistoryScreen(onOpen: (String) -> Unit) {
     val names = remember(exercises) { exercises.associate { it.id to it.displayName } }
     val scope = rememberCoroutineScope()
     val zone = remember { ZoneId.systemDefault() }
+    val (timeframe, setTimeframe) = rememberTimeframe("history")
+    val shown = remember(workouts, timeframe) {
+        val today = LocalDate.now(zone)
+        workouts.filter { timeframe.contains(Instant.ofEpochMilli(it.workout.startedAt).atZone(zone).toLocalDate(), today) }
+    }
 
     Scaffold(
         topBar = {
@@ -80,21 +88,37 @@ fun HistoryScreen(onOpen: (String) -> Unit) {
                 Modifier.padding(padding),
             )
         } else {
-            val grouped = remember(workouts) { workouts.groupBy { Fmt.month(it.workout.startedAt) } }
-            LazyColumn(
-                Modifier.padding(padding),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                grouped.forEach { (month, list) ->
-                    stickyHeader(key = "h-$month") {
-                        Text(
-                            month, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(vertical = 8.dp),
-                            style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    items(list.size, key = { list[it].workout.id }) { i ->
-                        WorkoutCard(list[i], names, settings) { onOpen(list[i].workout.id) }
+            Column(Modifier.padding(padding)) {
+                TimeframeBar(timeframe, setTimeframe, Modifier.padding(top = 4.dp))
+                if (!timeframe.isAll) {
+                    val sets = shown.sumOf { w -> w.entries.sumOf { e -> e.sets.count { it.completed } } }
+                    val volume = shown.sumOf { w -> w.entries.sumOf { e -> e.sets.filter { it.completed && it.type != SetType.WARMUP }.sumOf { it.weightKg * it.reps } } }
+                    Text(
+                        "${Fmt.count(shown.size, "workout")} · ${Fmt.count(sets, "set")} · ${Fmt.volume(volume, settings.unit)}",
+                        Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (shown.isEmpty()) {
+                    EmptyState(Icons.Filled.History, "Nothing in this range", "Try a longer timeframe or pick different dates.")
+                } else {
+                    val grouped = remember(shown) { shown.groupBy { Fmt.month(it.workout.startedAt) } }
+                    LazyColumn(
+                        Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        grouped.forEach { (month, list) ->
+                            stickyHeader(key = "h-$month") {
+                                Text(
+                                    month, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(vertical = 8.dp),
+                                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            items(list.size, key = { list[it].workout.id }) { i ->
+                                WorkoutCard(list[i], names, settings) { onOpen(list[i].workout.id) }
+                            }
+                        }
                     }
                 }
             }
@@ -114,8 +138,8 @@ private fun WorkoutCard(w: WorkoutFull, names: Map<String, String>, settings: Ap
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(w.workout.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(Fmt.relativeDay(w.workout.startedAt), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+                Text(w.workout.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(end = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(Fmt.relativeDayYear(w.workout.startedAt), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
             }
             Text(
                 "${Fmt.durationShort(duration)} · ${Fmt.count(sets.size, "set")} · ${Fmt.volume(volume, settings.unit)}",

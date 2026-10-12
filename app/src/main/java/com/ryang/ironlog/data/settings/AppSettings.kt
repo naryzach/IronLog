@@ -56,6 +56,12 @@ data class AppSettings(
     val focusMode: Boolean = false,
     /** "Previous" comes from the last time you did this same workout (same routine or name) before falling back to the exercise's last time. */
     val previousFromSameWorkout: Boolean = false,
+    /** An ongoing notification while a workout is in progress: tap to return, with a "Complete set" button. */
+    val workoutNotification: Boolean = true,
+    /** The notification counts down the rest timer while one is running. */
+    val notificationRest: Boolean = true,
+    /** The duration / volume / sets tiles stay at the top of the workout while you scroll. */
+    val pinWorkoutStats: Boolean = true,
     val colors: Map<ColorSlot, Long> = emptyMap(),
     /** Plate colours the user changed, by plate weight in the CURRENT [unit] (ARGB). Plates not listed use the standard colours. */
     val plateColors: PlateColors = emptyMap(),

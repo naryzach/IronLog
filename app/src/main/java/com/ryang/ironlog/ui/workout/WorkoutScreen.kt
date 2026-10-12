@@ -1,6 +1,9 @@
 package com.ryang.ironlog.ui.workout
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,6 +34,7 @@ import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -45,6 +50,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarDuration
@@ -62,6 +68,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -71,6 +78,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -107,7 +118,7 @@ import com.ryang.ironlog.ui.components.AppCard
 
 private class PlateTarget(val entryId: String, val setId: String)
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun WorkoutScreen(
     workoutId: String,
@@ -143,7 +154,6 @@ fun WorkoutScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var savingRoutine by remember { mutableStateOf(false) }
     var editingDate by remember { mutableStateOf(false) }
-    var notesFor by remember { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -246,13 +256,19 @@ fun WorkoutScreen(
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatTile("Duration", Fmt.durationShort(elapsed), Modifier.weight(1f))
-                    StatTile("Volume", Fmt.volume(volumeKg, settings.unit), Modifier.weight(1f))
-                    StatTile("Sets", "${doneSets.size}", Modifier.weight(1f))
-                }
+            val stats: @Composable () -> Unit = {
+                WorkoutStats(
+                    duration = Fmt.durationShort(elapsed), volume = Fmt.volume(volumeKg, settings.unit), sets = doneSets.size, pinned = settings.pinWorkoutStats,
+                    onTogglePin = {
+                        vm.setPinStats(!settings.pinWorkoutStats)
+                        scope.launch {
+                            snackbar.currentSnackbarData?.dismiss()
+                            snackbar.showSnackbar(if (settings.pinWorkoutStats) "Stats scroll with the workout" else "Stats pinned to the top", duration = SnackbarDuration.Short)
+                        }
+                    },
+                )
             }
+            if (settings.pinWorkoutStats) stickyHeader(key = "stats") { stats() } else item(key = "stats") { stats() }
             val entries = workout.orderedEntries
             val runs = Supersets.runs(entries)
             items(entries, key = { it.entry.id }) { entry ->
@@ -267,7 +283,7 @@ fun WorkoutScreen(
                     onOpenExercise = { onOpenExercise(entry.entry.exerciseId) },
                     onRemove = { vm.removeEntry(entry.entry.id) },
                     onMove = { vm.moveEntry(entry.entry.id, it) },
-                    onNotes = { notesFor = entry.entry.id },
+                    onNote = { vm.setEntryNotes(entry.entry.id, it) },
                     onJoinNext = { vm.linkWithNext(entry.entry.id) },
                     onLeaveSuperset = { vm.leaveSuperset(entry.entry.id) },
                     onAddSet = { vm.addSet(entry.entry.id) },
@@ -314,10 +330,6 @@ fun WorkoutScreen(
     if (savingRoutine) TextInputDialog("Save as routine", workout.workout.name, "Routine name", "Save", onConfirm = { name ->
         vm.saveAsRoutine(name) { id -> if (id != null) onRoutineSaved(id) }
     }, onDismiss = { savingRoutine = false })
-    notesFor?.let { entryId ->
-        val entry = workout.entries.firstOrNull { it.entry.id == entryId }
-        if (entry != null) TextInputDialog("Exercise notes", entry.entry.notes, "Notes", singleLine = false, onConfirm = { vm.setEntryNotes(entryId, it) }, onDismiss = { notesFor = null })
-    }
     if (confirmFinish) {
         val n = vm.incompleteCount()
         AlertDialog(
@@ -357,7 +369,7 @@ private fun ExerciseCard(
     onOpenExercise: () -> Unit,
     onRemove: () -> Unit,
     onMove: (Int) -> Unit,
-    onNotes: () -> Unit,
+    onNote: (String) -> Unit,
     onJoinNext: () -> Unit,
     onLeaveSuperset: () -> Unit,
     onAddSet: () -> Unit,
@@ -367,6 +379,12 @@ private fun ExerciseCard(
     onPlates: (String) -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
+    // The note lives in the card: adding one opens a field that stays put (and is saved as you type).
+    var noteOpen by rememberSaveable(entry.entry.id) { mutableStateOf(entry.entry.notes.isNotBlank()) }
+    var noteText by remember(entry.entry.id) { mutableStateOf(entry.entry.notes) }
+    val noteFocus = remember { FocusRequester() }
+    var focusNote by remember { mutableStateOf(false) }
+    LaunchedEffect(focusNote) { if (focusNote) { noteFocus.requestFocus(); focusNote = false } }
     val track = exercise?.trackType ?: TrackType.WEIGHT_REPS
     val plates = exercise != null && supportsPlateView(exercise)
     AppCard(
@@ -389,7 +407,8 @@ private fun ExerciseCard(
                         IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "Exercise options") }
                         DropdownMenu(menu, { menu = false }) {
                             DropdownMenuItem(text = { Text("Exercise info") }, onClick = { menu = false; onOpenExercise() })
-                            DropdownMenuItem(text = { Text(if (entry.entry.notes.isBlank()) "Add note" else "Edit note") }, onClick = { menu = false; onNotes() })
+                            if (!noteOpen) DropdownMenuItem(text = { Text("Add note") }, onClick = { menu = false; noteOpen = true; focusNote = true })
+                            else DropdownMenuItem(text = { Text("Remove note") }, onClick = { menu = false; noteText = ""; onNote(""); noteOpen = false })
                             if (canJoinNext) DropdownMenuItem(
                                 text = { Text(if (supersetPart == null) "Superset with the exercise below" else "Add the exercise below to this superset") },
                                 leadingIcon = { Icon(Icons.Filled.Link, null) }, onClick = { menu = false; onJoinNext() },
@@ -408,7 +427,13 @@ private fun ExerciseCard(
                         }
                     }
                 }
-                if (entry.entry.notes.isNotBlank()) Text(entry.entry.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (noteOpen) OutlinedTextField(
+                    noteText, { noteText = it; onNote(it) },
+                    modifier = Modifier.fillMaxWidth().focusRequester(noteFocus),
+                    placeholder = { Text("Note for this exercise") },
+                    textStyle = MaterialTheme.typography.bodyMedium, maxLines = 5,
+                    colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surface, unfocusedContainerColor = MaterialTheme.colorScheme.surface),
+                )
                 SetHeader(track, settings.unit, plates)
                 var workIndex = 0
                 val ordered = entry.orderedSets
@@ -431,28 +456,53 @@ private fun ExerciseCard(
     }
 }
 
-/** Swipe a set to the right to delete it. */
+/** Swipe a set to the left to delete it (the right edge is where a back swipe tends to start, so it is left alone). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SwipeToDeleteSet(onDelete: () -> Unit, content: @Composable () -> Unit) {
     val state = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value -> if (value == SwipeToDismissBoxValue.StartToEnd) { onDelete(); true } else false },
+        confirmValueChange = { value -> if (value == SwipeToDismissBoxValue.EndToStart) { onDelete(); true } else false },
         positionalThreshold = { total -> total * 0.35f },
     )
     SwipeToDismissBox(
         state = state,
-        enableDismissFromEndToStart = false,
+        enableDismissFromStartToEnd = false,
         backgroundContent = {
-            if (state.dismissDirection == SwipeToDismissBoxValue.StartToEnd) {
+            if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
                 Box(
-                    Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.error).padding(start = 16.dp),
-                    contentAlignment = Alignment.CenterStart,
+                    Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.error).padding(end = 16.dp),
+                    contentAlignment = Alignment.CenterEnd,
                 ) { Icon(Icons.Filled.Delete, "Delete set", tint = MaterialTheme.colorScheme.onError) }
             }
         },
     ) {
         // opaque, so the red only shows in the space the row has slid out of
         Box(Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow)) { content() }
+    }
+}
+
+/** Duration, volume and sets. Long press to pin them to the top of the workout or let them scroll away. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun WorkoutStats(duration: String, volume: String, sets: Int, pinned: Boolean, onTogglePin: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    Box(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(bottom = 4.dp)
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() }, indication = null,
+                onClick = {}, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onTogglePin() },
+                onLongClickLabel = if (pinned) "Unpin the stats" else "Pin the stats to the top",
+            ),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatTile("Duration", duration, Modifier.weight(1f))
+            StatTile("Volume", volume, Modifier.weight(1f))
+            StatTile("Sets", "$sets", Modifier.weight(1f))
+        }
+        if (pinned) Icon(
+            Icons.Filled.PushPin, "Pinned", Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 5.dp).size(12.dp),
+            tint = MaterialTheme.colorScheme.outline,
+        )
     }
 }
 

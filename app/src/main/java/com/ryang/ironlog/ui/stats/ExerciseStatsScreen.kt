@@ -2,6 +2,10 @@ package com.ryang.ironlog.ui.stats
 
 import com.ryang.ironlog.ui.exercises.ExerciseTitleBlock
 import com.ryang.ironlog.data.displayName
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -55,7 +59,13 @@ private enum class Metric(val label: String) { E1RM("Est. 1RM"), TOP("Top weight
 
 /** Everything you've done on one exercise: records, progress chart, rep records and past sessions. */
 @Composable
-fun ExerciseHistoryList(ex: ExerciseEntity, modifier: Modifier = Modifier, bottomPadding: androidx.compose.ui.unit.Dp = 24.dp) {
+fun ExerciseHistoryList(
+    ex: ExerciseEntity,
+    modifier: Modifier = Modifier,
+    bottomPadding: androidx.compose.ui.unit.Dp = 24.dp,
+    /** Opens the detailed list of sessions (workout, date, every set with its estimated 1RM). */
+    onOpenSessions: (() -> Unit)? = null,
+) {
     val c = container()
     val records by c.workouts.setRecords.collectAsStateWithLifecycle(initialValue = emptyList())
     val settings by c.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
@@ -78,7 +88,7 @@ fun ExerciseHistoryList(ex: ExerciseEntity, modifier: Modifier = Modifier, botto
         Metric.TIME -> s.totalSeconds.toDouble().takeIf { it > 0 }
     }
     // derived numbers (est. 1RM, unit conversions) are shown to one decimal
-    val points = stats.sessions.takeLast(40).mapNotNull { s -> value(s)?.let { ChartPoint(Fmt.shortDay(s.date), Math.round(it * 10) / 10.0) } }
+    val points = stats.sessions.takeLast(40).mapNotNull { s -> value(s)?.let { ChartPoint(Fmt.shortDayYear(s.date), Math.round(it * 10) / 10.0) } }
     val suffix = when (metric) { Metric.REPS -> ""; Metric.TIME -> "s"; else -> " ${unit.label}" }
 
     LazyColumn(modifier, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding)) {
@@ -86,7 +96,7 @@ fun ExerciseHistoryList(ex: ExerciseEntity, modifier: Modifier = Modifier, botto
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (timed) {
                     StatTile("Longest hold", "${stats.longestHoldSeconds}s", Modifier.weight(1f))
-                    StatTile("Sessions", "${stats.sessions.size}", Modifier.weight(1f))
+                    StatTile("Sessions", "${stats.sessions.size}", Modifier.weight(1f), "see all", onOpenSessions)
                 } else {
                     StatTile("Heaviest", Fmt.weight(stats.heaviestKg, unit), Modifier.weight(1f))
                     StatTile("Est. 1RM", stats.bestE1rmKg?.let { Fmt.weightRounded(it, unit) } ?: "-", Modifier.weight(1f))
@@ -94,13 +104,13 @@ fun ExerciseHistoryList(ex: ExerciseEntity, modifier: Modifier = Modifier, botto
             }
             if (!timed) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatTile("Best session volume", Fmt.volume(stats.bestSessionVolumeKg, unit), Modifier.weight(1f))
-                StatTile("Sessions", "${stats.sessions.size}", Modifier.weight(1f), "${stats.totalSets} sets")
+                StatTile("Sessions", "${stats.sessions.size}", Modifier.weight(1f), "${stats.totalSets} sets · see all", onOpenSessions)
             }
         }
         item {
             SectionTitle("Progress")
-            if (metrics.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                metrics.forEach { m -> FilterChip(selected = metric == m, onClick = { metric = m }, label = { Text(m.label) }) }
+            if (metrics.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                metrics.forEach { m -> FilterChip(selected = metric == m, onClick = { metric = m }, label = { Text(m.label, maxLines = 1, softWrap = false) }) }
             }
             AppCard(
                 shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -116,26 +126,32 @@ fun ExerciseHistoryList(ex: ExerciseEntity, modifier: Modifier = Modifier, botto
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 Text("Reps", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("Best weight", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("When", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
+                Text("When", Modifier.weight(1.3f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
             }
             HorizontalDivider()
             stats.repRecords.take(15).forEach { r ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                     Text("${r.reps}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                     Text(Fmt.weight(r.weightKg, unit), Modifier.weight(1f))
-                    Text(Fmt.shortDay(r.date), Modifier.weight(1f), textAlign = TextAlign.End, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(Fmt.shortDayYear(r.date), Modifier.weight(1.3f), textAlign = TextAlign.End, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
             }
         }
         item {
-            SectionTitle("Sessions")
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                SectionTitle("Sessions", Modifier.weight(1f))
+                if (onOpenSessions != null) TextButton(onOpenSessions) { Text("See every set") }
+            }
             stats.sessions.asReversed().take(30).forEach { s ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(Fmt.shortDay(s.date), Modifier.weight(0.3f), fontWeight = FontWeight.Medium)
+                Row(
+                    Modifier.fillMaxWidth().then(if (onOpenSessions != null) Modifier.clickable(onClick = onOpenSessions) else Modifier).padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(Fmt.shortDayYear(s.date), Modifier.weight(0.42f), fontWeight = FontWeight.Medium, maxLines = 1)
                     Text(
                         if (timed) "${s.totalSeconds}s over ${s.sets} sets"
                         else "${s.sets} sets · top ${formatWeight(unit.fromKg(s.topWeightKg))} ${unit.label}",
-                        Modifier.weight(0.7f), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End,
+                        Modifier.weight(0.58f), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End, maxLines = 1,
                     )
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -146,7 +162,7 @@ fun ExerciseHistoryList(ex: ExerciseEntity, modifier: Modifier = Modifier, botto
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExerciseStatsScreen(exerciseId: String, onBack: () -> Unit) {
+fun ExerciseStatsScreen(exerciseId: String, onBack: () -> Unit, onOpenSessions: (() -> Unit)? = null) {
     val exercise by container().exercises.observe(exerciseId).collectAsStateWithLifecycle(initialValue = null)
     val ex = exercise
     if (ex == null) { CenteredProgress(); return }
@@ -157,5 +173,5 @@ fun ExerciseStatsScreen(exerciseId: String, onBack: () -> Unit) {
                 navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             )
         },
-    ) { padding -> ExerciseHistoryList(ex, Modifier.padding(padding)) }
+    ) { padding -> ExerciseHistoryList(ex, Modifier.padding(padding), onOpenSessions = onOpenSessions) }
 }

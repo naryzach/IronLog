@@ -1,6 +1,7 @@
 package com.ryang.ironlog.ui.stats
 
 import com.ryang.ironlog.data.displayName
+import com.ryang.ironlog.data.equipmentLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -167,11 +168,11 @@ fun StatsScreen(onOpenExercise: (String) -> Unit) {
                             Column(Modifier.weight(1f)) {
                                 Text(name, fontWeight = FontWeight.SemiBold)
                                 Text(
-                                    "${Fmt.weight(pr.weightKg, settings.unit)} × ${pr.reps}" + (pr.e1rmKg?.let { " · est. 1RM ${Fmt.weightRounded(it, settings.unit)}" } ?: ""),
+                                    (exercises[pr.exerciseId]?.equipmentLabel?.let { "$it · " } ?: "") + "${Fmt.weight(pr.weightKg, settings.unit)} × ${pr.reps}" + (pr.e1rmKg?.let { " · est. 1RM ${Fmt.weightRounded(it, settings.unit)}" } ?: ""),
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Text(Fmt.shortDay(pr.date), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(Fmt.shortDayYear(pr.date), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -184,7 +185,10 @@ fun StatsScreen(onOpenExercise: (String) -> Unit) {
                             Modifier.fillMaxWidth().clickable { onOpenExercise(ex.id) }.padding(vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(ex.displayName, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                            Column(Modifier.weight(1f)) {
+                                Text(ex.displayName, fontWeight = FontWeight.Medium)
+                                Text(ex.equipmentLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                             Text("$n sets", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                             Icon(Icons.AutoMirrored.Filled.ShowChart, null, Modifier.padding(start = 8.dp), tint = MaterialTheme.colorScheme.primary)
                         }

@@ -2,6 +2,7 @@ package com.ryang.ironlog.ui.workout
 
 import com.ryang.ironlog.data.equipmentLabel
 import com.ryang.ironlog.data.displayName
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Replay
@@ -28,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -49,12 +52,15 @@ import com.ryang.ironlog.ui.components.Fmt
 import com.ryang.ironlog.ui.components.StatTile
 
 /** "185 lb × 8", "BW × 12", "+25 lb × 8", "1:30" - how one set reads in the summary. */
-internal fun setText(set: SetEntity, track: TrackType, unit: WeightUnit): String = when (track) {
-    TrackType.DURATION -> formatDuration(set.durationSec.toLong())
-    TrackType.BODYWEIGHT_REPS ->
-        if (set.weightKg > 0) "+${formatWeight(unit.fromKg(set.weightKg))} ${unit.label} × ${set.reps}" else "BW × ${set.reps}"
-    else ->
-        if (set.weightKg > 0) "${formatWeight(unit.fromKg(set.weightKg))} ${unit.label} × ${set.reps}" else "${set.reps} reps"
+internal fun setText(set: SetEntity, track: TrackType, unit: WeightUnit, withRpe: Boolean = false): String {
+    val base = when (track) {
+        TrackType.DURATION -> formatDuration(set.durationSec.toLong())
+        TrackType.BODYWEIGHT_REPS ->
+            if (set.weightKg > 0) "+${formatWeight(unit.fromKg(set.weightKg))} ${unit.label} × ${set.reps}" else "BW × ${set.reps}"
+        else ->
+            if (set.weightKg > 0) "${formatWeight(unit.fromKg(set.weightKg))} ${unit.label} × ${set.reps}" else "${set.reps} reps"
+    }
+    return if (withRpe && set.rpe != null) "$base  @${formatWeight(set.rpe)}" else base
 }
 
 /**
@@ -177,7 +183,13 @@ private fun ExerciseSummaryCard(ex: ExerciseSummary, unit: WeightUnit, onOpen: (
                     Text(" PR", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelLarge)
                 }
             }
-            if (ex.entry.notes.isNotBlank()) Text(ex.entry.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (ex.entry.notes.isNotBlank()) Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top,
+            ) {
+                Icon(Icons.AutoMirrored.Filled.Notes, "Note", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(ex.entry.notes, style = MaterialTheme.typography.bodyMedium)
+            }
 
             if (ex.sets.isEmpty()) {
                 Text("No sets logged", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -196,7 +208,7 @@ private fun ExerciseSummaryCard(ex: ExerciseSummary, unit: WeightUnit, onOpen: (
                             if (set.type == SetType.NORMAL) "$workIndex" else set.type.short,
                             Modifier.width(32.dp), textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, color = typeColor,
                         )
-                        Text(setText(set, track, unit), Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.bodyLarge)
+                        Text(setText(set, track, unit, withRpe = true), Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.bodyLarge)
                         if (set.id == ex.recordSetId) Icon(Icons.Filled.EmojiEvents, "Personal record", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.tertiary)
                     }
                 }
