@@ -24,16 +24,19 @@ import com.ryang.ironlog.data.settings.AppSettings
 import com.ryang.ironlog.domain.SetFill
 import com.ryang.ironlog.domain.WorkoutProgress
 import com.ryang.ironlog.ui.workout.setText
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
@@ -43,19 +46,32 @@ import kotlinx.coroutines.launch
  */
 class WorkoutService : Service() {
     private var scope: CoroutineScope? = null
+    private var foreground = false
+
+    /** Bumped to make the notification render again even though nothing about the workout changed. */
+    private val refresh = MutableStateFlow(0)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         WorkoutNotifications.ensureChannel(this)
-        // a foreground service must show something straight away; the real content replaces it a moment later
-        show(WorkoutNotifications.build(this, null, "Workout in progress", NotificationPlan("Workout in progress", "", System.currentTimeMillis(), false, false, false)))
+        instance = this
+        if (!foreground) {
+            // a foreground service has to show something straight away: the last real content, so even this first
+            // moment has the up-next set, the buttons and the workout's own clock rather than a bare placeholder
+            foreground = true
+            show(WorkoutNotifications.lastKnown(this))
+        }
+        // Every start (the app opening, the system restarting us) renders again. Posting the placeholder and then
+        // waiting for the workout to change is what used to leave a bare, freshly-started timer on screen.
+        refresh.value++
         if (scope == null) {
             val s = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             scope = s
-            s.launch { observe((application as IronLogApp).container) }
+            s.launch { keepObserving((application as IronLogApp).container) }
         }
-        return START_NOT_STICKY
+        // if the system stops the process while a workout is going, bring the notification back
+        return START_STICKY
     }
 
     private fun show(n: Notification) {
@@ -66,17 +82,36 @@ class WorkoutService : Service() {
         }
     }
 
+    /** Re-posts the notification, e.g. after it was swiped away (Android 14 lets people dismiss these). */
+    private fun repost() { refresh.value++ }
+
+    private suspend fun keepObserving(c: AppContainer) {
+        while (true) {
+            try {
+                observe(c)
+                return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                delay(2_000) // a hiccup reading the database must not leave the notification frozen
+            }
+        }
+    }
+
     private suspend fun observe(c: AppContainer) {
         val workout = c.workouts.activeWorkout.map { it?.id }.distinctUntilChanged()
             .flatMapLatest { id -> if (id == null) flowOf(null) else c.workouts.observe(id) }
         val restEnd = c.restTimer.state.map { it?.endsAtWall }.distinctUntilChanged()
-        combine(workout, restEnd, c.settings.settings) { w, rest, s -> Triple(w, rest, s) }.collectLatest { (w, rest, s) ->
+        combine(workout, restEnd, c.settings.settings, refresh) { w, rest, s, _ -> Triple(w, rest, s) }.collectLatest { (w, rest, s) ->
             if (w == null || w.workout.finishedAt != null || !s.workoutNotification) {
+                WorkoutNotifications.forget(this@WorkoutService)
+                foreground = false
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return@collectLatest
             }
             val plan = plan(c, w, rest, s)
+            WorkoutNotifications.remember(this@WorkoutService, w.workout.id, w.workout.name, plan)
             val n = WorkoutNotifications.build(this@WorkoutService, w.workout.id, w.workout.name, plan)
             getSystemService(NotificationManager::class.java).notify(WorkoutNotifications.ID, n)
         }
@@ -101,10 +136,14 @@ class WorkoutService : Service() {
     override fun onDestroy() {
         scope?.cancel()
         scope = null
+        foreground = false
+        if (instance === this) instance = null
         super.onDestroy()
     }
 
     companion object {
+        @Volatile private var instance: WorkoutService? = null
+
         /** Starts or stops the service to match whether a workout is in progress. Safe to call any time. */
         fun sync(context: Context, wanted: Boolean) {
             val intent = Intent(context, WorkoutService::class.java)
@@ -115,6 +154,9 @@ class WorkoutService : Service() {
                 // Android refuses to start a foreground service while the app is in the background; it starts the next time the app opens
             }
         }
+
+        /** Puts the notification back up if the person swiped it away. */
+        fun repost() { instance?.repost() }
     }
 }
 
@@ -124,6 +166,9 @@ object WorkoutNotifications {
     const val EXTRA_WORKOUT_ID = "open_workout_id"
     const val ACTION_COMPLETE = "com.ryang.ironlog.action.COMPLETE_SET"
     const val ACTION_SKIP_REST = "com.ryang.ironlog.action.SKIP_REST"
+    const val ACTION_DISMISSED = "com.ryang.ironlog.action.NOTIFICATION_DISMISSED"
+
+    private const val PREFS = "ironlog_notification"
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < 26) return
@@ -138,6 +183,36 @@ object WorkoutNotifications {
         }
     }
 
+    // ---- the last real content, so a restart never has to show a bare placeholder ------------------
+
+    /** Remembers the plan (never the rest countdown, whose time would be stale) for the next time the service starts. */
+    fun remember(context: Context, workoutId: String, name: String, plan: NotificationPlan) {
+        if (plan.countDown) return
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("workoutId", workoutId).putString("name", name).putString("title", plan.title).putString("text", plan.text)
+            .putLong("startedAt", plan.chronometerMs).putBoolean("canComplete", plan.canCompleteSet)
+            .apply()
+    }
+
+    fun forget(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+    }
+
+    /** The notification as it was last drawn for the workout in progress; the workout's own start time drives its clock. */
+    fun lastKnown(context: Context): Notification {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val id = p.getString("workoutId", null)
+        val plan = NotificationPlan(
+            title = p.getString("title", null) ?: "Workout in progress",
+            text = p.getString("text", null).orEmpty(),
+            chronometerMs = p.getLong("startedAt", System.currentTimeMillis()),
+            countDown = false,
+            canCompleteSet = p.getBoolean("canComplete", false),
+            canSkipRest = false,
+        )
+        return build(context, id, p.getString("name", null) ?: "Workout", plan)
+    }
+
     fun build(context: Context, workoutId: String?, name: String, plan: NotificationPlan): Notification {
         val open = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -150,6 +225,7 @@ object WorkoutNotifications {
             .setContentText(plan.text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(plan.text))
             .setContentIntent(PendingIntent.getActivity(context, 0, open, flags))
+            .setDeleteIntent(action(context, ACTION_DISMISSED, 3))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)

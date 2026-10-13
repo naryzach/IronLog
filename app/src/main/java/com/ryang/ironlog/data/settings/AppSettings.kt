@@ -62,6 +62,8 @@ data class AppSettings(
     val notificationRest: Boolean = true,
     /** The duration / volume / sets tiles stay at the top of the workout while you scroll. */
     val pinWorkoutStats: Boolean = true,
+    /** The History tab shows compact cards (first few exercise names) instead of the full summary of every exercise. */
+    val historyCompact: Boolean = false,
     val colors: Map<ColorSlot, Long> = emptyMap(),
     /** Plate colours the user changed, by plate weight in the CURRENT [unit] (ARGB). Plates not listed use the standard colours. */
     val plateColors: PlateColors = emptyMap(),

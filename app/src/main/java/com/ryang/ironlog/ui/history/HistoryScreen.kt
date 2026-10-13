@@ -1,6 +1,5 @@
 package com.ryang.ironlog.ui.history
 
-import com.ryang.ironlog.data.displayName
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -10,14 +9,18 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material3.Card
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.ViewHeadline
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -26,29 +29,36 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ryang.ironlog.data.SetType
+import com.ryang.ironlog.data.db.ExerciseEntity
 import com.ryang.ironlog.data.db.WorkoutFull
+import com.ryang.ironlog.data.displayName
+import com.ryang.ironlog.data.equipmentLabel
 import com.ryang.ironlog.data.settings.AppSettings
+import com.ryang.ironlog.ui.components.AppCard
 import com.ryang.ironlog.ui.components.EmptyState
 import com.ryang.ironlog.ui.components.Fmt
-import com.ryang.ironlog.ui.components.TimeframeBar
-import com.ryang.ironlog.ui.components.rememberTimeframe
-import java.time.LocalDate
 import com.ryang.ironlog.ui.components.container
 import kotlinx.coroutines.launch
-import java.time.Instant
 import java.time.ZoneId
-import com.ryang.ironlog.ui.components.AppCard
 
+/**
+ * Every finished workout, newest first, all the way back. Each card is a full summary - how long, how many sets,
+ * how much volume, and every exercise with its number of sets - or, with the toggle in the top bar, a compact card
+ * that only names the first few exercises.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HistoryScreen(onOpen: (String) -> Unit) {
@@ -56,20 +66,22 @@ fun HistoryScreen(onOpen: (String) -> Unit) {
     val workouts by c.workouts.finishedWorkouts.collectAsStateWithLifecycle(initialValue = emptyList())
     val exercises by c.exercises.exercises.collectAsStateWithLifecycle(initialValue = emptyList())
     val settings by c.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
-    val names = remember(exercises) { exercises.associate { it.id to it.displayName } }
+    val byId = remember(exercises) { exercises.associateBy { it.id } }
     val scope = rememberCoroutineScope()
     val zone = remember { ZoneId.systemDefault() }
-    val (timeframe, setTimeframe) = rememberTimeframe("history")
-    val shown = remember(workouts, timeframe) {
-        val today = LocalDate.now(zone)
-        workouts.filter { timeframe.contains(Instant.ofEpochMilli(it.workout.startedAt).atZone(zone).toLocalDate(), today) }
-    }
+    val compact = settings.historyCompact
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("History") },
                 actions = {
+                    IconButton({ scope.launch { c.settings.setHistoryCompact(!compact) } }) {
+                        Icon(
+                            if (compact) Icons.Filled.ViewAgenda else Icons.Filled.ViewHeadline,
+                            if (compact) "Show full summaries" else "Show compact cards",
+                        )
+                    }
                     IconButton({
                         scope.launch {
                             // start the past workout yesterday evening so it doesn't collide with today's training
@@ -88,37 +100,21 @@ fun HistoryScreen(onOpen: (String) -> Unit) {
                 Modifier.padding(padding),
             )
         } else {
-            Column(Modifier.padding(padding)) {
-                TimeframeBar(timeframe, setTimeframe, Modifier.padding(top = 4.dp))
-                if (!timeframe.isAll) {
-                    val sets = shown.sumOf { w -> w.entries.sumOf { e -> e.sets.count { it.completed } } }
-                    val volume = shown.sumOf { w -> w.entries.sumOf { e -> e.sets.filter { it.completed && it.type != SetType.WARMUP }.sumOf { it.weightKg * it.reps } } }
-                    Text(
-                        "${Fmt.count(shown.size, "workout")} · ${Fmt.count(sets, "set")} · ${Fmt.volume(volume, settings.unit)}",
-                        Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (shown.isEmpty()) {
-                    EmptyState(Icons.Filled.History, "Nothing in this range", "Try a longer timeframe or pick different dates.")
-                } else {
-                    val grouped = remember(shown) { shown.groupBy { Fmt.month(it.workout.startedAt) } }
-                    LazyColumn(
-                        Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        grouped.forEach { (month, list) ->
-                            stickyHeader(key = "h-$month") {
-                                Text(
-                                    month, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(vertical = 8.dp),
-                                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                            items(list.size, key = { list[it].workout.id }) { i ->
-                                WorkoutCard(list[i], names, settings) { onOpen(list[i].workout.id) }
-                            }
-                        }
+            val grouped = remember(workouts) { workouts.groupBy { Fmt.month(it.workout.startedAt) } }
+            LazyColumn(
+                Modifier.padding(padding),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                grouped.forEach { (month, list) ->
+                    stickyHeader(key = "h-$month") {
+                        Text(
+                            month, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(vertical = 8.dp),
+                            style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    items(list.size, key = { list[it].workout.id }) { i ->
+                        WorkoutCard(list[i], byId, settings, compact) { onOpen(list[i].workout.id) }
                     }
                 }
             }
@@ -127,7 +123,7 @@ fun HistoryScreen(onOpen: (String) -> Unit) {
 }
 
 @Composable
-private fun WorkoutCard(w: WorkoutFull, names: Map<String, String>, settings: AppSettings, onClick: () -> Unit) {
+private fun WorkoutCard(w: WorkoutFull, exercises: Map<String, ExerciseEntity>, settings: AppSettings, compact: Boolean, onClick: () -> Unit) {
     val sets = w.entries.flatMap { it.sets }.filter { it.completed }
     val volume = sets.filter { it.type != SetType.WARMUP }.sumOf { it.weightKg * it.reps }
     val duration = (w.workout.finishedAt ?: w.workout.startedAt) - w.workout.startedAt
@@ -139,18 +135,41 @@ private fun WorkoutCard(w: WorkoutFull, names: Map<String, String>, settings: Ap
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(w.workout.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(end = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(Fmt.relativeDayYear(w.workout.startedAt), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+                Text(Fmt.relativeDay(w.workout.startedAt), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
             }
             Text(
                 "${Fmt.durationShort(duration)} · ${Fmt.count(sets.size, "set")} · ${Fmt.volume(volume, settings.unit)}",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            val exerciseNames = w.orderedEntries.mapNotNull { names[it.entry.exerciseId] }
-            if (exerciseNames.isNotEmpty()) {
-                Text(
-                    exerciseNames.take(4).joinToString(" · ") + if (exerciseNames.size > 4) " +${exerciseNames.size - 4}" else "",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
+            val entries = w.orderedEntries
+            val muted = MaterialTheme.colorScheme.onSurfaceVariant
+            if (compact) {
+                val names = entries.mapNotNull { exercises[it.entry.exerciseId]?.displayName }
+                if (names.isNotEmpty()) {
+                    Text(
+                        names.take(4).joinToString(" · ") + if (names.size > 4) " +${names.size - 4}" else "",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else if (entries.isNotEmpty()) {
+                HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                entries.forEach { e ->
+                    val ex = exercises[e.entry.exerciseId]
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (e.entry.supersetId != null) Icon(Icons.Filled.Link, "Superset", Modifier.padding(end = 4.dp).size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text(
+                            if (ex == null) AnnotatedString("Unknown exercise") else buildAnnotatedString {
+                                append(ex.displayName)
+                                withStyle(SpanStyle(color = muted)) { append("  "); append(ex.equipmentLabel) }
+                            },
+                            Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            Fmt.count(e.sets.count { it.completed }, "set"),
+                            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+                        )
+                    }
+                }
             }
         }
     }

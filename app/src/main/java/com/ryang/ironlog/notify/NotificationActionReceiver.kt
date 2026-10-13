@@ -15,6 +15,11 @@ import kotlinx.coroutines.launch
 /** The buttons on the workout notification. */
 class NotificationActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == WorkoutNotifications.ACTION_DISMISSED) {
+            // swiped away (Android 14 allows that for these): put it straight back while the workout is still going
+            WorkoutService.repost()
+            return
+        }
         val container = (context.applicationContext as IronLogApp).container
         val pending = goAsync()
         container.appScope.launch {

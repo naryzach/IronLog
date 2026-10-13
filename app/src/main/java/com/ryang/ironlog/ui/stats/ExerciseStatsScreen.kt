@@ -7,6 +7,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import com.ryang.ironlog.ui.components.TimeframeBar
+import com.ryang.ironlog.ui.components.rememberTimeframe
+import java.time.LocalDate
+import java.time.ZoneId
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -69,13 +74,20 @@ fun ExerciseHistoryList(
     val c = container()
     val records by c.workouts.setRecords.collectAsStateWithLifecycle(initialValue = emptyList())
     val settings by c.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
-    val stats = remember(records, ex.id) { Analytics.exerciseStats(records, ex.id) }
+    // the timeframe narrows everything on this tab (tiles, chart, rep records, sessions); it is remembered per exercise
+    val (timeframe, setTimeframe) = rememberTimeframe("exercise-${ex.id}")
+    val zone = remember { ZoneId.systemDefault() }
+    val ever = remember(records, ex.id) { Analytics.exerciseStats(records, ex.id) }
+    val stats = remember(records, ex.id, timeframe) {
+        val today = LocalDate.now(zone)
+        Analytics.exerciseStats(records.filter { it.exerciseId == ex.id && timeframe.contains(Analytics.toDate(it.date, zone), today) }, ex.id)
+    }
     val timed = ex.trackType == TrackType.DURATION
     val metrics = if (timed) listOf(Metric.TIME) else listOf(Metric.E1RM, Metric.TOP, Metric.VOLUME, Metric.REPS)
     var metric by rememberSaveable(ex.id) { mutableStateOf(metrics.first()) }
     val unit = settings.unit
 
-    if (stats.sessions.isEmpty()) {
+    if (ever.sessions.isEmpty()) {
         EmptyState(Icons.AutoMirrored.Filled.ShowChart, "No history yet", "Log this exercise in a workout and your progress shows up here.", modifier)
         return
     }
@@ -91,7 +103,11 @@ fun ExerciseHistoryList(
     val points = stats.sessions.takeLast(40).mapNotNull { s -> value(s)?.let { ChartPoint(Fmt.shortDayYear(s.date), Math.round(it * 10) / 10.0) } }
     val suffix = when (metric) { Metric.REPS -> ""; Metric.TIME -> "s"; else -> " ${unit.label}" }
 
-    LazyColumn(modifier, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding)) {
+    Column(modifier) {
+    TimeframeBar(timeframe, setTimeframe, Modifier.padding(top = 8.dp))
+    if (stats.sessions.isEmpty()) {
+        EmptyState(Icons.AutoMirrored.Filled.ShowChart, "Nothing in this range", "Pick a longer timeframe, or All time, to see your sessions.")
+    } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding)) {
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (timed) {
@@ -157,6 +173,7 @@ fun ExerciseHistoryList(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             }
         }
+    }
     }
 }
 

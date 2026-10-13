@@ -64,7 +64,7 @@ fun ExerciseSessionsScreen(exerciseId: String, onBack: () -> Unit, onOpenWorkout
     val exercise by c.exercises.observe(exerciseId).collectAsStateWithLifecycle(initialValue = null)
     val workouts by c.workouts.finishedWorkouts.collectAsStateWithLifecycle(initialValue = emptyList())
     val settings by c.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
-    val (timeframe, setTimeframe) = rememberTimeframe("sessions-$exerciseId")
+    val (timeframe, setTimeframe) = rememberTimeframe("exercise-$exerciseId")
     val ex = exercise
     if (ex == null) { CenteredProgress(); return }
 

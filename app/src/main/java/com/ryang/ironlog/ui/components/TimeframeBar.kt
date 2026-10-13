@@ -15,6 +15,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -27,22 +28,13 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-/** A [Timeframe] that survives rotation and a trip to another screen. */
+/** Timeframes picked so far, by key. They outlive the screen, so a range chosen on an exercise's History tab is still there on its Sessions list. */
+private val timeframes = mutableStateMapOf<String, Timeframe>()
+
+/** The timeframe stored under [key] (all time until one is picked) and how to change it. */
 @Composable
-fun rememberTimeframe(key: Any? = null): Pair<Timeframe, (Timeframe) -> Unit> {
-    var preset by rememberSaveable(key) { mutableStateOf(TimeframePreset.ALL.name) }
-    var start by rememberSaveable(key) { mutableStateOf<Long?>(null) }
-    var end by rememberSaveable(key) { mutableStateOf<Long?>(null) }
-    val timeframe = Timeframe(
-        TimeframePreset.entries.firstOrNull { it.name == preset } ?: TimeframePreset.ALL,
-        start?.let { LocalDate.ofEpochDay(it) }, end?.let { LocalDate.ofEpochDay(it) },
-    )
-    return timeframe to { t: Timeframe ->
-        preset = t.preset.name
-        start = t.customStart?.toEpochDay()
-        end = t.customEnd?.toEpochDay()
-    }
-}
+fun rememberTimeframe(key: String): Pair<Timeframe, (Timeframe) -> Unit> =
+    (timeframes[key] ?: Timeframe()) to { t: Timeframe -> timeframes[key] = t }
 
 /** A scrolling row of date-range chips: All time, the last 7 days ... this year, and a custom range. */
 @OptIn(ExperimentalMaterial3Api::class)

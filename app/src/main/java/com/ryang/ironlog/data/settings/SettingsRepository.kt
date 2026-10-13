@@ -34,6 +34,7 @@ class SettingsRepository(private val context: Context) {
         val notif = booleanPreferencesKey("workout_notification")
         val notifRest = booleanPreferencesKey("notification_rest")
         val pinStats = booleanPreferencesKey("pin_workout_stats")
+        val historyCompact = booleanPreferencesKey("history_compact")
         fun color(slot: ColorSlot) = longPreferencesKey("color_${slot.name.lowercase()}")
 
         fun bar(u: WeightUnit, kind: String) = doublePreferencesKey("bar_${kind}_${u.name}")
@@ -82,6 +83,7 @@ class SettingsRepository(private val context: Context) {
             workoutNotification = this[K.notif] ?: true,
             notificationRest = this[K.notifRest] ?: true,
             pinWorkoutStats = this[K.pinStats] ?: true,
+            historyCompact = this[K.historyCompact] ?: false,
             background = this[K.background]?.let { n -> BackgroundStyle.entries.firstOrNull { it.name == n } } ?: BackgroundStyle.CLEAN,
             colors = ColorSlot.entries.mapNotNull { slot -> this[K.color(slot)]?.let { slot to it } }.toMap(),
             plateColors = this[K.plateColors(unit)]?.let(::decodePlateColors) ?: emptyMap(),
@@ -117,6 +119,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setWorkoutNotification(on: Boolean) = store.edit { it[K.notif] = on }
     suspend fun setNotificationRest(on: Boolean) = store.edit { it[K.notifRest] = on }
     suspend fun setPinWorkoutStats(on: Boolean) = store.edit { it[K.pinStats] = on }
+    suspend fun setHistoryCompact(on: Boolean) = store.edit { it[K.historyCompact] = on }
     suspend fun setBackground(style: BackgroundStyle) = store.edit { it[K.background] = style.name }
     suspend fun setColor(slot: ColorSlot, argb: Long) = store.edit { it[K.color(slot)] = argb }
     suspend fun resetColors() = store.edit { prefs -> ColorSlot.entries.forEach { prefs.remove(K.color(it)) } }
