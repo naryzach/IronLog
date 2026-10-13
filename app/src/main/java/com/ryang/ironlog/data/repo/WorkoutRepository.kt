@@ -10,6 +10,8 @@ import com.ryang.ironlog.data.db.WorkoutEntity
 import com.ryang.ironlog.data.db.WorkoutExerciseEntity
 import com.ryang.ironlog.data.db.WorkoutFull
 import com.ryang.ironlog.domain.SetFill
+import com.ryang.ironlog.domain.SetPlan
+import com.ryang.ironlog.domain.SetStructure
 import com.ryang.ironlog.domain.Supersets
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
@@ -52,7 +54,10 @@ class WorkoutRepository(private val db: AppDatabase, private val sameWorkoutPrev
         routine.orderedItems.forEachIndexed { index, item ->
             val entryId = id()
             dao.upsertEntry(WorkoutExerciseEntity(entryId, workoutId, item.exerciseId, index, item.notes, item.restSeconds))
-            dao.upsertSets((0 until item.targetSets).map { i -> SetEntity(id(), entryId, i) })
+            // detailed: exactly the sets the routine spells out; simple: last time's warm-ups plus the working sets,
+            // each remembering whether it was a drop set or a failure set
+            val seeds = SetStructure.forRoutine(SetPlan.decode(item.setPlan), item.targetSets, previousFor(item.exerciseId, workoutId))
+            dao.upsertSets(seeds.mapIndexed { i, s -> SetEntity(id(), entryId, i, weightKg = s.weightKg, reps = s.reps, type = s.type) })
         }
         workoutId
     }
@@ -110,13 +115,13 @@ class WorkoutRepository(private val db: AppDatabase, private val sameWorkoutPrev
         val alreadyDone = dao.finishedAt(workoutId) != null
         dao.upsertEntry(WorkoutExerciseEntity(entryId, workoutId, exerciseId, position, supersetId = supersetId))
         val prev = previousFor(exerciseId, workoutId)
-        val count = prev.size.coerceIn(1, 6)
         val now = System.currentTimeMillis()
-        dao.upsertSets((0 until count).map { i ->
+        // the same shape as last time - how many sets, and which were warm-ups, drop sets or failure sets
+        dao.upsertSets(SetStructure.fromPrevious(prev).mapIndexed { i, seed ->
             val p = if (alreadyDone) prev.getOrNull(i) ?: prev.lastOrNull() else null
             SetEntity(
                 id(), entryId, i, weightKg = p?.weightKg ?: 0.0, reps = p?.reps ?: if (alreadyDone) 10 else 0,
-                durationSec = p?.durationSec ?: 0, completed = alreadyDone, completedAt = if (alreadyDone) now else null,
+                durationSec = p?.durationSec ?: 0, type = seed.type, completed = alreadyDone, completedAt = if (alreadyDone) now else null,
             )
         })
         entryId

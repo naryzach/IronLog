@@ -103,7 +103,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             RoutineSummary(
                 r.routine.id, r.routine.name,
                 r.orderedItems.map { byId[it.exerciseId]?.displayName ?: "Unknown exercise" },
-                r.items.sumOf { it.targetSets },
+                r.items.sumOf { it.totalSets },
             )
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())

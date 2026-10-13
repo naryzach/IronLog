@@ -67,7 +67,7 @@ class DataManager(
                 ExportRoutine(
                     r.routine.id, r.routine.name, r.routine.notes, r.routine.createdAt, r.routine.updatedAt,
                     r.orderedItems.map {
-                        ExportRoutineItem(it.exerciseId, nameById[it.exerciseId].orEmpty(), it.position, it.targetSets, it.repsMin, it.repsMax, it.restSeconds, it.notes)
+                        ExportRoutineItem(it.exerciseId, nameById[it.exerciseId].orEmpty(), it.position, it.targetSets, it.repsMin, it.repsMax, it.restSeconds, it.notes, it.setPlan)
                     },
                 )
             },
@@ -266,7 +266,7 @@ class DataManager(
 
             val routines = file.routines.map { r ->
                 RoutineEntity(r.id, r.name, r.notes, r.createdAt, r.updatedAt) to
-                    r.items.map { RoutineExerciseEntity(UUID.randomUUID().toString(), r.id, resolve(it.exerciseId, it.exerciseName), it.position, it.targetSets, it.repsMin, it.repsMax, it.restSeconds, it.notes) }
+                    r.items.map { RoutineExerciseEntity(UUID.randomUUID().toString(), r.id, resolve(it.exerciseId, it.exerciseName), it.position, it.targetSets, it.repsMin, it.repsMax, it.restSeconds, it.notes, it.setPlan) }
             }
             val workouts = file.workouts
             val entries = ArrayList<WorkoutExerciseEntity>()

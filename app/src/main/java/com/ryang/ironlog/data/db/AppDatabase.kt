@@ -28,7 +28,7 @@ class Converters {
         RoutineEntity::class,
         RoutineExerciseEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -47,7 +47,14 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** 3: detailed routines - a routine exercise can spell out every set (warm-ups, weights, reps). */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE routine_exercises ADD COLUMN setPlan TEXT")
+            }
+        }
+
         fun build(context: Context): AppDatabase =
-            Room.databaseBuilder(context, AppDatabase::class.java, FILE_NAME).addMigrations(MIGRATION_1_2).build()
+            Room.databaseBuilder(context, AppDatabase::class.java, FILE_NAME).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
     }
 }

@@ -117,7 +117,15 @@ data class RoutineExerciseEntity(
     val repsMax: Int = 12,
     val restSeconds: Int? = null,
     val notes: String = "",
-)
+    /**
+     * Detailed mode: every set spelled out (see SetPlan), including warm-ups and weights. Null = simple mode, where only
+     * [targetSets] and the rep range matter. [targetSets] and the reps always describe the working sets either way.
+     */
+    val setPlan: String? = null,
+) {
+    /** All the sets the routine starts this exercise with, warm-ups included. */
+    val totalSets: Int get() = com.ryang.ironlog.domain.SetPlan.decode(setPlan)?.size ?: targetSets
+}
 
 // ---- relation holders -------------------------------------------------------------------------
 

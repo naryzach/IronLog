@@ -182,9 +182,12 @@ fun FocusView(
                 textAlign = TextAlign.Center, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, modifier = Modifier.padding(vertical = 2.dp),
             )
             Text(
-                "Set $setNumber of ${ordered.size}" + (prev?.let { " · last time ${describeSet(it, exercise, unit)}" } ?: ""),
+                "Set $setNumber of ${ordered.size}",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
             )
+            if (prev != null) TextButton({ onChange(SetFill.take(set, prev, track)) }) {
+                Text("Last time ${describeSet(prev, exercise, unit)} · tap to use")
+            }
         }
 
         if (track != TrackType.DURATION) {

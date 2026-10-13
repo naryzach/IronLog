@@ -60,6 +60,7 @@ import com.ryang.ironlog.data.db.ExerciseEntity
 import com.ryang.ironlog.data.db.SetEntity
 import com.ryang.ironlog.data.formatWeight
 import com.ryang.ironlog.domain.OneRepMax
+import com.ryang.ironlog.domain.SetFill
 import com.ryang.ironlog.ui.components.FitText
 import kotlin.math.abs
 
@@ -93,7 +94,7 @@ fun CompactField(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        if (value.isEmpty()) Text(placeholder, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), fontWeight = FontWeight.Medium)
+                        if (value.isEmpty()) Text(placeholder, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
                         inner()
                     }
                     trailing?.invoke()
@@ -218,7 +219,19 @@ fun SetRow(
             }
         }
 
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+        // tapping last time's numbers copies them into this set (as real values, not the faint suggestion)
+        val canUsePrevious = previous != null && !isPr
+        Box(
+            Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                .then(
+                    if (canUsePrevious) Modifier
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+                        .clickable(onClickLabel = "Use last time's numbers") { focusManager.clearFocus(); onChange(SetFill.take(set, previous!!, track)) }
+                    else Modifier,
+                )
+                .padding(vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
             if (isPr) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.EmojiEvents, "Personal record", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.tertiary)

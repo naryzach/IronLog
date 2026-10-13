@@ -26,6 +26,10 @@ object SetFill {
         return sets.take(index).lastOrNull { hasData(it) && (it.type == SetType.WARMUP) == warmup }
     }
 
+    /** [set] with the numbers of [from] copied in for real (weight and reps, or the time), replacing whatever was there. */
+    fun take(set: SetEntity, from: SetEntity, track: TrackType?): SetEntity =
+        if (track == TrackType.DURATION) set.copy(durationSec = from.durationSec) else set.copy(weightKg = from.weightKg, reps = from.reps)
+
     /** [set] with every empty field taken from [placeholder]; fields you typed are left alone. */
     fun fill(set: SetEntity, placeholder: SetEntity?, track: TrackType?): SetEntity {
         if (placeholder == null) return set

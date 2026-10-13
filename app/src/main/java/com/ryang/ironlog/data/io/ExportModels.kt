@@ -63,6 +63,8 @@ data class ExportRoutineItem(
     val repsMax: Int = 12,
     val restSeconds: Int? = null,
     val notes: String = "",
+    /** Detailed mode: every set spelled out, as `type:weightKg:reps;...`. Null = just sets and reps. */
+    val setPlan: String? = null,
 )
 
 @Serializable

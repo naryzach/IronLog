@@ -49,7 +49,7 @@ fun StartSheet(onDismiss: () -> Unit, onOpenWorkout: (String) -> Unit, onNewRout
                 routines.forEach { r ->
                     SheetRow(
                         Icons.Filled.PlayArrow, r.routine.name,
-                        "${r.items.size} exercise${if (r.items.size == 1) "" else "s"} · ${r.items.sumOf { it.targetSets }} sets",
+                        "${r.items.size} exercise${if (r.items.size == 1) "" else "s"} · ${r.items.sumOf { it.totalSets }} sets",
                         enabled = r.items.isNotEmpty(),
                     ) { scope.launch { val id = c.workouts.startFromRoutine(r.routine.id); onDismiss(); onOpenWorkout(id) } }
                 }
