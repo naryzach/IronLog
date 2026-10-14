@@ -1,0 +1,71 @@
+# Play Store listing
+
+Copy these into Play Console > Grow > Store presence > Main store listing. Limits are Google's.
+
+## App name (30 max)
+
+IronLog
+
+## Short description (80 max)
+
+Log sets, load the bar, track progress. A workout tracker with no account.
+
+## Full description (4000 max)
+
+IronLog is a no-nonsense workout tracker for lifters. Log weight and reps fast, see exactly which plates to load on the bar, and watch your progress build - with no account, no ads and no tracking.
+
+LOG FASTER
+• Sets start empty with last time's weight and reps shown faintly. Type over them, or tick the set to take them as they are.
+• Tap last time's numbers to copy them into the set.
+• Warm-up, drop and failure sets come back marked W, D and F every time.
+• Supersets, notes on any exercise, RPE for the sets that matter, swipe a set to delete it.
+• A rest timer that keeps running, and a notification with a Complete set button so you can log without opening the app.
+• Focus mode: one set at a time with big buttons.
+
+ROUTINES YOUR WAY
+• Simple (sets and reps) or Detailed (every warm-up, weight and rep spelled out). Switch any exercise between them whenever you like.
+• Start the suggested next workout, any routine, or an empty workout.
+
+LOAD THE BAR
+• Tap the scale icon to see which plates go on each end of the bar, using only the plates you own.
+• Set your bars and plates, pick your plate colours, and use kg or lb.
+
+A LIBRARY THAT SHOWS YOU
+• About 900 exercises with the muscles worked, step-by-step instructions and a looping cartoon demo, with side and front views for many.
+• Muscle maps show what each exercise trains.
+
+SEE YOUR PROGRESS
+• Estimated 1RM, top weight, volume and rep records for every exercise, with timeframe filters.
+• Every session listed with each set and its estimated 1RM.
+• Weekly volume, streaks and a muscle-balance heat map.
+• A full summary of every workout you have done.
+
+YOUR DATA IS YOURS
+• Everything lives on your phone. Export to JSON or CSV, import from Strong and other apps, or back up to your own cloud folder or NAS (WebDAV).
+• No account. No ads. No analytics.
+
+## Category and tags
+
+- Application type: App
+- Category: Health & Fitness
+- Tags (pick from Play's list): Exercise, Weightlifting / Strength training, Fitness tracker
+
+## Contact details
+
+- Email: <your support email - shown publicly on the store page>
+- Website: optional (the GitHub repo is private, so leave it blank)
+- Privacy policy URL: <see store/PRIVACY.md - it must be a public web page>
+
+## Graphics
+
+| Asset | File | Size |
+|---|---|---|
+| App icon | `store/graphics/icon-512.png` | 512 x 512 |
+| Feature graphic | `store/graphics/feature-graphic-1024x500.png` | 1024 x 500 |
+| Phone screenshots (2 to 8) | `store/screenshots/1-today.png` ... `6-stats.png` | 1080 x 2160 |
+
+The screenshots show invented training data, not anyone's real history.
+
+## Closed-testing release notes (500 chars max, per language)
+
+First test build. Please try: starting a workout from a routine, logging sets (tap last time's numbers to copy them), supersets, the Simple/Detailed routine editor, the workout notification (Complete set), and Import & export. Tell me what felt slow, confusing or wrong.

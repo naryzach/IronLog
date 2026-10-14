@@ -1,42 +1,58 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
 }
 
+// The upload key for Google Play lives in keystore.properties (see keystore.properties.example). It is never committed.
+// Without it the release build is simply left unsigned, so a missing key can't silently ship with the wrong one.
+val keystoreProps = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+val hasUploadKey = keystoreProps.getProperty("storeFile")?.let { rootProject.file(it).exists() } == true
+
 android {
-    namespace = "com.ryang.ironlog"
-    compileSdk = 35
+    namespace = "com.naryzach.ironlog"
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.ryang.ironlog"
+        applicationId = "com.naryzach.ironlog"
         minSdk = 26
-        targetSdk = 35
+        // Google Play requires new apps and updates to target Android 16 (API 36) from 31 Aug 2026.
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hasUploadKey) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // Sideload build: not debuggable (much faster Compose), signed with the local debug key so it installs over a debug build.
-            signingConfig = signingConfigs.getByName("debug")
-            isMinifyEnabled = false
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
+            // Shrunk and obfuscated; the mapping file goes into the app bundle so Play can de-obfuscate crash reports.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (hasUploadKey) signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-    kotlinOptions {
-        jvmTarget = "17"
     }
     buildFeatures {
         compose = true

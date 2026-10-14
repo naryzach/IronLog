@@ -1,0 +1,70 @@
+package com.naryzach.ironlog
+
+import android.app.Application
+import android.content.Context
+import android.os.Build
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.decode.GifDecoder
+import coil.decode.ImageDecoderDecoder
+import com.naryzach.ironlog.data.backup.BackupManager
+import com.naryzach.ironlog.data.db.AppDatabase
+import com.naryzach.ironlog.data.io.DataManager
+import com.naryzach.ironlog.data.repo.ExerciseRepository
+import com.naryzach.ironlog.data.repo.RoutineRepository
+import com.naryzach.ironlog.data.repo.WorkoutRepository
+import com.naryzach.ironlog.data.settings.SecretStore
+import com.naryzach.ironlog.data.settings.SettingsRepository
+import com.naryzach.ironlog.notify.WorkoutService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+/** Hand-rolled dependency container: one instance of everything, created with the process. */
+class AppContainer(context: Context) {
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val db: AppDatabase = AppDatabase.build(context)
+    val settings = SettingsRepository(context)
+    val secrets = SecretStore(context)
+    val exercises = ExerciseRepository(context, db.exerciseDao(), settings)
+    val workouts = WorkoutRepository(db) { settings.current().previousFromSameWorkout }
+    val routines = RoutineRepository(db)
+    val dataManager = DataManager(
+        context, db, settings,
+        appVersion = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty(),
+    )
+    val backups = BackupManager(context, dataManager, settings, secrets)
+    val restTimer = RestTimer(context, appScope)
+}
+
+class IronLogApp : Application(), ImageLoaderFactory {
+    lateinit var container: AppContainer
+        private set
+
+    /** Coil needs a decoder registered before it can play animated GIFs. */
+    override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
+        .components {
+            if (Build.VERSION.SDK_INT >= 28) add(ImageDecoderDecoder.Factory()) else add(GifDecoder.Factory())
+        }
+        .crossfade(true)
+        .build()
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+        container.appScope.launch {
+            container.exercises.syncBuiltIns()
+            container.backups.applySchedule(container.settings.currentBackup())
+        }
+        // the ongoing notification follows the workout in progress (and the setting that turns it off)
+        container.appScope.launch {
+            combine(container.workouts.activeWorkout.map { it != null }, container.settings.settings.map { it.workoutNotification }) { active, on -> active && on }
+                .distinctUntilChanged()
+                .collect { wanted -> WorkoutService.sync(this@IronLogApp, wanted) }
+        }
+    }
+}

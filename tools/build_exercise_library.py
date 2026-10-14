@@ -18,7 +18,7 @@ from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SEED = ROOT / "app/src/main/java/com/ryang/ironlog/data/ExerciseSeed.kt"
+SEED = ROOT / "app/src/main/java/com/naryzach/ironlog/data/ExerciseSeed.kt"
 OUT = ROOT / "app/src/main/assets/exercise_library.json"
 
 # ---- vocabulary mapping -----------------------------------------------------------------------------------------

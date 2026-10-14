@@ -19,3 +19,8 @@
 
 # personal data made from the user's own history
 /IronLog-routines.json
+
+# Play upload key and its passwords - back these up somewhere safe, never commit them
+/keystore/
+/keystore.properties
+*.aab

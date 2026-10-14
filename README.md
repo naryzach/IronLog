@@ -24,16 +24,21 @@ Kotlin, Jetpack Compose (Material 3), Room, DataStore, WorkManager, OkHttp. No a
 
 ## Build and run
 
-Needs the Android SDK (API 35) and JDK 17+; the repo includes the Gradle wrapper.
+Needs the Android SDK (platform 36) and JDK 17 or newer; the repo includes the Gradle wrapper (Gradle 9.6, Android Gradle Plugin 9.4, Kotlin 2.2). The application id is `com.naryzach.ironlog`.
 
 ```
 gradlew.bat :app:assembleDebug        # APK: app/build/outputs/apk/debug/app-debug.apk
-gradlew.bat :app:assembleRelease      # APK: app/build/outputs/apk/release/app-release.apk (faster, see below)
+gradlew.bat :app:testDebugUnitTest    # 127 unit tests
 gradlew.bat :app:installDebug         # install on a connected device / emulator
-gradlew.bat :app:testDebugUnitTest    # 120 unit tests
+gradlew.bat :app:assembleRelease      # shrunk (R8) release APK
+gradlew.bat :app:bundleRelease        # Play Store app bundle (.aab)
 ```
 
-Or open the folder in Android Studio. `IronLog.apk` in the project root is a ready-built release APK you can sideload. It is not debuggable, so it starts about 2.5x faster than `IronLog-debug.apk` (about 1.3 s vs 3.7 s cold start on the emulator) and is smaller (12.5 MB vs 19 MB). Both are signed with the local debug key, so either installs over the other and keeps your data, but only from the machine that holds that key.
+Release builds are signed with the Play upload key described by `keystore.properties` (copy `keystore.properties.example`; the key and that file are git-ignored, never commit them). Without it the release build is produced unsigned, so a missing key can't silently ship with the wrong one. The debug APK is signed with the local debug key.
+
+## Publishing
+
+`store/` holds everything for a Play Store listing: `listing.md` (title and descriptions), `PRIVACY.md` (privacy policy text), `RELEASE.md` (step-by-step closed-testing checklist, declarations and answers), `graphics/` (icon and feature graphic) and `screenshots/` (made from invented demo data).
 
 ## Setting up backup
 
@@ -62,4 +67,3 @@ The extra exercises (names, muscles, equipment, instructions) come from [free-ex
 - Direct Google Drive API sign-in and SMB/SFTP backup (the folder picker and WebDAV cover these in practice).
 - Cardio (distance/time) tracking, body-weight and measurements log, supersets inside saved routines (they work in workouts).
 - The rest timer only vibrates while the app is open; there is no background notification yet.
-- Release signing, ProGuard/R8 rules and a Play Store listing.
