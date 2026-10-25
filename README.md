@@ -28,7 +28,7 @@ Needs the Android SDK (platform 36) and JDK 17 or newer; the repo includes the G
 
 ```
 gradlew.bat :app:assembleDebug        # APK: app/build/outputs/apk/debug/app-debug.apk
-gradlew.bat :app:testDebugUnitTest    # 127 unit tests
+gradlew.bat :app:testDebugUnitTest    # 150 unit tests
 gradlew.bat :app:installDebug         # install on a connected device / emulator
 gradlew.bat :app:assembleRelease      # shrunk (R8) release APK
 gradlew.bat :app:bundleRelease        # Play Store app bundle (.aab)
