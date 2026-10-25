@@ -1,0 +1,78 @@
+name: Release
+
+# Push a tag such as v1.2.0 (it must equal versionName in app/build.gradle.kts) to build, sign and publish a release.
+# Needs four repository secrets (Settings > Actions > Secrets): ANDROID_KEYSTORE_B64 (the .jks, base64), ANDROID_KEYSTORE_PASSWORD,
+# ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD. Without them the job stops before building: it never publishes an unsigned release.
+on:
+  push:
+    tags: ['v*']
+
+env:
+  # SHA-256 of the Play upload certificate (store/RELEASE.md). A build signed with any other key is refused.
+  EXPECTED_CERT: "A2:C4:0F:3E:74:BC:00:2A:70:90:01:28:65:A8:8A:FF:97:03:F6:D6:99:A2:C5:78:B3:5B:B2:CE:E5:EF:31:8A"
+
+jobs:
+  release:
+    name: Build, sign, publish
+    runs-on: linux
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the release notes list the commits since the previous tag
+
+      - name: Check the tag matches the app version
+        run: |
+          VERSION=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -1)
+          [ "v$VERSION" = "${{ github.ref_name }}" ] || { echo "tag ${{ github.ref_name }} does not match versionName $VERSION"; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Install the upload key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for v in KEYSTORE_B64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            [ -n "${!v}" ] || { echo "the secret for $v is not set (repository Settings > Actions > Secrets)"; exit 1; }
+          done
+          mkdir -p keystore
+          printf '%s' "$KEYSTORE_B64" | base64 -d > keystore/ironlog-upload.jks
+          # keystore.properties is read as a Java .properties file: backslashes must be doubled
+          esc() { printf '%s' "${1//\\/\\\\}"; }
+          printf 'storeFile=keystore/ironlog-upload.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$(esc "$KEYSTORE_PASSWORD")" "$(esc "$KEY_ALIAS")" "$(esc "$KEY_PASSWORD")" > keystore.properties
+          chmod 600 keystore.properties keystore/ironlog-upload.jks
+
+      - name: Test, build APK and bundle
+        run: sh ./gradlew --no-daemon --console=plain -Dorg.gradle.jvmargs=-Xmx2g -Dorg.gradle.workers.max=2 :app:testDebugUnitTest :app:assembleRelease :app:bundleRelease
+
+      - name: Check both files are signed with the expected key
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          AAB=app/build/outputs/bundle/release/app-release.aab
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          want=$(printf '%s' "$EXPECTED_CERT" | tr -d ':' | tr 'A-F' 'a-f')
+          got_apk=$("$APKSIGNER" verify --print-certs "$APK" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
+          got_aab=$(keytool -printcert -jarfile "$AAB" | sed -n 's/^[[:space:]]*SHA256: //p' | head -1 | tr -d ':' | tr 'A-F' 'a-f')
+          echo "expected $want"; echo "apk      $got_apk"; echo "aab      $got_aab"
+          [ "$got_apk" = "$want" ] && [ "$got_aab" = "$want" ] || { echo "signed with an unexpected certificate: refusing to publish"; exit 1; }
+
+      - name: Publish the release
+        env:
+          FORGEJO_TOKEN: ${{ github.token }}
+          FORGEJO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk "out/IronLog-$VERSION.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "out/IronLog-$VERSION.aab"
+          cp app/build/outputs/mapping/release/mapping.txt "out/IronLog-$VERSION-mapping.txt"
+          (cd out && sha256sum * > SHA256SUMS)
+          PREV=$(git describe --tags --abbrev=0 "${{ github.ref_name }}^" 2>/dev/null || true)
+          { echo "IronLog $VERSION"; echo; git log --pretty='- %s' ${PREV:+$PREV..}"${{ github.ref_name }}" | head -60; } > out/notes.md
+          bash .forgejo/publish-release.sh "${{ github.ref_name }}" "IronLog $VERSION" out/notes.md out/IronLog-"$VERSION".apk out/IronLog-"$VERSION".aab out/IronLog-"$VERSION"-mapping.txt out/SHA256SUMS
+
+      - name: Remove the key from the runner
+        if: always()
+        run: rm -rf keystore keystore.properties

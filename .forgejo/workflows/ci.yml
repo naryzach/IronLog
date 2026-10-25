@@ -1,0 +1,17 @@
+name: CI
+
+# Runs on the homelab runner (label "linux": Rust/Node/JDK 21/Android SDK are installed there; no containers involved).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: Unit tests and debug APK
+    runs-on: linux
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test and assemble
+        run: sh ./gradlew --no-daemon --console=plain -Dorg.gradle.jvmargs=-Xmx2g -Dorg.gradle.workers.max=2 :app:testDebugUnitTest :app:assembleDebug
