@@ -27,7 +27,8 @@ class WorkoutRepository(private val db: AppDatabase, private val sameWorkoutPrev
     val activeWorkout: Flow<WorkoutEntity?> = dao.observeActive()
     val finishedWorkouts: Flow<List<WorkoutFull>> = dao.observeFinishedFull()
     val setRecords: Flow<List<SetRecord>> = dao.observeSetRecords()
-    val recentExerciseIds: Flow<List<String>> = dao.observeRecentExerciseIds(10)
+    // more than the picker shows: it drops the ones already in the workout, and still wants a full list
+    val recentExerciseIds: Flow<List<String>> = dao.observeRecentExerciseIds(30)
 
     fun observe(id: String): Flow<WorkoutFull?> = dao.observeFull(id)
     suspend fun get(id: String): WorkoutFull? = dao.getFull(id)
@@ -57,6 +58,23 @@ class WorkoutRepository(private val db: AppDatabase, private val sameWorkoutPrev
             // detailed: exactly the sets the routine spells out; simple: last time's warm-ups plus the working sets,
             // each remembering whether it was a drop set or a failure set
             val seeds = SetStructure.forRoutine(SetPlan.decode(item.setPlan), item.targetSets, previousFor(item.exerciseId, workoutId))
+            dao.upsertSets(seeds.mapIndexed { i, s -> SetEntity(id(), entryId, i, weightKg = s.weightKg, reps = s.reps, type = s.type) })
+        }
+        workoutId
+    }
+
+    /**
+     * Starts a workout from routine-style [items] without saving a routine - for a one-off suggestion that should not
+     * pile up in "Your routines". Sets start the same way as in [startFromRoutine].
+     */
+    suspend fun startFromItems(name: String, items: List<RoutineDraftItem>): String = db.withTransaction {
+        dao.getActive()?.id?.let { return@withTransaction it }
+        val workoutId = id()
+        dao.upsertWorkout(WorkoutEntity(workoutId, name, System.currentTimeMillis()))
+        items.forEachIndexed { index, item ->
+            val entryId = id()
+            dao.upsertEntry(WorkoutExerciseEntity(entryId, workoutId, item.exerciseId, index, item.notes, item.restSeconds))
+            val seeds = SetStructure.forRoutine(item.plan, item.targetSets, previousFor(item.exerciseId, workoutId))
             dao.upsertSets(seeds.mapIndexed { i, s -> SetEntity(id(), entryId, i, weightKg = s.weightKg, reps = s.reps, type = s.type) })
         }
         workoutId

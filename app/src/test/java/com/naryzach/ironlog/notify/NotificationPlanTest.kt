@@ -65,6 +65,40 @@ class NotificationPlanTest {
         assertFalse(p.canCompleteSet)
     }
 
+    // ---- the elapsed time: whole minutes, so the notification is not re-posted every second ----
+
+    @Test fun `elapsed time is shown in whole minutes, then hours and minutes`() {
+        assertEquals("0m", NotificationPlanner.elapsedLabel(0))
+        assertEquals("0m", NotificationPlanner.elapsedLabel(59_999))
+        assertEquals("1m", NotificationPlanner.elapsedLabel(60_000))
+        assertEquals("34m", NotificationPlanner.elapsedLabel(34 * 60_000L + 12_345))
+        assertEquals("59m", NotificationPlanner.elapsedLabel(59 * 60_000L + 59_999))
+        assertEquals("1h 0m", NotificationPlanner.elapsedLabel(60 * 60_000L))
+        assertEquals("1h 5m", NotificationPlanner.elapsedLabel(65 * 60_000L))
+        assertEquals("12h 0m", NotificationPlanner.elapsedLabel(12 * 60 * 60_000L))
+    }
+
+    @Test fun `a start time in the future never gives a negative or odd label`() {
+        assertEquals("0m", NotificationPlanner.elapsedLabel(-5_000))
+        assertEquals(60_000L, NotificationPlanner.millisToNextMinute(-5_000))
+    }
+
+    @Test fun `the next refresh is due exactly when the label changes`() {
+        for (elapsed in listOf(0L, 1L, 30_000L, 59_999L, 60_000L, 61_000L, 34 * 60_000L + 12_345, 3_599_999L)) {
+            val wait = NotificationPlanner.millisToNextMinute(elapsed)
+            assertTrue("wait $wait out of range for $elapsed", wait in 1L..60_000L)
+            assertEquals("label must not change before the wait is over", NotificationPlanner.elapsedLabel(elapsed), NotificationPlanner.elapsedLabel(elapsed + wait - 1))
+            assertTrue("label must change when the wait is over", NotificationPlanner.elapsedLabel(elapsed) != NotificationPlanner.elapsedLabel(elapsed + wait))
+        }
+    }
+
+    @Test fun `the label goes into the expanded title and never the collapsed lines`() {
+        val p = NotificationPlanner.plan("Push", NotificationPlanner.elapsedLabel(34 * 60_000L), next, null, true)
+        assertEquals("Push · 34m", p.bigTitle)
+        assertFalse(p.title.contains("34m"))
+        assertFalse(p.text.contains("34m"))
+    }
+
     // ---- which set is "next" -------------------------------------------------------------
 
     private fun entry(id: String, pos: Int, group: String?, vararg done: Boolean) = WorkoutExerciseFull(

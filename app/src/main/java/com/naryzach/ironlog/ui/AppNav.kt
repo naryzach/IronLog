@@ -248,7 +248,8 @@ fun AppNav(openWorkout: StateFlow<String?>, onOpenHandled: () -> Unit) {
                 if (a != null && route != Routes.WORKOUT && !onTab) {
                     val now by produceState(System.currentTimeMillis()) { while (true) { value = System.currentTimeMillis(); delay(1000) } }
                     Surface(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().clickable { nav.navigate(Routes.workout(a.id)) }) {
-                        Row(Modifier.padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // the bar's own colour runs behind the system bar; the text and button stay clear of the gesture pill
+                        Row(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 "${a.name} · ${Fmt.duration(now - a.startedAt)}", Modifier.weight(1f),
                                 color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.SemiBold,

@@ -31,6 +31,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.naryzach.ironlog.ui.components.container
 
+/** How many recently used exercises the picker lists at the top. */
+private const val RECENT_SHOWN = 10
+
 /**
  * Exercise picker used by workouts and routines, as a full-height bottom sheet (the sheet handles system-bar
  * insets, which a raw Dialog window does not on Android 15).
@@ -48,13 +51,15 @@ fun ExercisePickerDialog(
     allowSuperset: Boolean = true,
     title: String = "Add exercise",
     singleSelect: Boolean = false,
+    /** Exercises already in the workout or routine being edited: they are left out of "Recent" (still in the full list). */
+    alreadyAdded: Set<String> = emptySet(),
 ) {
     val c = container()
     val exercises by c.exercises.exercises.collectAsState(initial = emptyList())
     val recentIds by c.workouts.recentExerciseIds.collectAsState(initial = emptyList())
-    val recentExercises = remember(recentIds, exercises) {
+    val recentExercises = remember(recentIds, exercises, alreadyAdded) {
         val exerciseMap = exercises.associateBy { it.id }
-        recentIds.mapNotNull { exerciseMap[it] }
+        recentIds.filter { it !in alreadyAdded }.mapNotNull { exerciseMap[it] }.take(RECENT_SHOWN)
     }
     var selected by remember { mutableStateOf(listOf<String>()) }
     val selecting = !singleSelect && selected.isNotEmpty()

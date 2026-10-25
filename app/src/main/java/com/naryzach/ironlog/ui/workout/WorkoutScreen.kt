@@ -55,8 +55,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -301,9 +299,17 @@ fun WorkoutScreen(
                 title = {
                     Column(Modifier.clickableNoRipple { renaming = true }) {
                         Text(workout.workout.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        val reordering = draggingEntryId != null
                         Text(
-                            if (isActive) Fmt.duration(elapsed) else "${Fmt.relativeDay(workout.workout.startedAt)}, ${Fmt.time(workout.workout.startedAt)}",
-                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            when {
+                                // the hint lives here (not in the list) so the pinned stats can never cover it
+                                reordering -> "Drag to reorder · release"
+                                isActive -> Fmt.duration(elapsed)
+                                else -> "${Fmt.relativeDay(workout.workout.startedAt)}, ${Fmt.time(workout.workout.startedAt)}"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (reordering) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (reordering) FontWeight.SemiBold else null,
                         )
                     }
                 },
@@ -340,14 +346,8 @@ fun WorkoutScreen(
         },
         bottomBar = { if (isActive && !settings.focusMode) RestBar(rest) },
         snackbarHost = { SnackbarHost(snackbar) },
-        floatingActionButton = {
-            // focus mode has no "Add exercise" button in its flow, so it gets a small plus in the corner
-            if (isActive && settings.focusMode) ExtendedFloatingActionButton(
-                onClick = { picker = true },
-                icon = { Icon(Icons.Filled.Add, "Add exercise") },
-                text = { Text("Add Exercise") },
-            )
-        },
+        // no floating "Add exercise" in focus mode: it has its own button in the row under "Done", and a floating
+        // one sat on top of the weight "+" in landscape
     ) { padding ->
         if (showSummary) {
             val records by vm.records.collectAsStateWithLifecycle()
@@ -414,15 +414,6 @@ fun WorkoutScreen(
                         },
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (draggingEntryId != null) {
-                        Text(
-                            "Reordering exercises · drag up or down and release",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                        )
-                    }
                     entries.forEachIndexed { index, entry ->
                         key(entry.entry.id) {
                             val exercise = exercises[entry.entry.exerciseId]
@@ -506,12 +497,17 @@ fun WorkoutScreen(
     }
 
     // ---- dialogs & sheets --------------------------------------------------------------------
-    if (picker) ExercisePickerDialog(onPicked = vm::addExercises, onCreateNew = { picker = false; onCreateExercise() }, onDismiss = { picker = false })
+    val inWorkout = workout.entries.map { it.entry.exerciseId }.toSet()
+    if (picker) ExercisePickerDialog(
+        onPicked = vm::addExercises, onCreateNew = { picker = false; onCreateExercise() }, onDismiss = { picker = false },
+        alreadyAdded = inWorkout,
+    )
     if (replacingEntryId != null) {
         ExercisePickerDialog(
             title = "Replace exercise",
             singleSelect = true,
             allowSuperset = false,
+            alreadyAdded = inWorkout,
             onPicked = { ids, _ ->
                 val newId = ids.firstOrNull()
                 val targetId = replacingEntryId

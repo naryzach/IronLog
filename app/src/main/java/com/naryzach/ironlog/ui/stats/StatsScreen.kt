@@ -72,6 +72,7 @@ import com.naryzach.ironlog.data.repo.RoutineDraftItem
 import com.naryzach.ironlog.data.settings.AppSettings
 import com.naryzach.ironlog.domain.Analytics
 import com.naryzach.ironlog.domain.Overview
+import com.naryzach.ironlog.domain.WeakSpots
 import com.naryzach.ironlog.ui.body.MuscleMap
 import com.naryzach.ironlog.ui.body.muscleHeatColor
 import com.naryzach.ironlog.ui.components.AppCard
@@ -114,45 +115,6 @@ class StatsViewModel(c: AppContainer) : ViewModel() {
             formula = formula,
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
-}
-
-data class WeakSpotSuggestion(
-    val targetMuscles: List<Pair<Muscle, Double>>,
-    val exercises: List<Pair<Muscle, ExerciseEntity>>,
-)
-
-private fun buildWeakSpotSuggestion(
-    muscleSets: Map<Muscle, Double>,
-    exercises: Map<String, ExerciseEntity>,
-    records: List<SetRecord>,
-    target: Double,
-): WeakSpotSuggestion {
-    val allRankedAsc = Muscle.entries
-        .map { it to (muscleSets[it] ?: 0.0) }
-        .sortedWith(compareBy<Pair<Muscle, Double>> { it.second }.thenBy { it.first.ordinal })
-    val weakMuscles = allRankedAsc.filter { it.second < target * 0.75 }.take(5).ifEmpty { allRankedAsc.take(5) }
-    val weakSet = weakMuscles.map { it.first }.toSet()
-    val loggedCounts = records.groupingBy { it.exerciseId }.eachCount()
-    val available = exercises.values.filter { !it.isArchived }
-    val chosenIds = HashSet<String>()
-    val chosen = ArrayList<Pair<Muscle, ExerciseEntity>>()
-
-    for ((muscle, _) in weakMuscles) {
-        val candidate = available
-            .filter { it.id !in chosenIds && muscle in it.primaryMuscles }
-            .maxByOrNull { ex ->
-                val primaryFirst = if (ex.primaryMuscles.firstOrNull() == muscle) 50 else 0
-                val historyBonus = (loggedCounts[ex.id] ?: 0).coerceAtMost(40) * 2
-                val coreSeedBonus = if (!ex.id.startsWith("lib_") && !ex.id.startsWith("csv_")) 25 else 0
-                val multiWeakBonus = (ex.primaryMuscles + ex.secondaryMuscles).count { it != muscle && it in weakSet } * 12
-                primaryFirst + historyBonus + coreSeedBonus + multiWeakBonus
-            }
-        if (candidate != null) {
-            chosenIds.add(candidate.id)
-            chosen.add(muscle to candidate)
-        }
-    }
-    return WeakSpotSuggestion(weakMuscles, chosen)
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -373,8 +335,20 @@ fun WeakSpotRoutineDialog(
     val scope = rememberCoroutineScope()
     val target = 10.0 * days / 7.0
     val muscleSets = remember(records, exercises, days) { Analytics.muscleSets(records, exercises, System.currentTimeMillis(), days) }
-    val suggestion = remember(muscleSets, exercises, records, target) {
-        buildWeakSpotSuggestion(muscleSets, exercises, records, target)
+    val loggedCounts = remember(records) { records.groupingBy { it.exerciseId }.eachCount() }
+    val suggestion = remember(muscleSets, exercisesList, loggedCounts, target) {
+        WeakSpots.suggest(muscleSets, exercisesList, loggedCounts, target)
+    }
+    // with nothing logged lately every muscle looks equally neglected, so say that instead of pretending to know
+    val nothingLately = muscleSets.values.none { it > 0.0 }
+    val focusName = "Weak Spot Focus (${suggestion.targetMuscles.take(3).joinToString(", ") { it.first.label }})"
+    fun items() = suggestion.exercises.map { (_, ex) ->
+        RoutineDraftItem(
+            exerciseId = ex.id,
+            targetSets = 3,
+            repsMin = if (ex.trackType == TrackType.DURATION) 45 else 8,
+            repsMax = if (ex.trackType == TrackType.DURATION) 60 else 12,
+        )
     }
 
     AlertDialog(
@@ -384,7 +358,8 @@ fun WeakSpotRoutineDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Targets your least-worked muscle groups from the last $days days using your preferred exercises and staple movements:",
+                    if (nothingLately) "You haven't logged anything in the last $days days, so no muscle stands out yet. This is a balanced starting point made of common exercises:"
+                    else "Targets your least-worked muscle groups from the last $days days using your preferred exercises and staple movements:",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -413,23 +388,16 @@ fun WeakSpotRoutineDialog(
         },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // "Save & edit" is the one that keeps a routine; "Start now" is a one-off and leaves "Your routines" alone
                 FilledTonalButton(
+                    enabled = suggestion.exercises.isNotEmpty(),
                     onClick = {
                         scope.launch {
-                            val items = suggestion.exercises.map { (_, ex) ->
-                                RoutineDraftItem(
-                                    exerciseId = ex.id,
-                                    targetSets = 3,
-                                    repsMin = if (ex.trackType == TrackType.DURATION) 45 else 8,
-                                    repsMax = if (ex.trackType == TrackType.DURATION) 60 else 12,
-                                )
-                            }
-                            val focusNames = suggestion.targetMuscles.take(3).joinToString(", ") { it.first.label }
                             val routineId = c.routines.save(
                                 id = null,
-                                name = "Weak Spot Focus ($focusNames)",
+                                name = focusName,
                                 notes = "Auto-generated to target least-worked muscles over the last $days days.",
-                                items = items,
+                                items = items(),
                             )
                             onDismiss()
                             onEditRoutine(routineId)
@@ -437,24 +405,10 @@ fun WeakSpotRoutineDialog(
                     },
                 ) { Text("Save & edit") }
                 Button(
+                    enabled = suggestion.exercises.isNotEmpty(),
                     onClick = {
                         scope.launch {
-                            val items = suggestion.exercises.map { (_, ex) ->
-                                RoutineDraftItem(
-                                    exerciseId = ex.id,
-                                    targetSets = 3,
-                                    repsMin = if (ex.trackType == TrackType.DURATION) 45 else 8,
-                                    repsMax = if (ex.trackType == TrackType.DURATION) 60 else 12,
-                                )
-                            }
-                            val focusNames = suggestion.targetMuscles.take(3).joinToString(", ") { it.first.label }
-                            val routineId = c.routines.save(
-                                id = null,
-                                name = "Weak Spot Focus ($focusNames)",
-                                notes = "Auto-generated to target least-worked muscles over the last $days days.",
-                                items = items,
-                            )
-                            val workoutId = c.workouts.startFromRoutine(routineId)
+                            val workoutId = c.workouts.startFromItems(focusName, items())
                             onDismiss()
                             onOpenWorkout(workoutId)
                         }

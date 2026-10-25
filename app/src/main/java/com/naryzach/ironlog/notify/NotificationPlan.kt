@@ -24,7 +24,19 @@ data class NotificationPlan(
 
 object NotificationPlanner {
     /**
-     * @param elapsedLabel elapsed time of the workout ("34m" or "1h 5m")
+     * The workout's elapsed time in whole minutes: "0m", "34m", "1h 5m". Whole minutes on purpose - a label that
+     * changes every second would mean re-posting the notification every second for the whole workout.
+     */
+    fun elapsedLabel(elapsedMs: Long): String {
+        val minutes = (elapsedMs.coerceAtLeast(0L) / 60_000L).toInt()
+        return if (minutes < 60) "${minutes}m" else "${minutes / 60}h ${minutes % 60}m"
+    }
+
+    /** How long until [elapsedLabel] next changes, i.e. until the workout's next whole minute. Always 1..60000 ms. */
+    fun millisToNextMinute(elapsedMs: Long): Long = 60_000L - (elapsedMs.coerceAtLeast(0L) % 60_000L)
+
+    /**
+     * @param elapsedLabel elapsed time of the workout ("34m" or "1h 5m"), see [elapsedLabel]
      * @param restEndsAt wall-clock time the rest timer finishes, or null when not resting
      * @param showRest the "show rest time" setting
      */

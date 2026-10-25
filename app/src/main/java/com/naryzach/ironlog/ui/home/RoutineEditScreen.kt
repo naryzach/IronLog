@@ -360,12 +360,17 @@ fun RoutineEditScreen(routineId: String?, onBack: () -> Unit, onCreateExercise: 
             }
         }
     }
-    if (picker) ExercisePickerDialog(onPicked = { ids, _ -> vm.addExercises(ids) }, allowSuperset = false, onCreateNew = { picker = false; onCreateExercise() }, onDismiss = { picker = false })
+    val inRoutine = vm.items.map { it.exerciseId }.toSet()
+    if (picker) ExercisePickerDialog(
+        onPicked = { ids, _ -> vm.addExercises(ids) }, allowSuperset = false, onCreateNew = { picker = false; onCreateExercise() },
+        onDismiss = { picker = false }, alreadyAdded = inRoutine,
+    )
     if (replacingIndex != null) {
         ExercisePickerDialog(
             title = "Replace exercise",
             singleSelect = true,
             allowSuperset = false,
+            alreadyAdded = inRoutine,
             onPicked = { ids, _ ->
                 val newId = ids.firstOrNull()
                 val idx = replacingIndex

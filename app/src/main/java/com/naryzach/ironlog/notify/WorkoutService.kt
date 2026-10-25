@@ -38,7 +38,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -71,12 +70,6 @@ class WorkoutService : Service() {
             val s = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             scope = s
             s.launch { keepObserving((application as IronLogApp).container) }
-            s.launch {
-                while (isActive) {
-                    delay(1000)
-                    refresh.value++
-                }
-            }
         }
         // if the system stops the process while a workout is going, bring the notification back
         return START_STICKY
@@ -119,7 +112,8 @@ class WorkoutService : Service() {
                 stopSelf()
                 return@collectLatest
             }
-            val plan = plan(c, w, rest, s)
+            val elapsedMs = (System.currentTimeMillis() - w.workout.startedAt).coerceAtLeast(0L)
+            val plan = plan(c, w, rest, s, elapsedMs)
             val currentKey = "${w.workout.id}:${plan.title}:${plan.text}:${plan.canCompleteSet}"
             if (lastRememberedKey != currentKey) {
                 lastRememberedKey = currentKey
@@ -127,10 +121,16 @@ class WorkoutService : Service() {
             }
             val n = WorkoutNotifications.build(this@WorkoutService, w.workout.id, w.workout.name, plan)
             getSystemService(NotificationManager::class.java).notify(WorkoutNotifications.ID, n)
+
+            // The elapsed time in the expanded notification is in whole minutes, so the only thing that has to wake
+            // this up on its own is the next minute. (Anything else - a set ticked, the rest starting or ending, a
+            // setting - arrives as a new emission, which cancels this wait and renders again straight away.)
+            delay(NotificationPlanner.millisToNextMinute(elapsedMs) + 250L)
+            refresh.value++
         }
     }
 
-    private suspend fun plan(c: AppContainer, w: WorkoutFull, restEndsAt: Long?, s: AppSettings): NotificationPlan {
+    private suspend fun plan(c: AppContainer, w: WorkoutFull, restEndsAt: Long?, s: AppSettings, elapsedMs: Long): NotificationPlan {
         val next = WorkoutProgress.next(w.orderedEntries)
         val up = next?.let { n ->
             val id = n.entry.entry.exerciseId
@@ -143,13 +143,7 @@ class WorkoutService : Service() {
                 suggestion = if (SetFill.isBlank(suggestion)) null else ex?.let { setText(suggestion, it.trackType, s.unit) },
             )
         }
-        val elapsedMs = (System.currentTimeMillis() - w.workout.startedAt).coerceAtLeast(0)
-        val totalSeconds = elapsedMs / 1000
-        val hours = totalSeconds / 3600
-        val minutes = (totalSeconds % 3600) / 60
-        val seconds = totalSeconds % 60
-        val elapsedLabel = String.format(java.util.Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
-        return NotificationPlanner.plan(w.workout.name, elapsedLabel, up, restEndsAt, s.notificationRest)
+        return NotificationPlanner.plan(w.workout.name, NotificationPlanner.elapsedLabel(elapsedMs), up, restEndsAt, s.notificationRest)
     }
 
     override fun onDestroy() {
