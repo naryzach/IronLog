@@ -143,6 +143,26 @@ sealed interface Prop {
         }
     }
 
+    /** A jump rope with handles in the jumper's hands and an arc swinging under or over. */
+    data object JumpRope : Prop {
+        override fun draw(j: Joints, out: MutableList<Prim>) {
+            val wl = j.wristL; val wr = j.wristR
+            // Handles
+            out.add(Prim.Seg(Pt(wl.x - 1f, wl.y - 1.5f), Pt(wl.x + 1f, wl.y + 2.5f), 2.4f, Role.PROP))
+            out.add(Prim.Seg(Pt(wr.x - 1f, wr.y - 1.5f), Pt(wr.x + 1f, wr.y + 2.5f), 2.4f, Role.PROP))
+            // Arc: when feet are high in mid-air (pelvis < 49), loop under feet; when landing, loop overhead
+            val under = j.pelvis.y < 49f
+            val midY = if (under) 92f else 11f
+            val midX = 50f
+            val c1 = Pt(wl.x - 9f, (wl.y + midY) / 2)
+            val c2 = Pt(wr.x + 9f, (wr.y + midY) / 2)
+            out.add(Prim.Seg(wl, c1, 1.2f, Role.PROP))
+            out.add(Prim.Seg(c1, Pt(midX, midY), 1.2f, Role.PROP))
+            out.add(Prim.Seg(Pt(midX, midY), c2, 1.2f, Role.PROP))
+            out.add(Prim.Seg(c2, wr, 1.2f, Role.PROP))
+        }
+    }
+
     /** Fixed scenery line (bench, bar, seat, wall...). */
     data class Line(val a: Pt, val b: Pt, val width: Float = 3f, val role: Role = Role.PROP_SOFT) : Prop {
         override fun draw(j: Joints, out: MutableList<Prim>) { out.add(Prim.Seg(a, b, width, role)) }
@@ -201,6 +221,70 @@ sealed interface Prop {
     data object BandBetweenHands : Prop {
         override fun draw(j: Joints, out: MutableList<Prim>) {
             out.add(Prim.Seg(j.wristL, j.wristR, 1.3f, Role.ACCENT))
+        }
+    }
+
+    /**
+     * A footplate on an incline sled (45° leg press) that stays at a fixed angle [angleDeg]
+     * (perpendicular to the rail), sliding with the feet without rotating.
+     */
+    data class SledPlate(val angleDeg: Float = -41.4f, val length: Float = 22f, val width: Float = 3.8f) : Prop {
+        override fun draw(j: Joints, out: MutableList<Prim>) {
+            val foot = j.ankleL
+            val rad = angleDeg * (kotlin.math.PI.toFloat() / 180f)
+            val rx = kotlin.math.cos(rad)
+            val ry = kotlin.math.sin(rad)
+            // Perpendicular to rail direction:
+            val px = -ry
+            val py = rx
+            val p1 = Pt(foot.x - px * length / 2, foot.y - py * length / 2)
+            val p2 = Pt(foot.x + px * length / 2, foot.y + py * length / 2)
+            out.add(Prim.Seg(p1, p2, width, Role.PROP))
+            // Sled carriage bracket behind the plate along rail direction
+            val b1 = Pt(p1.x + rx * 2.5f, p1.y + ry * 2.5f)
+            val b2 = Pt(p2.x + rx * 2.5f, p2.y + ry * 2.5f)
+            out.add(Prim.Seg(b1, b2, 1.8f, Role.PROP_SOFT))
+        }
+    }
+
+    /**
+     * A sliding seat carriage on a horizontal rail (seated leg press), moving with the pelvis.
+     */
+    data class SeatedCarriage(val backLength: Float = 22f, val seatLength: Float = 12f) : Prop {
+        override fun draw(j: Joints, out: MutableList<Prim>) {
+            val seatStart = Pt(j.pelvis.x - 4f, j.pelvis.y + 4f)
+            val seatEnd = Pt(j.pelvis.x + seatLength, j.pelvis.y + 4f)
+            out.add(Prim.Seg(seatStart, seatEnd, 3.8f, Role.PROP))
+            val backTop = Pt(j.pelvis.x - 7.5f, j.pelvis.y - backLength)
+            out.add(Prim.Seg(seatStart, backTop, 4.2f, Role.PROP))
+            out.add(Prim.Seg(Pt(j.pelvis.x - 2f, j.pelvis.y + 5.5f), Pt(j.pelvis.x - 2f, 85f), 2.2f, Role.PROP_SOFT))
+            out.add(Prim.Seg(Pt(j.pelvis.x + 9f, j.pelvis.y + 5.5f), Pt(j.pelvis.x + 9f, 85f), 2.2f, Role.PROP_SOFT))
+        }
+    }
+
+    /**
+     * Moving carriage for 45° hack squat: back pad behind the torso and shoulder pads on top of the shoulders.
+     */
+    data class HackSquatCarriage(val padLength: Float = 24f) : Prop {
+        override fun draw(j: Joints, out: MutableList<Prim>) {
+            val rad = -45f * (kotlin.math.PI.toFloat() / 180f)
+            val ux = kotlin.math.sin(rad); val uy = -kotlin.math.cos(rad)
+            val padOffset = -3.5f
+            val start = Pt(j.pelvis.x + -uy * padOffset, j.pelvis.y + ux * padOffset)
+            val end = Pt(start.x + ux * padLength, start.y + uy * padLength)
+            out.add(Prim.Seg(start, end, 4.5f, Role.PROP))
+            val sh = j.shoulderL
+            out.add(Prim.Seg(Pt(sh.x - 3f, sh.y - 2.5f), Pt(sh.x + 4.5f, sh.y - 2.5f), 3.2f, Role.PROP))
+            out.add(Prim.Seg(Pt(sh.x + 4.5f, sh.y - 2.5f), Pt(sh.x + 4.5f, sh.y + 4f), 1.8f, Role.PROP_SOFT))
+        }
+    }
+
+    /** A foam roller cylinder under the figure. */
+    data class FoamRoller(val dx: Float = 0f, val dy: Float = 0f, val r: Float = 4.2f) : Prop {
+        override fun draw(j: Joints, out: MutableList<Prim>) {
+            val c = Pt(j.pelvis.x + dx, j.pelvis.y + dy)
+            out.add(Prim.Dot(c, r, Role.PROP))
+            out.add(Prim.Dot(c, r * 0.45f, Role.PROP_SOFT, filled = false, stroke = 1.0f))
         }
     }
 }

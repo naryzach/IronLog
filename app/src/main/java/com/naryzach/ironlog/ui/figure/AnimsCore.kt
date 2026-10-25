@@ -18,8 +18,9 @@ internal object CoreAnims {
         FigureAnim(
             "biceps_curl", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.UPPER_ARM), forwardShare = 0.4f,
             poses = listOf(
-                pose(p(50, 51), 0f, p(50, 86), hang(p(50, 51), dx = 2)),
-                pose(p(50, 51), 0f, p(50, 86), sh(p(50, 51), 0f, 11, -4)),
+                pose(p(50, 51), 0f, p(50, 86), p(52.6, 53.8)),
+                pose(p(50, 51), 0f, p(50, 86), p(62.1, 45.1)),
+                pose(p(50, 51), 0f, p(50, 86), p(58.2, 32.8)),
             ),
             props = listOf(Prop.Dumbbells()),
         ),
@@ -35,8 +36,9 @@ internal object CoreAnims {
         FigureAnim(
             "barbell_curl", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.UPPER_ARM), forwardShare = 0.4f,
             poses = listOf(
-                pose(p(50, 51), 0f, p(50, 86), hang(p(50, 51), dx = 2)),
-                pose(p(50, 51), 0f, p(50, 86), sh(p(50, 51), 0f, 11, -4)),
+                pose(p(50, 51), 0f, p(50, 86), p(52.6, 53.8)),
+                pose(p(50, 51), 0f, p(50, 86), p(62.1, 45.1)),
+                pose(p(50, 51), 0f, p(50, 86), p(58.2, 32.8)),
             ),
             props = listOf(Prop.PlateAtHands(4.6f)),
         ),
@@ -53,6 +55,7 @@ internal object CoreAnims {
             poses = listOf(
                 // upper arms resting on the angled pad; the weight comes up to the face and goes back to nearly straight arms
                 pose(p(36, 71), 18f, p(56, 86), p(62.6, 64.7)),
+                pose(p(36, 71), 18f, p(56, 86), p(58.4, 52.8)),
                 pose(p(36, 71), 18f, p(56, 86), p(46.8, 47.4)),
             ),
             props = listOf(
@@ -70,6 +73,20 @@ internal object CoreAnims {
         ),
 
         // ------------------------------------------------------------------ abs, lying
+        FigureAnim(
+            "machine_crunch", FigureView.SIDE, accent = setOf(Part.TORSO_LOWER), forwardShare = 0.45f,
+            poses = listOf(
+                pose(p(42, 68), -5f, p(58, 86), p(48, 42)),
+                pose(p(42, 68), 35f, p(58, 86), p(54, 54)),
+            ),
+            props = listOf(
+                line(p(32, 72), p(52, 72), 4.2),
+                line(p(36, 72), p(34, 42), 4.5),
+                line(p(40, 72), p(40, 89), 2.2),
+                line(p(26, 30), p(26, 89), 3.0, Role.PROP_SOFT),
+                line(p(26, 36), p(46, 40), 2.4, Role.PROP),
+            ),
+        ),
         FigureAnim(
             "crunch", FigureView.SIDE, accent = setOf(Part.TORSO_LOWER), forwardShare = 0.45f,
             poses = listOf(
@@ -154,10 +171,10 @@ internal object CoreAnims {
             props = listOf(Prop.PlateAtHands(3.8f)),
         ),
         FigureAnim(
-            "plank", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.TORSO_LOWER),
+            "plank", FigureView.SIDE, kneeSide = -1, elbowSide = -1, accent = setOf(Part.TORSO_LOWER),
             poses = listOf(
-                pose(p(51.9, 77.6), -76.2f, p(86, 85), p(43, 85.5), toe = p(88.5, 88.8)),
-                pose(p(51.9, 76.6), -76.2f, p(86, 85), p(43, 85.5), toe = p(88.5, 88.8)),
+                pose(p(51.2, 77.2), -76.2f, p(86, 84.5), p(43, 85.5), toe = p(88.5, 88.8)),
+                pose(p(51.2, 76.4), -76.2f, p(86, 84.5), p(43, 85.5), toe = p(88.5, 88.8)),
             ),
         ),
         FigureAnim(

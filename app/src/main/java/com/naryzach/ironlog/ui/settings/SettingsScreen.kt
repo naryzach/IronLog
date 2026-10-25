@@ -7,6 +7,8 @@ import androidx.compose.material3.TextButton
 import androidx.core.app.NotificationManagerCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,12 +51,13 @@ import com.naryzach.ironlog.data.WeightUnit
 import com.naryzach.ironlog.data.settings.AppSettings
 import com.naryzach.ironlog.data.settings.BackupSettings
 import com.naryzach.ironlog.data.settings.BackupTarget
+import com.naryzach.ironlog.domain.OneRmFormula
 import com.naryzach.ironlog.ui.components.Fmt
 import com.naryzach.ironlog.ui.components.SectionTitle
 import com.naryzach.ironlog.ui.components.container
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(onExercises: () -> Unit, onEquipment: () -> Unit, onData: () -> Unit, onBackup: () -> Unit, onAppearance: () -> Unit) {
     val c = container()
@@ -82,6 +86,20 @@ fun SettingsScreen(onExercises: () -> Unit, onEquipment: () -> Unit, onData: () 
                     "Your logged weights are stored in kilograms, so switching units never changes your history.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Text("1RM formula", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OneRmFormula.entries.forEach { f ->
+                        FilterChip(
+                            selected = settings.oneRmFormula == f,
+                            onClick = { scope.launch { c.settings.setOneRmFormula(f) } },
+                            label = { Text(f.label) },
+                        )
+                    }
+                }
+                Text(
+                    "${settings.oneRmFormula.label}: 1RM = ${settings.oneRmFormula.formulaText} (used for sets of 15 reps or fewer).",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Default rest timer", fontWeight = FontWeight.Medium)
@@ -104,6 +122,7 @@ fun SettingsScreen(onExercises: () -> Unit, onEquipment: () -> Unit, onData: () 
             SwitchRow("Start rest timer when a set is done", settings.autoStartRest) { scope.launch { c.settings.setAutoStartRest(it) } }
             SwitchRow("Keep screen on during a workout", settings.keepScreenOn) { scope.launch { c.settings.setKeepScreenOn(it) } }
             SwitchRow("Pin duration, volume and sets to the top", settings.pinWorkoutStats) { scope.launch { c.settings.setPinWorkoutStats(it) } }
+            SwitchRow("Confirm finishing workout", settings.confirmFinishWorkout) { scope.launch { c.settings.setConfirmFinishWorkout(it) } }
             Text(
                 "They stay in view as you scroll through a workout. You can also long press them in a workout to pin or unpin.",
                 Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

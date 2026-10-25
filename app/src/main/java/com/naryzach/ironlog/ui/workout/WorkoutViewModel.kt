@@ -41,20 +41,26 @@ class WorkoutViewModel(private val c: AppContainer, val workoutId: String) : Vie
         c.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
     /** Heaviest weight / best estimated 1RM from finished workouts. */
-    val bests: StateFlow<Map<String, ExerciseBest>> = c.workouts.setRecords.map { records ->
+    val bests: StateFlow<Map<String, ExerciseBest>> = combine(
+        c.workouts.setRecords,
+        settings.map { it.oneRmFormula }.distinctUntilChanged(),
+    ) { records, formula ->
         records.filter { it.type != SetType.WARMUP && it.weightKg > 0 && it.reps > 0 }
             .groupBy { it.exerciseId }
             .mapValues { (_, sets) ->
                 ExerciseBest(
                     weightKg = sets.maxOf { it.weightKg },
-                    e1rmKg = sets.maxOf { OneRepMax.estimate(it.weightKg, it.reps) ?: 0.0 },
+                    e1rmKg = sets.maxOf { OneRepMax.estimate(it.weightKg, it.reps, formula) ?: 0.0 },
                 )
             }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     /** Records this workout set, by exercise id (only looked at by the summary of a finished workout). */
-    val records: StateFlow<Map<String, PrEvent>> = c.workouts.setRecords.map { all ->
-        Analytics.personalRecordEvents(all).filter { it.workoutId == workoutId }.associateBy { it.exerciseId }
+    val records: StateFlow<Map<String, PrEvent>> = combine(
+        c.workouts.setRecords,
+        settings.map { it.oneRmFormula }.distinctUntilChanged(),
+    ) { all, formula ->
+        Analytics.personalRecordEvents(all, formula = formula).filter { it.workoutId == workoutId }.associateBy { it.exerciseId }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     private val _previous = MutableStateFlow<Map<String, List<SetEntity>>>(emptyMap())
@@ -83,9 +89,15 @@ class WorkoutViewModel(private val c: AppContainer, val workoutId: String) : Vie
 
     fun addExercises(ids: List<String>, superset: Boolean = false) = viewModelScope.launch { c.workouts.addExercises(workoutId, ids, superset) }
     fun removeEntry(entryId: String) = viewModelScope.launch { c.workouts.removeEntry(workoutId, entryId) }
+    fun replaceExercise(entryId: String, newExerciseId: String) = viewModelScope.launch {
+        c.workouts.replaceExercise(entryId, newExerciseId)
+        val prev = c.workouts.previousSets(newExerciseId, workoutId)
+        _previous.update { it + (entryId to prev) }
+    }
     fun linkWithNext(entryId: String) = viewModelScope.launch { c.workouts.linkWithNext(workoutId, entryId) }
     fun leaveSuperset(entryId: String) = viewModelScope.launch { c.workouts.leaveSuperset(workoutId, entryId) }
     fun moveEntry(entryId: String, delta: Int) = viewModelScope.launch { c.workouts.moveEntry(workoutId, entryId, delta) }
+    fun reorderEntries(orderedEntryIds: List<String>) = viewModelScope.launch { c.workouts.reorderEntries(workoutId, orderedEntryIds) }
     fun addSet(entryId: String) = viewModelScope.launch { c.workouts.addSet(entryId) }
     fun updateSet(set: SetEntity) = viewModelScope.launch { c.workouts.updateSet(set) }
     fun deleteSet(setId: String) = viewModelScope.launch { c.workouts.deleteSet(setId) }

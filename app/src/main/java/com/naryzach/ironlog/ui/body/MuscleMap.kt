@@ -79,7 +79,7 @@ private fun BodyCanvas(view: ParsedView, tintOf: (Muscle) -> MuscleTint, modifie
                     MuscleTint.Idle -> extra.muscleIdle
                     MuscleTint.Primary -> extra.muscleHot
                     MuscleTint.Secondary -> extra.muscleWarm
-                    is MuscleTint.Heat -> heatColor(t.level, extra.muscleIdle, extra.muscleWarm, extra.muscleHot)
+                    is MuscleTint.Heat -> muscleHeatColor(t.level, extra.muscleIdle, extra.muscleWarm, extra.muscleHot)
                 }
                 drawPath(m.path, fill)
                 drawPath(m.path, outline.copy(alpha = 0.35f), style = Stroke(width = 0.8f, join = StrokeJoin.Round))
@@ -92,7 +92,7 @@ private fun BodyCanvas(view: ParsedView, tintOf: (Muscle) -> MuscleTint, modifie
     }
 }
 
-private fun heatColor(level: Float, idle: Color, warm: Color, hot: Color): Color {
+fun muscleHeatColor(level: Float, idle: Color, warm: Color, hot: Color): Color {
     val l = level.coerceIn(0f, 1f)
     return if (l <= 0.001f) idle else if (l < 0.5f) lerp(idle, warm, l / 0.5f) else lerp(warm, hot, (l - 0.5f) / 0.5f)
 }

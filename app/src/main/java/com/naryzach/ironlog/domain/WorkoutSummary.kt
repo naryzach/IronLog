@@ -40,7 +40,12 @@ data class WorkoutSummary(
          * @param records the personal records set in this workout, by exercise id
          *   (see [Analytics.personalRecordEvents], filtered to this workout).
          */
-        fun of(workout: WorkoutFull, exercises: Map<String, ExerciseEntity>, records: Map<String, PrEvent>): WorkoutSummary {
+        fun of(
+            workout: WorkoutFull,
+            exercises: Map<String, ExerciseEntity>,
+            records: Map<String, PrEvent>,
+            formula: OneRmFormula = OneRepMax.defaultFormula,
+        ): WorkoutSummary {
             val w = workout.workout
             val perExercise = workout.orderedEntries.map { entry ->
                 val done = entry.orderedSets.filter { it.completed }
@@ -51,7 +56,7 @@ data class WorkoutSummary(
                     exercise = exercises[entry.entry.exerciseId],
                     sets = done,
                     best = working.maxWithOrNull(
-                        compareBy<SetEntity>({ OneRepMax.estimate(it.weightKg, it.reps) ?: 0.0 }, { it.weightKg }, { it.reps }, { it.durationSec }),
+                        compareBy<SetEntity>({ OneRepMax.estimate(it.weightKg, it.reps, formula) ?: 0.0 }, { it.weightKg }, { it.reps }, { it.durationSec }),
                     ),
                     record = record,
                     recordSetId = record?.let { r ->

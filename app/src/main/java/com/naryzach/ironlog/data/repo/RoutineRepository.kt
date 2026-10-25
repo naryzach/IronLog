@@ -22,10 +22,11 @@ data class RoutineDraftItem(
     val plan: List<PlannedSet>? = null,
     /** The detailed sets of an item switched to simple, so switching back in the editor brings them back. Never saved. */
     val stashedPlan: List<PlannedSet>? = null,
+    val uid: String = UUID.randomUUID().toString(),
 ) {
     companion object {
         fun from(e: RoutineExerciseEntity) = RoutineDraftItem(
-            e.exerciseId, e.targetSets, e.repsMin, e.repsMax, e.restSeconds, e.notes, plan = SetPlan.decode(e.setPlan),
+            e.exerciseId, e.targetSets, e.repsMin, e.repsMax, e.restSeconds, e.notes, plan = SetPlan.decode(e.setPlan), uid = e.id,
         )
     }
 }

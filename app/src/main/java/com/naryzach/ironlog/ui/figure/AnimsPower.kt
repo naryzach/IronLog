@@ -33,6 +33,50 @@ internal object PowerAnims {
             props = listOf(Prop.BarFront(ext = 12f)),
         ),
         FigureAnim(
+            "clean_and_jerk", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.THIGH, Part.TORSO_UPPER, Part.UPPER_ARM), forwardShare = 0.5f,
+            loopSeconds = 4.8f,
+            poses = listOf(
+                // 1. floor setup
+                pose(p(30, 66), 62f, p(50, 86), p(50, 79.5)),
+                // 2. clean catch in front rack
+                pose(p(44, 62), 3f, p(50, 86), sh(p(44, 62), 3f, 4, 2)),
+                // 3. stand tall racked
+                pose(p(50, 51), 0f, p(50, 86), sh(p(50, 51), 0f, 3, 2)),
+                // 4. vertical knee dip for jerk
+                pose(p(50, 56), 0f, p(50, 86), sh(p(50, 56), 0f, 3, 2)),
+                // 5. split jerk: bar locked out overhead, front and back foot split
+                pose(p(48, 56), 0f, p(60, 86), sh(p(48, 56), 0f, 1, -24), footR = p(34, 83), toeR = p(39, 88.5)),
+                // 6. recovery: feet together with bar held overhead
+                pose(p(50, 51), 0f, p(50, 86), sh(p(50, 51), 0f, 1, -24)),
+            ),
+            props = listOf(Prop.PlateAtHands(6.2f)),
+        ),
+        FigureAnim(
+            "clean_and_jerk", FigureView.FRONT, accent = setOf(Part.THIGH, Part.TORSO_UPPER, Part.UPPER_ARM), forwardShare = 0.5f,
+            loopSeconds = 4.8f,
+            poses = listOf(
+                // 1. bar at the shins
+                fpose(p(50, 66), p(42, 86), p(58, 86), p(40.5, 77.3), p(59.5, 77.3), kneeL = p(39, 70), kneeR = p(61, 70), lean = 52f,
+                    elbowL = p(41, 65.3), elbowR = p(59, 65.3), toeL = p(39.5, 87.5), toeR = p(60.5, 87.5)),
+                // 2. caught in front rack
+                fpose(p(50, 62), p(42, 86), p(58, 86), p(36, 42), p(64, 42), kneeL = p(37, 66), kneeR = p(63, 66), lean = 12f,
+                    elbowL = p(31, 38), elbowR = p(69, 38), toeL = p(39.5, 87.5), toeR = p(60.5, 87.5)),
+                // 3. stand tall racked
+                fpose(p(50, 51), p(42, 86), p(58, 86), p(36, 32), p(64, 32), kneeL = p(43.7, 68.9), kneeR = p(56.3, 68.9),
+                    elbowL = p(31, 31), elbowR = p(69, 31)),
+                // 4. dip
+                fpose(p(50, 57), p(42, 86), p(58, 86), p(36, 38), p(64, 38), kneeL = p(39, 70), kneeR = p(61, 70),
+                    elbowL = p(31, 37), elbowR = p(69, 37)),
+                // 5. split jerk lockout overhead
+                fpose(p(50, 56), p(42, 86), p(58, 84), p(36, 6), p(64, 6), kneeL = p(41, 67), kneeR = p(56.5, 78),
+                    elbowL = p(38.6, 17.3), elbowR = p(61.4, 17.3)),
+                // 6. recovery overhead
+                fpose(p(50, 51), p(42, 86), p(58, 86), p(36, 6), p(64, 6), kneeL = p(43.7, 68.9), kneeR = p(56.3, 68.9),
+                    elbowL = p(38.6, 17.3), elbowR = p(61.4, 17.3)),
+            ),
+            props = listOf(Prop.BarFront(ext = 14f)),
+        ),
+        FigureAnim(
             "snatch", FigureView.FRONT, accent = setOf(Part.THIGH, Part.TORSO_LOWER), forwardShare = 0.4f,
             poses = listOf(
                 // wide grip from the floor -> extension -> catch overhead in a deep squat -> stand
@@ -289,6 +333,64 @@ internal object PowerAnims {
                 pose(p(50, 51), 0f, p(50, 86), sh(p(50, 51), 0f, 24, 0)),
             ),
             props = listOf(Prop.Ball()),
+        ),
+        FigureAnim(
+            "treadmill", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.THIGH), forwardShare = 0.5f,
+            loopSeconds = 0.9f,
+            poses = listOf(
+                pose(p(50, 48), 12f, p(38, 84), p(63, 44), footR = p(65, 84), toe = p(35, 85), toeR = p(68, 85)),
+                pose(p(50, 48), 12f, p(65, 84), p(40, 50), footR = p(38, 84), toe = p(68, 85), toeR = p(35, 85)),
+            ),
+            props = listOf(
+                line(p(16, 86), p(84, 86), 4.2, Role.PROP),
+                line(p(22, 87), p(22, 89), 2.4), line(p(78, 87), p(78, 89), 2.4),
+                line(p(78, 86), p(72, 48), 2.8, Role.PROP_SOFT),
+                line(p(60, 48), p(74, 48), 3.2, Role.PROP),
+            ),
+        ),
+        FigureAnim(
+            "stationary_bike", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.THIGH), forwardShare = 0.5f,
+            loopSeconds = 1.4f,
+            poses = listOf(
+                pose(p(40, 52), 30f, p(49, 72), p(64, 40), footR = p(41, 80), toe = p(54, 73), toeR = p(46, 81)),
+                pose(p(40, 52), 30f, p(41, 80), p(64, 40), footR = p(49, 72), toe = p(46, 81), toeR = p(54, 73)),
+            ),
+            props = listOf(
+                line(p(35, 54), p(43, 54), 3.5, Role.PROP),
+                line(p(39, 54), p(45, 76), 3.0, Role.PROP_SOFT),
+                line(p(45, 76), p(64, 44), 3.2, Role.PROP_SOFT),
+                line(p(64, 44), p(64, 38), 2.8, Role.PROP),
+                line(p(61, 38), p(67, 40), 2.6, Role.PROP),
+                Prop.Circle(p(62, 70), 9.0f, Role.PROP_SOFT, filled = false),
+                line(p(25, 86), p(75, 86), 3.4, Role.PROP_SOFT),
+                line(p(25, 86), p(25, 89), 2.2), line(p(75, 86), p(75, 89), 2.2),
+            ),
+        ),
+        FigureAnim(
+            "rowing_machine", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.TORSO_UPPER, Part.THIGH), forwardShare = 0.45f,
+            loopSeconds = 2.2f,
+            poses = listOf(
+                // catch: knees flexed, torso leaned forward, arms reaching for the flywheel
+                pose(p(42, 74), 22f, p(64, 76), p(68, 64)),
+                // finish: leg drive complete, layback, handle pulled to lower chest
+                pose(p(31, 74), -18f, p(64, 76), p(34, 62)),
+            ),
+            props = listOf(
+                line(p(18, 80), p(78, 80), 3.0, Role.PROP_SOFT),
+                line(p(18, 80), p(18, 88), 2.2), line(p(78, 80), p(78, 88), 2.2),
+                line(p(63, 70), p(65, 79), 3.5, Role.PROP),
+                Prop.Circle(p(82, 68), 8.5f, Role.PROP_SOFT, filled = false),
+                Prop.Cable(p(82, 68)),
+            ),
+        ),
+        FigureAnim(
+            "jump_rope", FigureView.FRONT, accent = setOf(Part.SHIN, Part.THIGH), forwardShare = 0.5f,
+            loopSeconds = 1.0f,
+            poses = listOf(
+                fpose(p(50, 46), p(46, 78), p(54, 78), p(36, 56), p(64, 56), toeL = p(46, 84), toeR = p(54, 84)),
+                fpose(p(50, 52), p(46, 85), p(54, 85), p(36, 56), p(64, 56), toeL = p(46, 88), toeR = p(54, 88)),
+            ),
+            props = listOf(Prop.JumpRope),
         ),
     )
 }

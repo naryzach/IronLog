@@ -31,7 +31,25 @@ internal object PullAnims {
             props = listOf(Prop.BarFront(ext = 12f)),
         ),
         FigureAnim(
-            "reverse_fly", FigureView.FRONT, accent = setOf(Part.UPPER_ARM), forwardShare = 0.45f,
+            "db_bent_row", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.TORSO_UPPER), forwardShare = 0.42f,
+            poses = listOf(
+                pose(p(36, 56), 65f, p(48, 86), hang(p(36, 56), 65f)),
+                pose(p(36, 56), 65f, p(48, 86), p(47, 50)),
+            ),
+            props = listOf(Prop.Dumbbells()),
+        ),
+        FigureAnim(
+            "db_bent_row", FigureView.FRONT, accent = setOf(Part.TORSO_UPPER), forwardShare = 0.42f,
+            poses = listOf(
+                fpose(p(50, 56), p(42, 86), p(58, 86), p(41, 70.4), p(59, 70.4), kneeL = p(43.5, 70), kneeR = p(56.5, 70), lean = 62f,
+                    elbowL = p(41.4, 58.4), elbowR = p(58.6, 58.4)),
+                fpose(p(50, 56), p(42, 86), p(58, 86), p(40, 57), p(60, 57), kneeL = p(43.5, 70), kneeR = p(56.5, 70), lean = 62f,
+                    elbowL = p(33, 52), elbowR = p(67, 52)),
+            ),
+            props = listOf(Prop.Dumbbells(front = true)),
+        ),
+        FigureAnim(
+            "reverse_fly", FigureView.FRONT, accent = setOf(Part.TORSO_UPPER), forwardShare = 0.45f,
             poses = listOf(
                 // hinged forward, arms hanging; raise them out to the sides to shoulder height with a soft bend
                 fpose(p(50, 56), p(42, 86), p(58, 86), p(41, 70), p(59, 70), kneeL = p(43.5, 70), kneeR = p(56.5, 70), lean = 62f,
@@ -75,12 +93,26 @@ internal object PullAnims {
             props = listOf(Prop.Circle(p(27.9, 52f), 2.4f, Role.PROP), line(p(27.9, 52), p(27.9, 89), 2.2)),
         ),
 
+        FigureAnim(
+            "machine_row", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.TORSO_UPPER), forwardShare = 0.42f,
+            poses = listOf(
+                pose(p(36, 68), 5f, p(58, 86), p(62, 54)),
+                pose(p(36, 68), 5f, p(58, 86), p(42, 56)),
+            ),
+            props = listOf(
+                line(p(26, 72), p(46, 72), 4.2),
+                line(p(36, 72), p(36, 89), 2.2),
+                line(p(48, 72), p(52, 48), 4.5, Role.PROP),
+                line(p(64, 36), p(64, 89), 3.2, Role.PROP_SOFT),
+                line(p(54, 86), p(64, 86), 3.0, Role.PROP_SOFT),
+            ),
+        ),
         // ------------------------------------------------------------------ vertical pulls
         FigureAnim(
             "pull_up", FigureView.SIDE, elbowSide = 1, accent = setOf(Part.TORSO_UPPER, Part.UPPER_ARM), forwardShare = 0.42f,
             poses = listOf(
-                pose(p(50, 60), 0f, p(46, 84), p(50, 13.5)),
-                pose(p(50, 44), -4f, p(46, 68), p(50, 13.5)),
+                pose(p(49, 55), 0f, p(45, 84), p(50, 13.5)),
+                pose(p(49, 44), -10f, p(44, 73), p(50, 13.5)),
             ),
             props = listOf(line(p(30, 11), p(70, 11), 2.6, Role.PROP), line(p(30, 11), p(30, 89), 2.2), line(p(70, 11), p(70, 89), 2.2)),
         ),
@@ -94,15 +126,15 @@ internal object PullAnims {
             props = pullUpBar,
         ),
         FigureAnim(
-            "lat_pulldown", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.TORSO_UPPER), forwardShare = 0.42f,
+            "lat_pulldown", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.TORSO_UPPER, Part.UPPER_ARM), forwardShare = 0.42f,
             poses = listOf(
                 pose(p(42, 70), -8f, p(62, 86), sh(p(42, 70), -8f, 2, -24)),
                 pose(p(42, 70), -8f, p(62, 86), sh(p(42, 70), -8f, 8, 4)),
             ),
-            props = listOf(line(p(30, 75), p(52, 75), 4.2), Prop.Cable(p(52, 3))),
+            props = listOf(line(p(30, 75), p(52, 75), 4.2), line(p(40, 75), p(40, 89), 2.2), line(p(48, 68), p(56, 68), 4.0, Role.PROP), line(p(24, 3), p(24, 89), 3.0, Role.PROP_SOFT), line(p(24, 3), p(52, 3), 3.2, Role.PROP), Prop.Cable(p(52, 3))),
         ),
         FigureAnim(
-            "lat_pulldown", FigureView.FRONT, seatedFront = true, elbowSide = -1, accent = setOf(Part.TORSO_UPPER), forwardShare = 0.42f,
+            "lat_pulldown", FigureView.FRONT, seatedFront = true, elbowSide = -1, accent = setOf(Part.TORSO_UPPER, Part.UPPER_ARM), forwardShare = 0.42f,
             poses = listOf(
                 fpose(p(50, 64), p(43, 86), p(57, 86), p(35, 20), p(65, 20), elbowL = p(38, 30.5), elbowR = p(62, 30.5)),
                 fpose(p(50, 64), p(43, 86), p(57, 86), p(36, 46), p(64, 46), elbowL = p(34, 52.5), elbowR = p(66, 52.5)),
@@ -151,10 +183,26 @@ internal object PullAnims {
                 fpose(p(50, 51), p(42, 86), p(58, 86), p(40.5, 54), p(59.5, 54)),
                 fpose(p(50, 51), p(42, 86), p(58, 86), p(40.5, 50), p(59.5, 50), lift = 4f),
             ),
+            props = listOf(Prop.BarFront(ext = 11f)),
+        ),
+        FigureAnim(
+            "db_shrug", FigureView.SIDE, accent = setOf(Part.TORSO_UPPER), forwardShare = 0.42f,
+            poses = listOf(
+                pose(p(50, 51), 0f, p(50, 86), hang(p(50, 51), dx = 1), lift = 0f),
+                pose(p(50, 51), 0f, p(50, 86), hang(p(50, 51), dx = 1, dy = 20.5), lift = 4f),
+            ),
+            props = listOf(Prop.Dumbbells()),
+        ),
+        FigureAnim(
+            "db_shrug", FigureView.FRONT, accent = setOf(Part.TORSO_UPPER), forwardShare = 0.42f,
+            poses = listOf(
+                fpose(p(50, 51), p(42, 86), p(58, 86), p(40.5, 54), p(59.5, 54)),
+                fpose(p(50, 51), p(42, 86), p(58, 86), p(40.5, 50), p(59.5, 50), lift = 4f),
+            ),
             props = listOf(Prop.Dumbbells(front = true)),
         ),
         FigureAnim(
-            "back_extension", FigureView.SIDE, accent = setOf(Part.TORSO_LOWER), forwardShare = 0.42f,
+            "back_extension", FigureView.SIDE, accent = setOf(Part.TORSO_LOWER, Part.THIGH), forwardShare = 0.42f,
             poses = listOf(
                 // folded forward over the pad with the head clear of the floor, then raise to a straight line
                 pose(p(48, 60), -125f, p(78, 83), p(40, 66)),

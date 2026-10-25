@@ -19,43 +19,71 @@ internal object PushAnims {
     val all: List<FigureAnim> = listOf(
         // ------------------------------------------------------------------ chest presses
         FigureAnim(
+            "smith_bench_press", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.TORSO_UPPER), forwardShare = 0.6f,
+            poses = listOf(
+                pose(p(46, 68), -90f, p(62, 86), p(28, 43.6)),
+                pose(p(46, 68), -90f, p(62, 86), p(28, 60.5)),
+            ),
+            props = bench + listOf(
+                line(p(28, 20), p(28, 89), 2.6, Role.PROP_SOFT),
+                line(p(24, 20), p(32, 20), 3.0, Role.PROP_SOFT),
+                line(p(22, 89), p(34, 89), 3.0, Role.PROP_SOFT),
+                Prop.PlateAtHands(5.0f),
+            ),
+        ),
+        FigureAnim(
+            "machine_chest_press", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.TORSO_UPPER), forwardShare = 0.55f,
+            poses = listOf(
+                pose(p(42, 68), -15f, p(62, 86), p(66, 48)),
+                pose(p(42, 68), -15f, p(62, 86), p(49, 52)),
+            ),
+            props = listOf(
+                line(p(32, 72), p(52, 72), 4.2),
+                line(p(38, 72), p(33, 40), 4.5),
+                line(p(42, 72), p(42, 89), 2.4),
+                line(p(24, 30), p(24, 89), 3.2, Role.PROP_SOFT),
+                line(p(24, 34), p(42, 38), 2.2, Role.PROP_SOFT),
+                line(p(20, 48), p(28, 48), 2.6, Role.PROP_SOFT),
+            ),
+        ),
+        FigureAnim(
             "bench_press", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.TORSO_UPPER), forwardShare = 0.6f,
             poses = listOf(
-                pose(p(46, 68), -90f, p(62, 86), p(24.5, 43)),
-                pose(p(46, 68), -90f, p(62, 86), p(35, 60)),
+                pose(p(46, 68), -90f, p(62, 86), p(24.5, 43.6)),
+                pose(p(46, 68), -90f, p(62, 86), p(32.4, 59.9)),
             ),
             props = bench + Prop.PlateAtHands(),
         ),
         FigureAnim(
             "db_bench_press", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.TORSO_UPPER), forwardShare = 0.6f,
             poses = listOf(
-                pose(p(46, 68), -90f, p(62, 86), p(24.5, 43)),
-                pose(p(46, 68), -90f, p(62, 86), p(33, 61)),
+                pose(p(46, 68), -90f, p(62, 86), p(24.5, 43.6)),
+                pose(p(46, 68), -90f, p(62, 86), p(32.4, 59.9)),
             ),
             props = dbBench,
         ),
         FigureAnim(
             "incline_press", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.TORSO_UPPER), forwardShare = 0.6f,
             poses = listOf(
-                pose(p(44, 70), -52f, p(62, 86), p(29, 32.5)),
-                pose(p(44, 70), -52f, p(62, 86), p(38.5, 55)),
+                pose(p(44, 70), -52f, p(62, 86), p(27.5, 32.5)),
+                pose(p(44, 70), -52f, p(62, 86), p(34.5, 54.8)),
             ),
             props = inclinePad + Prop.PlateAtHands(),
         ),
         FigureAnim(
             "db_incline_press", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.TORSO_UPPER), forwardShare = 0.6f,
             poses = listOf(
-                pose(p(44, 70), -52f, p(62, 86), p(29, 32.5)),
-                pose(p(44, 70), -52f, p(62, 86), p(36.5, 56)),
+                pose(p(44, 70), -52f, p(62, 86), p(27.5, 32.5)),
+                pose(p(44, 70), -52f, p(62, 86), p(34.5, 54.8)),
             ),
             props = inclinePad + Prop.Dumbbells(),
         ),
         FigureAnim(
             "floor_press", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.TORSO_UPPER, Part.UPPER_ARM), forwardShare = 0.6f,
             poses = listOf(
-                // on the floor: the upper arms stop when the elbows touch it
-                pose(p(44, 83.5), -90f, p(62, 86), p(22.5, 59)),
-                pose(p(44, 83.5), -90f, p(62, 86), p(34.9, 73)),
+                // on the floor: the upper arms stop when the elbows touch it, forearms vertical
+                pose(p(44, 83.5), -90f, p(62, 86), p(22.5, 59.1)),
+                pose(p(44, 83.5), -90f, p(62, 86), p(34.5, 71.5)),
             ),
             props = listOf(Prop.PlateAtHands()),
         ),
@@ -95,10 +123,10 @@ internal object PushAnims {
             props = listOf(line(p(36, 70), p(64, 70), 3.6)),
         ),
         FigureAnim(
-            "push_up", FigureView.SIDE, elbowSide = 1, accent = setOf(Part.TORSO_UPPER), forwardShare = 0.55f,
+            "push_up", FigureView.SIDE, kneeSide = -1, elbowSide = 1, accent = setOf(Part.TORSO_UPPER), forwardShare = 0.55f,
             poses = listOf(
-                pose(p(50.5, 69.5), -65f, p(82, 84), p(31, 85.5), toe = p(85, 88.6)),
-                pose(p(52, 77.5), -77.7f, p(82, 84), p(31, 85.5), toe = p(85, 88.6)),
+                pose(p(49.2, 69.2), -65f, p(81.5, 83.5), p(30, 85.5), toe = p(84.5, 88.6)),
+                pose(p(48.2, 77.5), -77.5f, p(82.5, 84), p(30, 85.5), toe = p(85.5, 88.6)),
             ),
         ),
         FigureAnim(
@@ -110,7 +138,7 @@ internal object PushAnims {
             ),
         ),
         FigureAnim(
-            "dip", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.UPPER_ARM), forwardShare = 0.55f,
+            "dip", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.TORSO_UPPER, Part.UPPER_ARM), forwardShare = 0.55f,
             poses = listOf(
                 pose(p(42, 47.5), 0f, p(37, 80), p(42, 50.5)),
                 pose(p(38, 59.5), 10f, p(33, 79), p(42, 50.5)),
@@ -141,7 +169,35 @@ internal object PushAnims {
 
         // ------------------------------------------------------------------ overhead pressing
         FigureAnim(
-            "overhead_press", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.UPPER_ARM), forwardShare = 0.58f,
+            "machine_shoulder_press", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.TORSO_UPPER, Part.UPPER_ARM), forwardShare = 0.55f,
+            poses = listOf(
+                pose(p(44, 68), -5f, p(62, 86), p(46, 22)),
+                pose(p(44, 68), -5f, p(62, 86), p(48, 48)),
+            ),
+            props = listOf(
+                line(p(34, 72), p(54, 72), 4.2),
+                line(p(40, 72), p(38, 38), 4.5),
+                line(p(44, 72), p(44, 89), 2.4),
+                line(p(28, 22), p(28, 89), 3.2, Role.PROP_SOFT),
+                line(p(28, 26), p(44, 32), 2.2, Role.PROP_SOFT),
+            ),
+        ),
+        FigureAnim(
+            "seated_dip_machine", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.UPPER_ARM, Part.TORSO_UPPER), forwardShare = 0.5f,
+            poses = listOf(
+                pose(p(38, 66), -5f, p(58, 86), p(44, 52)),
+                pose(p(38, 66), -5f, p(58, 86), p(44, 72)),
+            ),
+            props = listOf(
+                line(p(28, 71), p(48, 71), 4.2),
+                line(p(32, 71), p(30, 38), 4.5),
+                line(p(38, 71), p(38, 89), 2.2),
+                line(p(44, 50), p(44, 74), 2.8, Role.PROP),
+                line(p(24, 40), p(24, 89), 3.0, Role.PROP_SOFT),
+            ),
+        ),
+        FigureAnim(
+            "overhead_press", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.TORSO_UPPER, Part.UPPER_ARM), forwardShare = 0.58f,
             poses = listOf(
                 // lockout over the ears -> the bar passes the face (head back) -> racked on the collarbones
                 pose(p(50, 51), 0f, p(50, 86), sh(p(50, 51), 0f, 1, -24)),
@@ -151,7 +207,7 @@ internal object PushAnims {
             props = listOf(Prop.PlateAtHands()),
         ),
         FigureAnim(
-            "overhead_press", FigureView.FRONT, elbowSide = -1, accent = setOf(Part.UPPER_ARM), forwardShare = 0.58f,
+            "overhead_press", FigureView.FRONT, elbowSide = -1, accent = setOf(Part.TORSO_UPPER, Part.UPPER_ARM), forwardShare = 0.58f,
             poses = listOf(
                 fpose(p(50, 51), p(42, 86), p(58, 86), p(36, 6), p(64, 6)),
                 fpose(p(50, 51), p(42, 86), p(58, 86), p(33, 30), p(67, 30)),
@@ -159,7 +215,7 @@ internal object PushAnims {
             props = listOf(Prop.BarFront()),
         ),
         FigureAnim(
-            "db_shoulder_press", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.UPPER_ARM), forwardShare = 0.58f,
+            "db_shoulder_press", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.TORSO_UPPER, Part.UPPER_ARM), forwardShare = 0.58f,
             poses = listOf(
                 pose(p(50, 51), 0f, p(50, 86), sh(p(50, 51), 0f, 1, -24)),
                 pose(p(50, 51), 0f, p(50, 86), sh(p(50, 51), 0f, 3, 0)),
@@ -167,7 +223,7 @@ internal object PushAnims {
             props = listOf(Prop.Dumbbells()),
         ),
         FigureAnim(
-            "db_shoulder_press", FigureView.FRONT, elbowSide = -1, accent = setOf(Part.UPPER_ARM), forwardShare = 0.58f,
+            "db_shoulder_press", FigureView.FRONT, elbowSide = -1, accent = setOf(Part.TORSO_UPPER, Part.UPPER_ARM), forwardShare = 0.58f,
             poses = listOf(
                 fpose(p(50, 51), p(42, 86), p(58, 86), p(40, 6), p(60, 6)),
                 fpose(p(50, 51), p(42, 86), p(58, 86), p(35, 30), p(65, 30)),
@@ -175,7 +231,7 @@ internal object PushAnims {
             props = listOf(Prop.Dumbbells(front = true)),
         ),
         FigureAnim(
-            "arnold_press", FigureView.FRONT, elbowSide = -1, accent = setOf(Part.UPPER_ARM), forwardShare = 0.58f,
+            "arnold_press", FigureView.FRONT, elbowSide = -1, accent = setOf(Part.TORSO_UPPER, Part.UPPER_ARM), forwardShare = 0.58f,
             poses = listOf(
                 // finish overhead -> palms turning out, elbows wide -> start with the dumbbells in front of the face
                 fpose(p(50, 51), p(42, 86), p(58, 86), p(40, 6), p(60, 6), elbowL = p(40.7, 17.5), elbowR = p(59.3, 17.5)),
@@ -195,7 +251,7 @@ internal object PushAnims {
             props = listOf(Prop.PlateAtHands()),
         ),
         FigureAnim(
-            "lateral_raise", FigureView.FRONT, elbowSide = -1, accent = setOf(Part.UPPER_ARM), forwardShare = 0.45f,
+            "lateral_raise", FigureView.FRONT, elbowSide = -1, accent = setOf(Part.TORSO_UPPER), forwardShare = 0.45f,
             poses = listOf(
                 pose(p(50, 51), 0f, p(43, 86), p(34, 52), footR = p(57, 86), handR = p(66, 52)),
                 pose(p(50, 51), 0f, p(43, 86), p(18.5, 31), footR = p(57, 86), handR = p(81.5, 31)),
@@ -203,7 +259,7 @@ internal object PushAnims {
             props = listOf(Prop.Dumbbells(front = true)),
         ),
         FigureAnim(
-            "front_raise", FigureView.SIDE, accent = setOf(Part.UPPER_ARM), forwardShare = 0.45f,
+            "front_raise", FigureView.SIDE, accent = setOf(Part.TORSO_UPPER), forwardShare = 0.45f,
             poses = listOf(
                 pose(p(50, 51), 0f, p(50, 86), hang(p(50, 51), dx = 2)),
                 pose(p(50, 51), 0f, p(50, 86), sh(p(50, 51), 0f, 23, -2)),
@@ -211,7 +267,7 @@ internal object PushAnims {
             props = listOf(Prop.Dumbbells()),
         ),
         FigureAnim(
-            "front_raise", FigureView.FRONT, accent = setOf(Part.UPPER_ARM), forwardShare = 0.45f,
+            "front_raise", FigureView.FRONT, accent = setOf(Part.TORSO_UPPER), forwardShare = 0.45f,
             poses = listOf(
                 // the arms rise toward the camera, so they shorten to stubs at shoulder height
                 fpose(p(50, 51), p(42, 86), p(58, 86), p(41, 54.2), p(59, 54.2), elbowL = p(41, 42), elbowR = p(59, 42)),
@@ -220,7 +276,7 @@ internal object PushAnims {
             props = listOf(Prop.Dumbbells(front = true)),
         ),
         FigureAnim(
-            "upright_row", FigureView.FRONT, elbowSide = 1, accent = setOf(Part.UPPER_ARM), forwardShare = 0.58f,
+            "upright_row", FigureView.FRONT, elbowSide = 1, accent = setOf(Part.TORSO_UPPER, Part.UPPER_ARM), forwardShare = 0.58f,
             poses = listOf(
                 // the elbows lead and stay above the hands, bar close to the body up to the chest
                 fpose(p(50, 51), p(42, 86), p(58, 86), p(43.5, 35), p(56.5, 35)),
@@ -229,7 +285,7 @@ internal object PushAnims {
             props = listOf(Prop.BarFront(ext = 11f)),
         ),
         FigureAnim(
-            "reverse_fly", FigureView.SIDE, elbowSide = 1, accent = setOf(Part.UPPER_ARM), forwardShare = 0.45f,
+            "reverse_fly", FigureView.SIDE, elbowSide = 1, accent = setOf(Part.TORSO_UPPER), forwardShare = 0.45f,
             poses = listOf(
                 pose(p(38, 55), 68f, p(50, 86), hang(p(38, 55), 68f)),
                 pose(p(38, 55), 68f, p(50, 86), sh(p(38, 55), 68f, -5, 13)),
@@ -241,8 +297,9 @@ internal object PushAnims {
         FigureAnim(
             "skull_crusher", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.UPPER_ARM), forwardShare = 0.58f,
             poses = listOf(
-                pose(p(46, 68), -90f, p(62, 86), p(24.5, 43)),
-                pose(p(46, 68), -90f, p(62, 86), p(14, 60)),
+                pose(p(46, 68), -90f, p(62, 86), p(23, 43.6)),
+                pose(p(46, 68), -90f, p(62, 86), p(14.5, 47.1)),
+                pose(p(46, 68), -90f, p(62, 86), p(11.1, 54.6)),
             ),
             props = bench + Prop.PlateAtHands(4.4f),
         ),
@@ -263,15 +320,16 @@ internal object PushAnims {
             ),
         ),
         FigureAnim(
-            "triceps_pushdown", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.FOREARM, Part.UPPER_ARM), forwardShare = 0.45f,
+            "triceps_pushdown", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.UPPER_ARM), forwardShare = 0.45f,
             poses = listOf(
-                pose(p(48, 51), 8f, p(48, 86), sh(p(48, 51), 8f, 12, 12)),
-                pose(p(48, 51), 8f, p(48, 86), sh(p(48, 51), 8f, 3, 24)),
+                pose(p(48, 51), 8f, p(48, 86), p(63.1, 39.1)),
+                pose(p(48, 51), 8f, p(48, 86), p(61.3, 49.1)),
+                pose(p(48, 51), 8f, p(48, 86), p(54, 53.9)),
             ),
             props = listOf(Prop.Cable(p(64, 4))),
         ),
         FigureAnim(
-            "triceps_pushdown", FigureView.FRONT, elbowSide = -1, accent = setOf(Part.FOREARM, Part.UPPER_ARM), forwardShare = 0.45f,
+            "triceps_pushdown", FigureView.FRONT, elbowSide = -1, accent = setOf(Part.UPPER_ARM), forwardShare = 0.45f,
             poses = listOf(
                 // elbows stay pinned at the sides; only the forearms swing down
                 fpose(p(50, 51), p(42, 86), p(58, 86), p(44, 41), p(56, 41), elbowL = p(37.5, 43), elbowR = p(62.5, 43)),

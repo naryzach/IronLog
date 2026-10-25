@@ -36,6 +36,7 @@ object ExerciseNaming {
         Equipment.CABLE to listOf("cable"),
         Equipment.MACHINE to listOf("machine"),
         Equipment.SMITH to listOf("smith machine", "smith"),
+        Equipment.PLATE_LOADED to listOf("plate-loaded", "plate loaded"),
         Equipment.EZ_BAR to listOf("ez-bar", "ez bar", "e-z curl bar", "ez curl bar"),
     )
 

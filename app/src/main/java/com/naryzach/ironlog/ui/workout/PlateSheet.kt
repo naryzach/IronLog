@@ -81,6 +81,8 @@ fun PlateSheet(
             Text(
                 when {
                     isDumbbell -> "Per dumbbell"
+                    exercise.equipment == Equipment.PLATE_LOADED ->
+                        if (bar > 0) "Plate loaded - sled ${formatWeight(bar)} ${unit.label}" else "Plate loaded - plates only"
                     else -> "${exercise.equipment.label} - bar ${formatWeight(bar)} ${unit.label}"
                 },
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,

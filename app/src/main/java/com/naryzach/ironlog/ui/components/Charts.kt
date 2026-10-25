@@ -1,6 +1,10 @@
 package com.naryzach.ironlog.ui.components
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,7 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -25,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -37,7 +42,7 @@ import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.pow
 
-data class ChartPoint(val label: String, val value: Double)
+data class ChartPoint(val label: String, val value: Double, val detail: String? = null)
 
 /** "Nice" axis maximum (1, 2, 2.5, 5 x 10^n) so gridline labels are round numbers. */
 internal fun niceCeil(value: Double): Double {
@@ -100,12 +105,12 @@ fun BarChart(
     }
 }
 
-/** Line chart with tap-to-inspect. Values are plotted left (oldest) to right (newest). */
+/** Line chart with tap and smooth drag-to-scrub inspection. Values are plotted left (oldest) to right (newest). */
 @Composable
 fun LineChart(
     points: List<ChartPoint>,
     modifier: Modifier = Modifier,
-    height: Dp = 180.dp,
+    height: Dp = 200.dp,
     unit: String = "",
     lineColor: Color = MaterialTheme.colorScheme.primary,
 ) {
@@ -120,7 +125,9 @@ fun LineChart(
     val textColor = MaterialTheme.colorScheme.onSurfaceVariant
     val tooltipBg = MaterialTheme.colorScheme.inverseSurface
     val tooltipFg = MaterialTheme.colorScheme.inverseOnSurface
-    var selected by remember(points) { mutableStateOf(points.lastIndex) }
+    val surfaceColor = MaterialTheme.colorScheme.surfaceContainerLow
+    var selected by remember(points) { mutableIntStateOf(points.lastIndex) }
+    val safeSelected = selected.coerceIn(0, points.lastIndex)
 
     val minV = points.minOf { it.value }
     val maxV = points.maxOf { it.value }
@@ -128,24 +135,53 @@ fun LineChart(
     val lo = max(0.0, floor((minV - span * 0.15) / niceStep(span)) * niceStep(span))
     val hi = ceil((maxV + span * 0.15) / niceStep(span)) * niceStep(span)
 
+    val animatedIndex by animateFloatAsState(
+        targetValue = safeSelected.toFloat(),
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
+        label = "chartIndex",
+    )
+    val animatedValue by animateFloatAsState(
+        targetValue = points[safeSelected].value.toFloat(),
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
+        label = "chartValue",
+    )
+
+    fun pickIndex(xPx: Float, widthPx: Int, leftPx: Float, rightPx: Float): Int {
+        val w = widthPx - leftPx - rightPx
+        val step = if (points.size > 1) w / points.lastIndex else 0f
+        return if (step <= 0f) 0 else ((xPx - leftPx) / step + 0.5f).toInt().coerceIn(0, points.lastIndex)
+    }
+
     Canvas(
-        modifier.fillMaxWidth().height(height).pointerInput(points) {
-            detectTapGestures { offset ->
-                val left = 40.dp.toPx()
-                val w = size.width - left - 8.dp.toPx()
-                val step = if (points.size > 1) w / (points.lastIndex) else 0f
-                selected = points.indices.minByOrNull { abs(left + it * step - offset.x) } ?: selected
+        modifier
+            .fillMaxWidth()
+            .height(height)
+            .pointerInput(points) {
+                detectTapGestures { offset ->
+                    selected = pickIndex(offset.x, size.width, 40.dp.toPx(), 8.dp.toPx())
+                }
             }
-        },
+            .pointerInput(points) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        selected = pickIndex(offset.x, size.width, 40.dp.toPx(), 8.dp.toPx())
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        selected = pickIndex(change.position.x, size.width, 40.dp.toPx(), 8.dp.toPx())
+                    },
+                )
+            },
     ) {
         val left = 40.dp.toPx()
         val right = 8.dp.toPx()
-        val top = 20.dp.toPx()
+        val hasDetail = points.any { !it.detail.isNullOrBlank() }
+        val top = if (hasDetail) 38.dp.toPx() else 24.dp.toPx()
         val bottom = 20.dp.toPx()
         val w = size.width - left - right
         val h = size.height - top - bottom
         val style = TextStyle(fontSize = 10.sp, color = textColor)
-        fun x(i: Int) = if (points.size > 1) left + w * i / points.lastIndex else left + w / 2
+        fun x(i: Float) = if (points.size > 1) left + w * (i / points.lastIndex) else left + w / 2
         fun y(v: Double) = (top + h * (1 - (v - lo) / (hi - lo))).toFloat()
 
         // gridlines on round numbers (multiples of a 1 / 2 / 2.5 / 5 x 10^n step), not thirds of an odd range
@@ -166,19 +202,42 @@ fun LineChart(
         }
 
         val path = Path()
-        points.forEachIndexed { i, p -> if (i == 0) path.moveTo(x(i), y(p.value)) else path.lineTo(x(i), y(p.value)) }
-        drawPath(path, lineColor, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        points.forEachIndexed { i, p ->
-            drawCircle(lineColor, if (i == selected) 5.dp.toPx() else 3.dp.toPx(), Offset(x(i), y(p.value)))
+        points.forEachIndexed { i, p -> if (i == 0) path.moveTo(x(i.toFloat()), y(p.value)) else path.lineTo(x(i.toFloat()), y(p.value)) }
+        drawPath(path, lineColor, style = Stroke(if (points.size > 80) 2.dp.toPx() else 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        if (points.size <= 50) {
+            val dotRadius = if (points.size > 25) 2.2.dp.toPx() else 3.dp.toPx()
+            points.forEachIndexed { i, p ->
+                if (i != safeSelected) drawCircle(lineColor, dotRadius, Offset(x(i.toFloat()), y(p.value)))
+            }
         }
-        val sel = points[selected.coerceIn(0, points.lastIndex)]
-        val sx = x(selected.coerceIn(0, points.lastIndex))
+        val sel = points[safeSelected]
+        val sx = x(animatedIndex.coerceIn(0f, points.lastIndex.toFloat()))
+        val sy = y(animatedValue.toDouble())
         drawLine(lineColor.copy(alpha = 0.35f), Offset(sx, top), Offset(sx, top + h), 1.dp.toPx())
-        val tip = measurer.measure("${sel.label}  ${formatWeight(sel.value)}$unit", TextStyle(fontSize = 11.sp, color = tooltipFg))
-        val pad = 6.dp.toPx()
-        val tx = (sx - tip.size.width / 2f).coerceIn(0f, size.width - tip.size.width - pad * 2)
-        drawRoundRect(tooltipBg, Offset(tx, 0f), Size(tip.size.width + pad * 2, tip.size.height + 4.dp.toPx()), CornerRadius(6.dp.toPx()))
-        drawText(tip, topLeft = Offset(tx + pad, 2.dp.toPx()))
+        drawCircle(lineColor.copy(alpha = 0.24f), 8.dp.toPx(), Offset(sx, sy))
+        drawCircle(surfaceColor, 5.dp.toPx(), Offset(sx, sy))
+        drawCircle(lineColor, 4.dp.toPx(), Offset(sx, sy))
+
+        val headline = measurer.measure(
+            "${sel.label} · ${formatWeight(sel.value)}$unit",
+            TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = tooltipFg),
+        )
+        val detailLayout = sel.detail?.takeIf { it.isNotBlank() }?.let {
+            measurer.measure(it, TextStyle(fontSize = 10.sp, color = tooltipFg.copy(alpha = 0.85f)))
+        }
+        val padH = 8.dp.toPx()
+        val padV = 4.dp.toPx()
+        val boxW = max(headline.size.width, detailLayout?.size?.width ?: 0) + padH * 2
+        val boxH = headline.size.height + (detailLayout?.let { it.size.height + 1.dp.toPx() } ?: 0f) + padV * 2
+        val tx = (sx - boxW / 2f).coerceIn(0f, size.width - boxW)
+        drawRoundRect(tooltipBg, Offset(tx, 0f), Size(boxW, boxH), CornerRadius(8.dp.toPx()))
+        drawText(headline, topLeft = Offset(tx + (boxW - headline.size.width) / 2f, padV))
+        if (detailLayout != null) {
+            drawText(
+                detailLayout,
+                topLeft = Offset(tx + (boxW - detailLayout.size.width) / 2f, padV + headline.size.height + 1.dp.toPx()),
+            )
+        }
     }
 }
 

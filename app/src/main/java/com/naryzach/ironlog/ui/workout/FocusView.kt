@@ -1,6 +1,8 @@
 package com.naryzach.ironlog.ui.workout
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,8 +78,11 @@ fun FocusView(
     onChange: (SetEntity) -> Unit,
     onDone: (WorkoutExerciseFull, SetEntity) -> Unit,
     onAddSet: (String) -> Unit,
+    onReplace: (String) -> Unit = {},
     onPlates: (entryId: String, setId: String) -> Unit,
-    onFinish: () -> Unit,
+    onOpenExercise: (String) -> Unit = {},
+    onAddExercise: () -> Unit = {},
+    onFinish: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val entries = workout.orderedEntries
@@ -174,8 +179,18 @@ fun FocusView(
                 "SUPERSET · ${run.indexOfFirst { it.entry.id == current.entry.id } + 1} of ${run.size}",
                 style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
             )
-            Text(exercise?.displayName ?: "Exercise", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            if (exercise != null) Text(exercise.equipmentLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { exercise?.let { onOpenExercise(it.id) } }
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+            ) {
+                Text(exercise?.displayName ?: "Exercise", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.primary)
+                if (exercise != null) Text(exercise.equipmentLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    
+            }
+
             if (current.entry.notes.isNotBlank()) Text(
                 current.entry.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, modifier = Modifier.padding(vertical = 2.dp),
@@ -227,7 +242,8 @@ fun FocusView(
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton({ onAddSet(current.entry.id) }) { Text("Add a set") }
-            TextButton(onFinish) { Text("Finish workout") }
+            TextButton({ onReplace(current.entry.id) }) { Text("Replace exercise") }
+            TextButton(onAddExercise) { Text("Add exercise") }
         }
         Spacer(Modifier.height(80.dp))
     }

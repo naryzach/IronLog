@@ -1,15 +1,26 @@
 package com.naryzach.ironlog.ui.components
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ArrowDropUp
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
@@ -19,7 +30,9 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.naryzach.ironlog.domain.Timeframe
 import com.naryzach.ironlog.domain.TimeframePreset
@@ -35,27 +48,85 @@ private val timeframes = mutableStateMapOf<String, Timeframe>()
 fun rememberTimeframe(key: String): Pair<Timeframe, (Timeframe) -> Unit> =
     (timeframes[key] ?: Timeframe()) to { t: Timeframe -> timeframes[key] = t }
 
-/** A scrolling row of date-range chips: All time, the last 7 days ... this year, and a custom range. */
+/** A dropdown selector for date-range presets: All time, 7 days ... 1 year, and a custom range. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimeframeBar(timeframe: Timeframe, onChange: (Timeframe) -> Unit, modifier: Modifier = Modifier) {
+    var expanded by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
-    Row(
-        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        TimeframePreset.entries.forEach { p ->
-            val label = if (p == TimeframePreset.CUSTOM && timeframe.preset == p && timeframe.customStart != null && timeframe.customEnd != null) {
-                val (a, b) = timeframe.range(LocalDate.now())
-                "${Fmt.shortDayYear(a!!)} - ${Fmt.shortDayYear(b!!)}"
-            } else p.label
-            FilterChip(
-                selected = timeframe.preset == p,
-                onClick = { if (p == TimeframePreset.CUSTOM) picking = true else onChange(Timeframe(p)) },
-                label = { Text(label, maxLines = 1) },
-            )
+
+    val currentLabel = if (timeframe.preset == TimeframePreset.CUSTOM && timeframe.customStart != null && timeframe.customEnd != null) {
+        val (a, b) = timeframe.range(LocalDate.now())
+        "${Fmt.shortDayYear(a!!)} - ${Fmt.shortDayYear(b!!)}"
+    } else timeframe.preset.label
+
+    Box(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Surface(
+            onClick = { expanded = true },
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    Icons.Filled.DateRange,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = currentLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Icon(
+                    if (expanded) Icons.Filled.ArrowDropUp else Icons.Filled.ArrowDropDown,
+                    contentDescription = "Select timeframe",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            TimeframePreset.entries.forEach { p ->
+                val isSelected = timeframe.preset == p
+                val itemLabel = if (p == TimeframePreset.CUSTOM && isSelected && timeframe.customStart != null && timeframe.customEnd != null) {
+                    val (a, b) = timeframe.range(LocalDate.now())
+                    "${Fmt.shortDayYear(a!!)} - ${Fmt.shortDayYear(b!!)}"
+                } else p.label
+
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = itemLabel,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        )
+                    },
+                    trailingIcon = if (isSelected) {
+                        { Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) }
+                    } else null,
+                    onClick = {
+                        expanded = false
+                        if (p == TimeframePreset.CUSTOM) {
+                            picking = true
+                        } else {
+                            onChange(Timeframe(p))
+                        }
+                    },
+                )
+            }
         }
     }
+
     if (picking) {
         val state = rememberDateRangePickerState(
             initialSelectedStartDateMillis = timeframe.customStart?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli(),

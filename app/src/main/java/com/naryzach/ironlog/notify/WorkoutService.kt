@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -70,6 +71,12 @@ class WorkoutService : Service() {
             val s = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             scope = s
             s.launch { keepObserving((application as IronLogApp).container) }
+            s.launch {
+                while (isActive) {
+                    delay(1000)
+                    refresh.value++
+                }
+            }
         }
         // if the system stops the process while a workout is going, bring the notification back
         return START_STICKY
@@ -103,6 +110,7 @@ class WorkoutService : Service() {
         val workout = c.workouts.activeWorkout.map { it?.id }.distinctUntilChanged()
             .flatMapLatest { id -> if (id == null) flowOf(null) else c.workouts.observe(id) }
         val restEnd = c.restTimer.state.map { it?.endsAtWall }.distinctUntilChanged()
+        var lastRememberedKey: String? = null
         combine(workout, restEnd, c.settings.settings, refresh) { w, rest, s, _ -> Triple(w, rest, s) }.collectLatest { (w, rest, s) ->
             if (w == null || w.workout.finishedAt != null || !s.workoutNotification) {
                 WorkoutNotifications.forget(this@WorkoutService)
@@ -112,7 +120,11 @@ class WorkoutService : Service() {
                 return@collectLatest
             }
             val plan = plan(c, w, rest, s)
-            WorkoutNotifications.remember(this@WorkoutService, w.workout.id, w.workout.name, plan)
+            val currentKey = "${w.workout.id}:${plan.title}:${plan.text}:${plan.canCompleteSet}"
+            if (lastRememberedKey != currentKey) {
+                lastRememberedKey = currentKey
+                WorkoutNotifications.remember(this@WorkoutService, w.workout.id, w.workout.name, plan)
+            }
             val n = WorkoutNotifications.build(this@WorkoutService, w.workout.id, w.workout.name, plan)
             getSystemService(NotificationManager::class.java).notify(WorkoutNotifications.ID, n)
         }
@@ -131,7 +143,13 @@ class WorkoutService : Service() {
                 suggestion = if (SetFill.isBlank(suggestion)) null else ex?.let { setText(suggestion, it.trackType, s.unit) },
             )
         }
-        return NotificationPlanner.plan(w.workout.name, Fmt.time(w.workout.startedAt), up, restEndsAt, s.notificationRest)
+        val elapsedMs = (System.currentTimeMillis() - w.workout.startedAt).coerceAtLeast(0)
+        val totalSeconds = elapsedMs / 1000
+        val hours = totalSeconds / 3600
+        val minutes = (totalSeconds % 3600) / 60
+        val seconds = totalSeconds % 60
+        val elapsedLabel = String.format(java.util.Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
+        return NotificationPlanner.plan(w.workout.name, elapsedLabel, up, restEndsAt, s.notificationRest)
     }
 
     override fun onDestroy() {
@@ -193,6 +211,7 @@ object WorkoutNotifications {
             .putString("workoutId", workoutId).putString("name", name)
             .putString("title", plan.title).putString("text", plan.text)
             .putString("bigTitle", plan.bigTitle).putString("bigText", plan.bigText)
+            .putString("subText", plan.subText)
             .putBoolean("canComplete", plan.canCompleteSet)
             .apply()
     }
@@ -210,6 +229,7 @@ object WorkoutNotifications {
             text = p.getString("text", null).orEmpty(),
             bigTitle = p.getString("bigTitle", null) ?: name,
             bigText = p.getString("bigText", null).orEmpty(),
+            subText = p.getString("subText", null),
             restEndsAt = null,
             canCompleteSet = p.getBoolean("canComplete", false),
             canSkipRest = false,
@@ -224,11 +244,16 @@ object WorkoutNotifications {
         }
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val resting = plan.restEndsAt != null
+        val bigStyle = NotificationCompat.BigTextStyle()
+            .setBigContentTitle(plan.bigTitle.ifBlank { name })
+            .bigText(plan.bigText)
+        plan.subText?.let { bigStyle.setSummaryText(it) }
+
         val builder = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_workout)
             .setContentTitle(plan.title.ifBlank { name })
             .setContentText(plan.text)
-            .setStyle(NotificationCompat.BigTextStyle().setBigContentTitle(plan.bigTitle.ifBlank { name }).bigText(plan.bigText))
+            .setStyle(bigStyle)
             .setContentIntent(PendingIntent.getActivity(context, 0, open, flags))
             .setDeleteIntent(action(context, ACTION_DISMISSED, 3))
             .setOngoing(true)

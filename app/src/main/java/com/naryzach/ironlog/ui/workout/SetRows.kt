@@ -76,7 +76,7 @@ fun CompactField(
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.height(42.dp),
+        modifier = modifier.height(36.dp),
         singleLine = true,
         textStyle = TextStyle(
             color = MaterialTheme.colorScheme.onSurface, fontSize = MaterialTheme.typography.bodyLarge.fontSize,
@@ -86,7 +86,7 @@ fun CompactField(
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         decorationBox = { inner ->
             Box(
-                Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(10.dp)).background(bg).padding(horizontal = 4.dp),
+                Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(8.dp)).background(bg).padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -180,7 +180,7 @@ fun SetRow(
 
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(rowBg)) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 3.dp, horizontal = 2.dp),
+        Modifier.fillMaxWidth().padding(vertical = 1.dp, horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -192,7 +192,7 @@ fun SetRow(
                 SetType.NORMAL -> MaterialTheme.colorScheme.onSurface
             }
             Box(
-                Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).clickable { menu = true },
+                Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).clickable { menu = true },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -224,7 +224,7 @@ fun SetRow(
                     if (canUsePrevious) Modifier.clickable(onClickLabel = "Use last time's numbers") { focusManager.clearFocus(); onChange(SetFill.take(set, previous!!, track)) }
                     else Modifier,
                 )
-                .padding(vertical = 8.dp),
+                .padding(vertical = 3.dp),
             contentAlignment = Alignment.Center,
         ) {
             if (isPr) {
@@ -275,7 +275,7 @@ fun SetRow(
             }) else null,
         )
         Box(
-            Modifier.size(40.dp).clip(RoundedCornerShape(10.dp))
+            Modifier.size(36.dp).clip(RoundedCornerShape(8.dp))
                 .background(if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
                 .clickable { focusManager.clearFocus(); onToggle() },
             contentAlignment = Alignment.Center,

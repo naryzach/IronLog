@@ -1,6 +1,9 @@
 package com.naryzach.ironlog.ui.home
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -22,10 +25,12 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -43,17 +48,33 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -62,6 +83,7 @@ import com.naryzach.ironlog.data.SetType
 import com.naryzach.ironlog.data.WeightUnit
 import com.naryzach.ironlog.data.db.ExerciseEntity
 import com.naryzach.ironlog.data.displayName
+import com.naryzach.ironlog.data.equipmentLabel
 import com.naryzach.ironlog.data.formatWeight
 import com.naryzach.ironlog.data.repo.RoutineDraftItem
 import com.naryzach.ironlog.data.repo.toDetailed
@@ -103,10 +125,20 @@ class RoutineEditViewModel(private val c: AppContainer, private val routineId: S
 
     fun addExercises(ids: List<String>) { items = items + ids.map { RoutineDraftItem(it) } }
     fun update(index: Int, item: RoutineDraftItem) { items = items.toMutableList().also { it[index] = item } }
+    fun replaceExercise(index: Int, newExerciseId: String) {
+        if (index in items.indices) {
+            items = items.toMutableList().also { it[index] = it[index].copy(exerciseId = newExerciseId) }
+        }
+    }
     fun remove(index: Int) { items = items.toMutableList().also { it.removeAt(index) } }
     fun move(index: Int, delta: Int) {
         val to = (index + delta).coerceIn(0, items.lastIndex)
         if (to != index) items = items.toMutableList().also { it.add(to, it.removeAt(index)) }
+    }
+    fun reorder(orderedUids: List<String>) {
+        val byUid = items.associateBy { it.uid }
+        val seen = orderedUids.toSet()
+        items = orderedUids.mapNotNull { byUid[it] } + items.filter { it.uid !in seen }
     }
 
     /** Puts every exercise of the routine into detailed (every set spelled out) or simple (sets and reps) mode. */
@@ -126,7 +158,95 @@ fun RoutineEditScreen(routineId: String?, onBack: () -> Unit, onCreateExercise: 
     val exercises by vm.exercises.collectAsStateWithLifecycle()
     val settings by container().settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
     var picker by remember { mutableStateOf(false) }
+    var replacingIndex by remember { mutableStateOf<Int?>(null) }
     var menu by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
+
+    val lazyListState = rememberLazyListState()
+    var viewportTopInRoot by remember { mutableFloatStateOf(0f) }
+    var viewportBottomInRoot by remember { mutableFloatStateOf(0f) }
+    var columnTopInRoot by remember { mutableFloatStateOf(0f) }
+
+    var draggingUid by remember { mutableStateOf<String?>(null) }
+    var currentFingerRootY by remember { mutableFloatStateOf(0f) }
+    val collapsedHeights = remember { mutableStateMapOf<String, Int>() }
+    val spacingPx = with(density) { 12.dp.toPx() }
+    val defaultCollapsedHeightPx = with(density) { 64.dp.toPx() }
+    val scrollEdgeThresholdPx = with(density) { 90.dp.toPx() }
+    val maxScrollStepPx = with(density) { 14.dp.toPx() }
+
+    fun slotTop(index: Int, uids: List<String>): Float {
+        var top = columnTopInRoot
+        for (i in 0 until index) {
+            val h = collapsedHeights[uids[i]]?.toFloat() ?: defaultCollapsedHeightPx
+            top += h + spacingPx
+        }
+        return top
+    }
+
+    fun slotCenter(index: Int, uids: List<String>): Float {
+        val top = slotTop(index, uids)
+        val curH = collapsedHeights[uids.getOrNull(index)]?.toFloat() ?: defaultCollapsedHeightPx
+        return top + curH / 2f
+    }
+
+    fun checkAndSwap() {
+        val activeUid = draggingUid ?: return
+        val mutableUids = vm.items.map { it.uid }.toMutableList()
+        var curIdx = mutableUids.indexOf(activeUid)
+        if (curIdx < 0) return
+
+        val fingerY = currentFingerRootY
+        var swapped = false
+
+        while (curIdx > 0 && fingerY < slotCenter(curIdx - 1, mutableUids)) {
+            val tmp = mutableUids[curIdx - 1]
+            mutableUids[curIdx - 1] = mutableUids[curIdx]
+            mutableUids[curIdx] = tmp
+            curIdx--
+            swapped = true
+        }
+        while (curIdx >= 0 && curIdx < mutableUids.lastIndex && fingerY > slotCenter(curIdx + 1, mutableUids)) {
+            val tmp = mutableUids[curIdx + 1]
+            mutableUids[curIdx + 1] = mutableUids[curIdx]
+            mutableUids[curIdx] = tmp
+            curIdx++
+            swapped = true
+        }
+        if (swapped) {
+            vm.reorder(mutableUids)
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+
+    LaunchedEffect(draggingUid) {
+        if (draggingUid == null) return@LaunchedEffect
+        while (isActive && draggingUid != null) {
+            val fingerY = currentFingerRootY
+            var scrollDelta = 0f
+            if (viewportBottomInRoot > viewportTopInRoot && fingerY > 0f) {
+                val topThreshold = viewportTopInRoot + scrollEdgeThresholdPx
+                val bottomThreshold = viewportBottomInRoot - scrollEdgeThresholdPx
+                if (fingerY < topThreshold) {
+                    val ratio = ((topThreshold - fingerY) / scrollEdgeThresholdPx).coerceIn(0.15f, 1.8f)
+                    scrollDelta = -maxScrollStepPx * ratio
+                } else if (fingerY > bottomThreshold) {
+                    val ratio = ((fingerY - bottomThreshold) / scrollEdgeThresholdPx).coerceIn(0.15f, 1.8f)
+                    scrollDelta = maxScrollStepPx * ratio
+                }
+            }
+            if (scrollDelta != 0f) {
+                val consumed = lazyListState.scrollBy(scrollDelta)
+                if (consumed != 0f) {
+                    columnTopInRoot -= consumed
+                    checkAndSwap()
+                }
+            }
+            delay(16)
+        }
+    }
+
     if (vm.loading) { CenteredProgress(); return }
 
     Scaffold(
@@ -148,19 +268,92 @@ fun RoutineEditScreen(routineId: String?, onBack: () -> Unit, onCreateExercise: 
         },
     ) { padding ->
         LazyColumn(
-            Modifier.padding(padding).imePadding(),
+            state = lazyListState,
+            modifier = Modifier
+                .padding(padding)
+                .imePadding()
+                .onGloballyPositioned { coords ->
+                    val pos = coords.positionInRoot()
+                    viewportTopInRoot = pos.y
+                    viewportBottomInRoot = pos.y + coords.size.height
+                },
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
                 OutlinedTextField(vm.name, { vm.name = it }, label = { Text("Routine name (e.g. Push day)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             }
-            itemsIndexed(vm.items) { index, item ->
-                RoutineItemCard(
-                    name = exercises[item.exerciseId]?.displayName ?: "Unknown exercise", item = item, unit = settings.unit,
-                    canUp = index > 0, canDown = index < vm.items.lastIndex,
-                    onChange = { vm.update(index, it) }, onRemove = { vm.remove(index) }, onMove = { vm.move(index, it) },
-                )
+            item(key = "routine-items-column") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onGloballyPositioned { coords ->
+                            columnTopInRoot = coords.positionInRoot().y
+                        },
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (draggingUid != null) {
+                        Text(
+                            "Reordering routine · drag up or down and release",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                    val currentUids = vm.items.map { it.uid }
+                    vm.items.forEachIndexed { index, item ->
+                        key(item.uid) {
+                            val ex = exercises[item.exerciseId]
+                            val isReordering = draggingUid != null
+                            val isBeingDragged = draggingUid == item.uid
+                            val dragTranslationY = if (isBeingDragged && currentUids.isNotEmpty()) {
+                                val curIdx = currentUids.indexOf(item.uid).coerceAtLeast(0)
+                                val curH = collapsedHeights[item.uid]?.toFloat() ?: defaultCollapsedHeightPx
+                                (currentFingerRootY - curH / 2f) - slotTop(curIdx, currentUids)
+                            } else 0f
+
+                            RoutineItemCard(
+                                index = index,
+                                name = ex?.displayName ?: "Unknown exercise",
+                                equipment = ex?.equipmentLabel,
+                                item = item,
+                                unit = settings.unit,
+                                canUp = index > 0,
+                                canDown = index < vm.items.lastIndex,
+                                isReordering = isReordering,
+                                isBeingDragged = isBeingDragged,
+                                dragTranslationY = dragTranslationY,
+                                onMeasuredCollapsedHeight = { h -> collapsedHeights[item.uid] = h },
+                                onStartDrag = { fingerRootY ->
+                                    if (vm.items.size > 1) {
+                                        val uids = vm.items.map { it.uid }
+                                        if (uids.contains(item.uid)) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            currentFingerRootY = fingerRootY
+                                            draggingUid = item.uid
+                                            checkAndSwap()
+                                        }
+                                    }
+                                },
+                                onDragFingerRootY = { fingerRootY ->
+                                    if (draggingUid == item.uid) {
+                                        currentFingerRootY = fingerRootY
+                                        checkAndSwap()
+                                    }
+                                },
+                                onEndDrag = {
+                                    draggingUid = null
+                                    currentFingerRootY = 0f
+                                },
+                                onChange = { vm.update(index, it) },
+                                onReplace = { replacingIndex = index },
+                                onRemove = { vm.remove(index) },
+                                onMove = { vm.move(index, it) },
+                            )
+                        }
+                    }
+                }
             }
             item {
                 OutlinedButton({ picker = true }, Modifier.fillMaxWidth()) { Icon(Icons.Filled.Add, null); Text("Add exercise", Modifier.padding(start = 6.dp)) }
@@ -168,74 +361,168 @@ fun RoutineEditScreen(routineId: String?, onBack: () -> Unit, onCreateExercise: 
         }
     }
     if (picker) ExercisePickerDialog(onPicked = { ids, _ -> vm.addExercises(ids) }, allowSuperset = false, onCreateNew = { picker = false; onCreateExercise() }, onDismiss = { picker = false })
+    if (replacingIndex != null) {
+        ExercisePickerDialog(
+            title = "Replace exercise",
+            singleSelect = true,
+            allowSuperset = false,
+            onPicked = { ids, _ ->
+                val newId = ids.firstOrNull()
+                val idx = replacingIndex
+                if (newId != null && idx != null) vm.replaceExercise(idx, newId)
+                replacingIndex = null
+            },
+            onCreateNew = { replacingIndex = null; onCreateExercise() },
+            onDismiss = { replacingIndex = null },
+        )
+    }
 }
 
 @Composable
 private fun RoutineItemCard(
+    index: Int,
     name: String,
+    equipment: String?,
     item: RoutineDraftItem,
     unit: WeightUnit,
     canUp: Boolean,
     canDown: Boolean,
+    isReordering: Boolean,
+    isBeingDragged: Boolean,
+    dragTranslationY: Float,
+    onMeasuredCollapsedHeight: (Int) -> Unit,
+    onStartDrag: (Float) -> Unit,
+    onDragFingerRootY: (Float) -> Unit,
+    onEndDrag: () -> Unit,
     onChange: (RoutineDraftItem) -> Unit,
+    onReplace: () -> Unit,
     onRemove: () -> Unit,
     onMove: (Int) -> Unit,
 ) {
     val detailed = item.plan != null
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    AppCard(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+    var titleCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val currentOnStartDrag by rememberUpdatedState(onStartDrag)
+    val currentOnDragFingerRootY by rememberUpdatedState(onDragFingerRootY)
+    val currentOnEndDrag by rememberUpdatedState(onEndDrag)
+
+    AppCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .zIndex(if (isBeingDragged) 1f else 0f)
+            .graphicsLayer {
+                translationY = if (isBeingDragged) dragTranslationY else 0f
+                shadowElevation = if (isBeingDragged) 18f else 0f
+                scaleX = if (isBeingDragged) 1.02f else 1f
+                scaleY = if (isBeingDragged) 1.02f else 1f
+            }
+            .then(if (isBeingDragged) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp)) else Modifier)
+            .onGloballyPositioned { coords ->
+                if (isReordering) onMeasuredCollapsedHeight(coords.size.height)
+            },
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isBeingDragged) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+    ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                IconButton({ onMove(-1) }, enabled = canUp) { Icon(Icons.Filled.ExpandLess, "Move up") }
-                IconButton({ onMove(1) }, enabled = canDown) { Icon(Icons.Filled.ExpandMore, "Move down") }
-                IconButton(onRemove) { Icon(Icons.Filled.Delete, "Remove", tint = MaterialTheme.colorScheme.error) }
-            }
-
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                SegmentedButton(!detailed, { onChange(item.toSimple()) }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Simple") }
-                SegmentedButton(detailed, { onChange(item.toDetailed()) }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Detailed") }
-            }
-            Text(
-                if (detailed) "Every set spelled out. Leave a weight or reps empty to use what you did last time."
-                else "Just sets and reps. Warm-up sets, drop sets and failure sets are copied from your last session.",
-                style = MaterialTheme.typography.bodySmall, color = muted,
-            )
-
-            if (item.plan != null) {
-                DetailedSets(item.plan, unit) { onChange(item.copy(plan = it)) }
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Sets", Modifier.width(52.dp), color = muted)
-                    IconButton({ onChange(item.copy(targetSets = (item.targetSets - 1).coerceAtLeast(1))) }) { Icon(Icons.Filled.Remove, "Fewer sets") }
-                    Text("${item.targetSets}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                    IconButton({ onChange(item.copy(targetSets = (item.targetSets + 1).coerceAtMost(20))) }) { Icon(Icons.Filled.Add, "More sets") }
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .onGloballyPositioned { titleCoords = it }
+                        .pointerInput(item.uid) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { offset ->
+                                    val rootY = titleCoords?.localToRoot(offset)?.y ?: 0f
+                                    currentOnStartDrag(rootY)
+                                },
+                                onDrag = { change, _ ->
+                                    change.consume()
+                                    val rootY = titleCoords?.localToRoot(change.position)?.y ?: 0f
+                                    currentOnDragFingerRootY(rootY)
+                                },
+                                onDragEnd = { currentOnEndDrag() },
+                                onDragCancel = { currentOnEndDrag() },
+                            )
+                        },
+                ) {
+                    Text(
+                        text = if (isReordering) "${index + 1}. $name" else name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isBeingDragged) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (equipment != null) {
+                        val setCount = item.plan?.size ?: item.targetSets
+                        Text(
+                            text = if (isReordering) "$equipment · $setCount set${if (setCount == 1) "" else "s"}" else equipment,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = muted,
+                        )
+                    }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Reps", Modifier.width(52.dp), color = muted)
-                    var min by remember(item.exerciseId, item.repsMin) { mutableStateOf(item.repsMin.toString()) }
-                    var max by remember(item.exerciseId, item.repsMax) { mutableStateOf(item.repsMax.toString()) }
-                    CompactField(min, { v ->
-                        min = v.filter { it.isDigit() }.take(3)
-                        min.toIntOrNull()?.let { onChange(item.copy(repsMin = it.coerceAtLeast(1), repsMax = maxOf(item.repsMax, it))) }
-                    }, Modifier.width(72.dp))
-                    Text("to")
-                    CompactField(max, { v ->
-                        max = v.filter { it.isDigit() }.take(3)
-                        max.toIntOrNull()?.let { onChange(item.copy(repsMax = it.coerceAtLeast(1), repsMin = minOf(item.repsMin, it))) }
-                    }, Modifier.width(72.dp))
+                if (isReordering) {
+                    Icon(
+                        Icons.Filled.DragHandle,
+                        contentDescription = "Drag to reorder",
+                        tint = if (isBeingDragged) MaterialTheme.colorScheme.primary else muted,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                } else {
+                    IconButton(onReplace) { Icon(Icons.Filled.SwapHoriz, "Replace exercise") }
+                    IconButton({ onMove(-1) }, enabled = canUp) { Icon(Icons.Filled.ExpandLess, "Move up") }
+                    IconButton({ onMove(1) }, enabled = canDown) { Icon(Icons.Filled.ExpandMore, "Move down") }
+                    IconButton(onRemove) { Icon(Icons.Filled.Delete, "Remove", tint = MaterialTheme.colorScheme.error) }
                 }
             }
 
-            // rest has a row of its own, so "auto" is never squeezed into two lines
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Rest", Modifier.width(52.dp), color = muted)
-                var rest by remember(item.exerciseId) { mutableStateOf(item.restSeconds?.toString() ?: "") }
-                CompactField(rest, { v ->
-                    rest = v.filter { it.isDigit() }.take(4)
-                    onChange(item.copy(restSeconds = rest.toIntOrNull()))
-                }, Modifier.width(88.dp), placeholder = "auto", keyboardType = KeyboardType.Number)
-                Text("seconds", color = muted)
+            if (!isReordering) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    SegmentedButton(!detailed, { onChange(item.toSimple()) }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Simple") }
+                    SegmentedButton(detailed, { onChange(item.toDetailed()) }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Detailed") }
+                }
+                Text(
+                    if (detailed) "Every set spelled out. Leave a weight or reps empty to use what you did last time."
+                    else "Just sets and reps. Warm-up sets, drop sets and failure sets are copied from your last session.",
+                    style = MaterialTheme.typography.bodySmall, color = muted,
+                )
+
+                if (item.plan != null) {
+                    DetailedSets(item.plan, unit) { onChange(item.copy(plan = it)) }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Sets", Modifier.width(52.dp), color = muted)
+                        IconButton({ onChange(item.copy(targetSets = (item.targetSets - 1).coerceAtLeast(1))) }) { Icon(Icons.Filled.Remove, "Fewer sets") }
+                        Text("${item.targetSets}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                        IconButton({ onChange(item.copy(targetSets = (item.targetSets + 1).coerceAtMost(20))) }) { Icon(Icons.Filled.Add, "More sets") }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Reps", Modifier.width(52.dp), color = muted)
+                        var min by remember(item.exerciseId, item.repsMin) { mutableStateOf(item.repsMin.toString()) }
+                        var max by remember(item.exerciseId, item.repsMax) { mutableStateOf(item.repsMax.toString()) }
+                        CompactField(min, { v ->
+                            min = v.filter { it.isDigit() }.take(3)
+                            min.toIntOrNull()?.let { onChange(item.copy(repsMin = it.coerceAtLeast(1), repsMax = maxOf(item.repsMax, it))) }
+                        }, Modifier.width(72.dp))
+                        Text("to")
+                        CompactField(max, { v ->
+                            max = v.filter { it.isDigit() }.take(3)
+                            max.toIntOrNull()?.let { onChange(item.copy(repsMax = it.coerceAtLeast(1), repsMin = minOf(item.repsMin, it))) }
+                        }, Modifier.width(72.dp))
+                    }
+                }
+
+                // rest has a row of its own, so "auto" is never squeezed into two lines
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Rest", Modifier.width(52.dp), color = muted)
+                    var rest by remember(item.exerciseId) { mutableStateOf(item.restSeconds?.toString() ?: "") }
+                    CompactField(rest, { v ->
+                        rest = v.filter { it.isDigit() }.take(4)
+                        onChange(item.copy(restSeconds = rest.toIntOrNull()))
+                    }, Modifier.width(88.dp), placeholder = "auto", keyboardType = KeyboardType.Number)
+                    Text("seconds", color = muted)
+                }
             }
         }
     }

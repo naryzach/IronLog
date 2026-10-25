@@ -28,7 +28,8 @@ object AnimationMatcher {
             equipment == Equipment.SMITH || has("barbell", "bb", "ez", "smith")
         val cable = equipment == Equipment.CABLE || has("cable", "pulley")
         // a Smith "machine" is a barbell on rails, not a seated machine
-        val machine = equipment == Equipment.MACHINE || (has("machine", "leverage") && !has("smith"))
+        val machine = equipment == Equipment.MACHINE || equipment == Equipment.PLATE_LOADED ||
+            (has("machine", "leverage") && !has("smith")) || (has("plate") && has("loaded"))
         val bodyweight = equipment == Equipment.BODYWEIGHT || has("bodyweight")
     }
 
@@ -42,18 +43,53 @@ object AnimationMatcher {
 
     // First match wins.
     private val rules: List<Rule> = listOf(
-        // ============================================================ nothing worth animating
-        r("""\bsmr\b|foam|massage|lacrosse""") { NONE },
-        r("""stomach vacuum|neck resistance|plate pinch|hand squeeze|wrist rotations?|balance board|downward facing balance|head harness|anti-gravity|conan|car drivers|spell caster|judo flip|claw series|arm drill|turkish|halo|row boats|hanging stationary|\bv raises?\b""") { NONE },
-        r("""bicycling|stationary bike|recumbent|elliptical|stairmaster|step mill|rowing, stationary|skating|trail running|walking, treadmill|rope jumping|jump rope""") { NONE },
+        // ============================================================ foam rolling / SMR
+        r("""\bsmr\b|foam|roller|massage|lacrosse""") { "foam_roll" },
+
+        // ============================================================ cardio machines & conditioning
+        k("""bicycling|stationary bike|recumbent|cycling|indoor cycling|spin bike""", "stationary_bike"),
+        k("""rowing(?!.*boat)|rower|ergometer""", "rowing_machine"),
+        k("""rope jumping|jump rope|skipping rope""", "jump_rope"),
+        k("""elliptical|stairmaster|step mill|weighted stairs|stair climb""", "step_up"),
+        r("""treadmill""") { "treadmill" },
+        k("""skating|trail running|walking, treadmill|running|jogging|\brun\b|walking(?! lunge)""", "high_knees"),
+
+        // ============================================================ rare & auxiliary movements
+        k("""anti-gravity""", "overhead_press"),
+        k("""bottoms up|butt-up|butt-ups""", "lying_leg_raise"),
+        k("""cable judo flip|spell caster""", "woodchop"),
+        k("""conan|power partial""", "carry"),
+        k("""car drivers""", "front_raise"),
+        k("""downward facing balance|stomach vacuum""", "plank"),
+        k("""halo""", "overhead_tri_ext"),
+        k("""turkish""", "windmill"),
+        k("""plate pinch|hand squeeze|wrist rotation""", "wrist_curl"),
+        k("""neck resistance|head harness|isometric neck""", "neck_stretch"),
+        k("""one handed hang|hanging stationary""", "pull_up"),
+        k("""claw series|arm drill""", "arm_circles"),
+        k("""row boats""", "lying_leg_raise"),
+        k("""v raises?""", "v_up"),
+        k("""return push from stance""", "push_up"),
+        k("""isometric chest""", "pec_deck"),
+        k("""isometric wiper""", "russian_twist"),
+        k("""prone manual hamstring""", "leg_curl"),
+        k("""front leg raise""", "knee_raise"),
+        k("""rear leg raise""", "glute_kickback"),
 
         // ============================================================ stretches and mobility (library stretches, or "stretch" in the name)
+        r("""^stretching$|^stretch$|full body stretch|general stretch""") { "hamstring_stretch" },
         s("""arm circles|elbow circles|shoulder circles""") { "arm_circles" },
-        s("""ankle circles|knee circles|hip circles|wrist circles|windmills|iron cross|pyramid|dancer|stomach|locust|standing pelvic""") { NONE },
-        s("""seated biceps|biceps stretch|one handed hang""") { NONE },
+        s("""ankle circles|knee circles|hip circles|wrist circles|standing pelvic""") { "arm_circles" },
+        s("""windmills?""") { "windmill" },
+        s("""iron cross""") { "lateral_raise" },
+        s("""pyramid|dancer""") { "hamstring_stretch" },
+        s("""stomach""") { "plank" },
+        s("""locust""") { "superman" },
+        s("""seated biceps|biceps stretch""") { "biceps_curl" },
+        s("""one handed hang""") { "pull_up" },
         s("""scissor kick""") { "flutter_kicks" },
         s("""lunge""") { "lunge" },
-        s("""leg raises?""") { c -> if ("side" in c.name) "hip_abduction" else NONE },
+        s("""leg raises?""") { c -> if ("side" in c.name) "hip_abduction" else "knee_raise" },
         s("""toe touchers|torso rotation|lower back curl""") { c -> if ("rotation" in c.name) "russian_twist" else if ("toe" in c.name) "v_up" else "crunch" },
         s("""frog hops""") { "jump_squat" },
         s("""sit squats?""") { "bodyweight_squat" },
@@ -87,7 +123,7 @@ object AnimationMatcher {
         k("""farmer|yoke|rickshaw carry|power stairs|suitcase""", "carry"),
         k("""atlas|keg|log lift|tire flip|sandbag load|circus bell|axle|car deadlift|rickshaw deadlift""", "deadlift"),
         r("""standing.*chest press""") { "chest_pass" },
-        k("""medicine ball chest|chest push|chest pass|svend|heavy bag thrust""", "chest_pass"),
+        k("""medicine ball.*throw|backward medicine|scoop throw|supine.*throw|overhead throw|catch and overhead|medicine ball chest|chest push|chest pass|svend|heavy bag thrust""", "chest_pass"),
         k("""slam|sledgehammer""", "slam"),
         k("""crucifix""", "lateral_raise"),
 
@@ -111,6 +147,7 @@ object AnimationMatcher {
             }
         },
         r("""clean pull|clean shrug|high pull(?!ey)|rack delivery""") { "high_pull" },
+        r("""clean and jerk|clean & jerk|clean.*jerk|split jerk|squat jerk""") { "clean_and_jerk" },
         r("""clean""") { c -> if (c.kettlebell) "kb_clean" else "clean" },
         k("""jerk|push press""", "push_press"),
         k("""thruster""", "thruster"),
@@ -121,13 +158,17 @@ object AnimationMatcher {
         // ============================================================ squat family
         k("""bulgarian|split squat|rear.?foot|lunge pass""", "split_squat"),
         k("""side lunge|lateral lunge|curtsy|cossack""", "side_lunge"),
-        k("""lunge|crossover reverse""", "lunge"),
+        r("""lunge|crossover reverse""") { c -> if (c.barbell) "barbell_lunge" else "lunge" },
         k("""step.?ups?""", "step_up"),
         k("""goblet""", "goblet_squat"),
         k("""pistol|single.?leg squat|skater squat""", "split_squat"),
-        k("""hack squat|lying machine squat|leg press|calf press|sled press""", "leg_press"),
+        k("""calf press""", "calf_press"),
+        k("""seated.*leg press""", "seated_leg_press"),
+        k("""hack squat|lying machine squat""", "hack_squat"),
+        k("""leg press|sled press""", "leg_press"),
         r("""squat""") { c ->
             when {
+                c.equipment == Equipment.SMITH || c.has("smith") -> "smith_squat"
                 c.contains("bodyweight", "freehand", "air squat", "wall", "chair", "sit squat") || (c.bodyweight && !c.dumbbell) -> "bodyweight_squat"
                 c.dumbbell && !c.barbell -> "goblet_squat"
                 else -> "squat"
@@ -136,11 +177,21 @@ object AnimationMatcher {
 
         // ============================================================ hinges and posterior chain
         k("""good morning""", "good_morning"),
-        k("""romanian|stiff.?leg|single.?leg deadlift|one.?legged deadlift|\brdl\b|pull through""", "rdl"),
+        r("""romanian|stiff.?leg|single.?leg deadlift|one.?legged deadlift|\brdl\b|pull through""") { c ->
+            if (c.dumbbell && !c.kettlebell && !c.barbell) "db_rdl" else "rdl"
+        },
         k("""sumo""", "sumo_deadlift"),
-        k("""deadlift|rack pull|trap bar|hex bar""", "deadlift"),
-        k("""shrug""", "shrug"),
-        k("""calf|heel raise|toe raise""", "calf_raise"),
+        r("""deadlift|rack pull|trap bar|hex bar""") { c ->
+            if (c.dumbbell && !c.kettlebell && !c.barbell) "db_rdl" else "deadlift"
+        },
+        r("""shrug""") { c -> if (c.dumbbell && !c.kettlebell && !c.barbell) "db_shrug" else "shrug" },
+        r("""calf|heel raise|toe raise""") { c ->
+            when {
+                c.has("seated") -> "seated_calf_raise"
+                c.barbell -> "barbell_calf_raise"
+                else -> "calf_raise"
+            }
+        },
         k("""hip flexion""", "high_knees"),
         k("""knee/hip raise|hanging.*knee|knee raise|knee tuck""", "knee_raise"),
         k("""side plank|side bridge""", "side_plank"),
@@ -151,7 +202,7 @@ object AnimationMatcher {
             if (c.contains("tricep") || Muscle.TRICEPS in c.primary) "triceps_kickback" else "glute_kickback"
         },
         k("""glute.?ham|hamstring slide|nordic""", "back_extension"),
-        k("""leg curl|hamstring curl""", "leg_curl"),
+        r("""leg curl|hamstring curl""") { c -> if (c.has("seated")) "seated_leg_curl" else "leg_curl" },
         k("""leg extension""", "leg_extension"),
         k("""adductor|adduction|inner thigh""", "hip_adduction"),
         k("""abductor|abduction|clamshell|monster walk""", "hip_abduction"),
@@ -167,7 +218,7 @@ object AnimationMatcher {
         k("""flutter|scissor|kicks""", "flutter_kicks"),
         k("""leg pull.?in|leg tucks?|reverse crunch|exercise ball pull""", "lying_leg_raise"),
         k("""sit.?ups?|situp""", "sit_up"),
-        k("""crunch|cocoon""", "crunch"),
+        r("""crunch|cocoon""") { c -> if (c.machine) "machine_crunch" else "crunch" },
         // "Incline Dumbbell Flyes - With A Twist" is a fly: pass on to the later rules
         r("""\btwists?\b|medicine ball full twist|torso rotation""") { c -> if (c.contains("fly", "flye")) null else "russian_twist" },
         k("""wood.?chop|cable lift|landmine 180|reverse chop""", "woodchop"),
@@ -187,7 +238,11 @@ object AnimationMatcher {
         k("""front.*raise|plate raise|raise over head|raise above head|alternating deltoid|dumbbell raise|single dumbbell raise|barbell raise|incline.*raise|raises? on incline""", "front_raise"),
         k("""lateral|side raise|deltoid raise""", "lateral_raise"),
         r("""overhead press|military|shoulder press|cuban|seated.*press|standing.*press|press behind|bradford|seesaw|see-saw|para press|kettlebell.*press|alternating.*press|\bpress\b.*overhead""") { c ->
-            if (c.dumbbell && !c.barbell) "db_shoulder_press" else "overhead_press"
+            when {
+                c.machine -> "machine_shoulder_press"
+                c.dumbbell && !c.barbell -> "db_shoulder_press"
+                else -> "overhead_press"
+            }
         },
 
         // ============================================================ biceps and forearms (before the presses so "incline curl" is a curl)
@@ -203,7 +258,7 @@ object AnimationMatcher {
         k("""cross.?over|cable fl""", "fly_front"),
         k("""fly|flye""", "fly_lying"),
         k("""bench dip|dips? - triceps|body tricep press|triceps dip""", "bench_dip"),
-        k("""\bdips?\b|dip machine""", "dip"),
+        r("""\bdips?\b|dip machine""") { c -> if (c.machine) "seated_dip_machine" else "dip" },
         k("""jm press|tate|skull|lying triceps|french press|nose breaker|decline.*(triceps|extension)|incline.*triceps extension|triceps press to chin|reverse triceps bench|lying.*extension""", "skull_crusher"),
         k("""bent.?over.*triceps|bent.?over.*tricep""", "triceps_kickback"),
         r("""triceps? extension|overhead.*extension|behind the head|chain handle extension""") { c ->
@@ -229,8 +284,8 @@ object AnimationMatcher {
             when {
                 c.cable || c.machine || c.contains("seated", "low row", "high row", "iso", "chest.?supported") -> "seated_row"
                 c.contains("one-arm", "one arm", "single-arm", "single arm", "alternating", "renegade", "kneeling") && !c.barbell -> "one_arm_row"
-                // two dumbbells, bent over, is a barbell-style row
                 c.dumbbell && !c.barbell && !c.contains("two-", "two ", "bent over", "bent-over") -> "one_arm_row"
+                c.dumbbell && !c.barbell -> "db_bent_row"
                 else -> "bent_row"
             }
         },

@@ -46,15 +46,23 @@ fun ExercisePickerDialog(
     onCreateNew: () -> Unit,
     onDismiss: () -> Unit,
     allowSuperset: Boolean = true,
+    title: String = "Add exercise",
+    singleSelect: Boolean = false,
 ) {
-    val exercises by container().exercises.exercises.collectAsState(initial = emptyList())
+    val c = container()
+    val exercises by c.exercises.exercises.collectAsState(initial = emptyList())
+    val recentIds by c.workouts.recentExerciseIds.collectAsState(initial = emptyList())
+    val recentExercises = remember(recentIds, exercises) {
+        val exerciseMap = exercises.associateBy { it.id }
+        recentIds.mapNotNull { exerciseMap[it] }
+    }
     var selected by remember { mutableStateOf(listOf<String>()) }
-    val selecting = selected.isNotEmpty()
+    val selecting = !singleSelect && selected.isNotEmpty()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxHeight(0.96f)) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
-                    if (selecting) "${selected.size} selected" else "Add exercise",
+                    if (selecting) "${selected.size} selected" else title,
                     style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                 )
                 if (selecting) {
@@ -65,6 +73,7 @@ fun ExercisePickerDialog(
             }
             Text(
                 when {
+                    singleSelect -> "Tap an exercise to swap it in (your existing sets are kept)"
                     selecting && allowSuperset -> "Tap to select more · two or more become a superset"
                     selecting -> "Tap to select more"
                     allowSuperset -> "Tap to add · hold to pick several as a superset"
@@ -74,13 +83,14 @@ fun ExercisePickerDialog(
             )
             ExerciseBrowser(
                 exercises = exercises,
+                recentExercises = recentExercises,
                 modifier = Modifier.weight(1f),
                 selected = if (selecting) selected.toSet() else null,
                 onClick = { ex ->
                     if (selecting) selected = if (ex.id in selected) selected - ex.id else selected + ex.id
                     else { onPicked(listOf(ex.id), false); onDismiss() }
                 },
-                onLongClick = { ex -> if (!selecting) selected = listOf(ex.id) },
+                onLongClick = { ex -> if (!singleSelect && !selecting) selected = listOf(ex.id) },
                 contentPadding = PaddingValues(bottom = 8.dp),
             )
             if (selecting) Button(

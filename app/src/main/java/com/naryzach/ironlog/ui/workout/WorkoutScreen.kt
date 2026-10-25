@@ -2,7 +2,10 @@ package com.naryzach.ironlog.ui.workout
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -20,13 +23,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
@@ -34,6 +38,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -50,6 +55,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -68,17 +74,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalView
@@ -86,6 +102,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naryzach.ironlog.data.SetType
 import com.naryzach.ironlog.data.TrackType
@@ -107,6 +124,7 @@ import com.naryzach.ironlog.ui.components.appViewModel
 import com.naryzach.ironlog.ui.components.container
 import com.naryzach.ironlog.ui.exercises.ExercisePickerDialog
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -145,16 +163,106 @@ fun WorkoutScreen(
     val showSummary = !isActive && !editing
 
     var picker by remember { mutableStateOf(false) }
+    var replacingEntryId by remember { mutableStateOf<String?>(null) }
     var plateTarget by remember { mutableStateOf<PlateTarget?>(null) }
     var renaming by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var confirmFinish by remember { mutableStateOf(false) }
+    var confirmFinishDone by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var savingRoutine by remember { mutableStateOf(false) }
     var editingDate by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
+
+    val lazyListState = rememberLazyListState()
+    var viewportTopInRoot by remember { mutableFloatStateOf(0f) }
+    var viewportBottomInRoot by remember { mutableFloatStateOf(0f) }
+    var columnTopInRoot by remember { mutableFloatStateOf(0f) }
+
+    // Long-press title drag-to-reorder state (collapses cards to title-only while dragging)
+    var draggingEntryId by remember { mutableStateOf<String?>(null) }
+    var dragOrderIds by remember { mutableStateOf<List<String>>(emptyList()) }
+    var currentFingerRootY by remember { mutableFloatStateOf(0f) }
+    val collapsedHeights = remember { mutableStateMapOf<String, Int>() }
+    val spacingPx = with(density) { 12.dp.toPx() }
+    val defaultCollapsedHeightPx = with(density) { 64.dp.toPx() }
+    val scrollEdgeThresholdPx = with(density) { 90.dp.toPx() }
+    val maxScrollStepPx = with(density) { 14.dp.toPx() }
+
+    fun slotTop(index: Int, ids: List<String>): Float {
+        var top = columnTopInRoot
+        for (i in 0 until index) {
+            val h = collapsedHeights[ids[i]]?.toFloat() ?: defaultCollapsedHeightPx
+            top += h + spacingPx
+        }
+        return top
+    }
+
+    fun slotCenter(index: Int, ids: List<String>): Float {
+        val top = slotTop(index, ids)
+        val curH = collapsedHeights[ids.getOrNull(index)]?.toFloat() ?: defaultCollapsedHeightPx
+        return top + curH / 2f
+    }
+
+    fun checkAndSwap() {
+        val activeId = draggingEntryId ?: return
+        val currentIds = dragOrderIds.toMutableList()
+        var curIdx = currentIds.indexOf(activeId)
+        if (curIdx < 0) return
+
+        val fingerY = currentFingerRootY
+        var swapped = false
+
+        while (curIdx > 0 && fingerY < slotCenter(curIdx - 1, currentIds)) {
+            val tmp = currentIds[curIdx - 1]
+            currentIds[curIdx - 1] = currentIds[curIdx]
+            currentIds[curIdx] = tmp
+            curIdx--
+            swapped = true
+        }
+        while (curIdx >= 0 && curIdx < currentIds.lastIndex && fingerY > slotCenter(curIdx + 1, currentIds)) {
+            val tmp = currentIds[curIdx + 1]
+            currentIds[curIdx + 1] = currentIds[curIdx]
+            currentIds[curIdx] = tmp
+            curIdx++
+            swapped = true
+        }
+        if (swapped) {
+            dragOrderIds = currentIds
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+
+    LaunchedEffect(draggingEntryId) {
+        if (draggingEntryId == null) return@LaunchedEffect
+        while (isActive && draggingEntryId != null) {
+            val fingerY = currentFingerRootY
+            var scrollDelta = 0f
+            if (viewportBottomInRoot > viewportTopInRoot && fingerY > 0f) {
+                val topThreshold = viewportTopInRoot + scrollEdgeThresholdPx
+                val bottomThreshold = viewportBottomInRoot - scrollEdgeThresholdPx
+                if (fingerY < topThreshold) {
+                    val ratio = ((topThreshold - fingerY) / scrollEdgeThresholdPx).coerceIn(0.15f, 1.8f)
+                    scrollDelta = -maxScrollStepPx * ratio
+                } else if (fingerY > bottomThreshold) {
+                    val ratio = ((fingerY - bottomThreshold) / scrollEdgeThresholdPx).coerceIn(0.15f, 1.8f)
+                    scrollDelta = maxScrollStepPx * ratio
+                }
+            }
+            if (scrollDelta != 0f) {
+                val consumed = lazyListState.scrollBy(scrollDelta)
+                if (consumed != 0f) {
+                    columnTopInRoot -= consumed
+                    checkAndSwap()
+                }
+            }
+            delay(16)
+        }
+    }
 
     val view = LocalView.current
     val keepOn = isActive && settings.keepScreenOn
@@ -170,6 +278,12 @@ fun WorkoutScreen(
 
     fun finishNow(completeAll: Boolean) = vm.finish(completeAll) { result ->
         if (result == null) onBack() else onFinished(result.workout.id)
+    }
+
+    fun requestFinish() {
+        if (vm.incompleteCount() > 0) confirmFinish = true
+        else if (settings.confirmFinishWorkout) confirmFinishDone = true
+        else finishNow(true)
     }
 
     /** Deletes a set straight away, with a way to take it back. */
@@ -202,7 +316,7 @@ fun WorkoutScreen(
                         )
                     }
                     if (isActive) Button(
-                        onClick = { if (vm.incompleteCount() > 0) confirmFinish = true else finishNow(true) },
+                        onClick = { requestFinish() },
                         contentPadding = PaddingValues(horizontal = 16.dp),
                     ) { Text("Finish") }
                     if (showSummary) IconButton({ editing = true }) { Icon(Icons.Filled.Edit, "Edit workout") }
@@ -228,7 +342,11 @@ fun WorkoutScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             // focus mode has no "Add exercise" button in its flow, so it gets a small plus in the corner
-            if (isActive && settings.focusMode) SmallFloatingActionButton(onClick = { picker = true }) { Icon(Icons.Filled.Add, "Add exercise") }
+            if (isActive && settings.focusMode) ExtendedFloatingActionButton(
+                onClick = { picker = true },
+                icon = { Icon(Icons.Filled.Add, "Add exercise") },
+                text = { Text("Add Exercise") },
+            )
         },
     ) { padding ->
         if (showSummary) {
@@ -246,12 +364,23 @@ fun WorkoutScreen(
                 onChange = vm::updateSet,
                 onDone = { entry, set -> vm.toggleSet(entry, set, exercises[entry.entry.exerciseId]) },
                 onAddSet = vm::addSet,
+                onReplace = { entryId -> replacingEntryId = entryId },
                 onPlates = { entryId, setId -> plateTarget = PlateTarget(entryId, setId) },
-                onFinish = { if (vm.incompleteCount() > 0) confirmFinish = true else finishNow(true) },
+                onOpenExercise = onOpenExercise,
+                onAddExercise = { picker = true },
+                onFinish = ::requestFinish,
                 modifier = Modifier.padding(padding),
             )
         } else LazyColumn(
-            Modifier.padding(padding).imePadding(),
+            state = lazyListState,
+            modifier = Modifier
+                .padding(padding)
+                .imePadding()
+                .onGloballyPositioned { coords ->
+                    val pos = coords.positionInRoot()
+                    viewportTopInRoot = pos.y
+                    viewportBottomInRoot = pos.y + coords.size.height
+                },
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -268,29 +397,98 @@ fun WorkoutScreen(
                 )
             }
             if (settings.pinWorkoutStats) stickyHeader(key = "stats") { stats() } else item(key = "stats") { stats() }
-            val entries = workout.orderedEntries
+            val rawEntries = workout.orderedEntries
+            val entries = if (draggingEntryId != null && dragOrderIds.isNotEmpty()) {
+                val byId = rawEntries.associateBy { it.entry.id }
+                dragOrderIds.mapNotNull { byId[it] }
+            } else {
+                rawEntries
+            }
             val runs = Supersets.runs(entries)
-            items(entries, key = { it.entry.id }) { entry ->
-                val exercise = exercises[entry.entry.exerciseId]
-                val run = runs.firstOrNull { r -> r.any { it.entry.id == entry.entry.id } }
-                ExerciseCard(
-                    entry = entry, exercise = exercise, previous = previous[entry.entry.id].orEmpty(),
-                    settings = settings, best = if (isActive) bests[entry.entry.exerciseId] else null,
-                    canMoveUp = entries.first() !== entry, canMoveDown = entries.last() !== entry,
-                    supersetPart = run?.let { it.indexOfFirst { e -> e.entry.id == entry.entry.id } + 1 to it.size },
-                    canJoinNext = entries.last() !== entry,
-                    onOpenExercise = { onOpenExercise(entry.entry.exerciseId) },
-                    onRemove = { vm.removeEntry(entry.entry.id) },
-                    onMove = { vm.moveEntry(entry.entry.id, it) },
-                    onNote = { vm.setEntryNotes(entry.entry.id, it) },
-                    onJoinNext = { vm.linkWithNext(entry.entry.id) },
-                    onLeaveSuperset = { vm.leaveSuperset(entry.entry.id) },
-                    onAddSet = { vm.addSet(entry.entry.id) },
-                    onChange = vm::updateSet,
-                    onToggle = { vm.toggleSet(entry, it, exercise) },
-                    onDelete = ::deleteSet,
-                    onPlates = { plateTarget = PlateTarget(entry.entry.id, it) },
-                )
+            item(key = "entries-column") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onGloballyPositioned { coords ->
+                            columnTopInRoot = coords.positionInRoot().y
+                        },
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (draggingEntryId != null) {
+                        Text(
+                            "Reordering exercises · drag up or down and release",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                    entries.forEachIndexed { index, entry ->
+                        key(entry.entry.id) {
+                            val exercise = exercises[entry.entry.exerciseId]
+                            val run = runs.firstOrNull { r -> r.any { it.entry.id == entry.entry.id } }
+                            val isReordering = draggingEntryId != null
+                            val isBeingDragged = draggingEntryId == entry.entry.id
+                            val dragTranslationY = if (isBeingDragged && dragOrderIds.isNotEmpty()) {
+                                val curIdx = dragOrderIds.indexOf(entry.entry.id).coerceAtLeast(0)
+                                val curH = collapsedHeights[entry.entry.id]?.toFloat() ?: defaultCollapsedHeightPx
+                                (currentFingerRootY - curH / 2f) - slotTop(curIdx, dragOrderIds)
+                            } else 0f
+
+                            ExerciseCard(
+                                index = index,
+                                entry = entry, exercise = exercise, previous = previous[entry.entry.id].orEmpty(),
+                                settings = settings, best = if (isActive) bests[entry.entry.exerciseId] else null,
+                                canMoveUp = entries.first() !== entry, canMoveDown = entries.last() !== entry,
+                                supersetPart = run?.let { it.indexOfFirst { e -> e.entry.id == entry.entry.id } + 1 to it.size },
+                                canJoinNext = entries.last() !== entry,
+                                isReordering = isReordering,
+                                isBeingDragged = isBeingDragged,
+                                dragTranslationY = dragTranslationY,
+                                onMeasuredCollapsedHeight = { h -> collapsedHeights[entry.entry.id] = h },
+                                onStartDrag = { fingerRootY ->
+                                    if (rawEntries.size > 1) {
+                                        val ids = rawEntries.map { it.entry.id }
+                                        if (ids.contains(entry.entry.id)) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            currentFingerRootY = fingerRootY
+                                            dragOrderIds = ids
+                                            draggingEntryId = entry.entry.id
+                                            checkAndSwap()
+                                        }
+                                    }
+                                },
+                                onDragFingerRootY = { fingerRootY ->
+                                    if (draggingEntryId == entry.entry.id) {
+                                        currentFingerRootY = fingerRootY
+                                        checkAndSwap()
+                                    }
+                                },
+                                onEndDrag = { commit ->
+                                    val finalIds = dragOrderIds
+                                    val currentRawIds = rawEntries.map { it.entry.id }
+                                    draggingEntryId = null
+                                    currentFingerRootY = 0f
+                                    if (commit && finalIds.isNotEmpty() && finalIds != currentRawIds) {
+                                        vm.reorderEntries(finalIds)
+                                    }
+                                },
+                                onOpenExercise = { onOpenExercise(entry.entry.exerciseId) },
+                                onReplace = { replacingEntryId = entry.entry.id },
+                                onRemove = { vm.removeEntry(entry.entry.id) },
+                                onMove = { vm.moveEntry(entry.entry.id, it) },
+                                onNote = { vm.setEntryNotes(entry.entry.id, it) },
+                                onJoinNext = { vm.linkWithNext(entry.entry.id) },
+                                onLeaveSuperset = { vm.leaveSuperset(entry.entry.id) },
+                                onAddSet = { vm.addSet(entry.entry.id) },
+                                onChange = vm::updateSet,
+                                onToggle = { vm.toggleSet(entry, it, exercise) },
+                                onDelete = ::deleteSet,
+                                onPlates = { plateTarget = PlateTarget(entry.entry.id, it) },
+                            )
+                        }
+                    }
+                }
             }
             item {
                 var notes by remember(workoutId) { mutableStateOf(workout.workout.notes) }
@@ -309,6 +507,21 @@ fun WorkoutScreen(
 
     // ---- dialogs & sheets --------------------------------------------------------------------
     if (picker) ExercisePickerDialog(onPicked = vm::addExercises, onCreateNew = { picker = false; onCreateExercise() }, onDismiss = { picker = false })
+    if (replacingEntryId != null) {
+        ExercisePickerDialog(
+            title = "Replace exercise",
+            singleSelect = true,
+            allowSuperset = false,
+            onPicked = { ids, _ ->
+                val newId = ids.firstOrNull()
+                val targetId = replacingEntryId
+                if (newId != null && targetId != null) vm.replaceExercise(targetId, newId)
+                replacingEntryId = null
+            },
+            onCreateNew = { replacingEntryId = null; onCreateExercise() },
+            onDismiss = { replacingEntryId = null },
+        )
+    }
 
     plateTarget?.let { target ->
         val entry = workout.entries.firstOrNull { it.entry.id == target.entryId }
@@ -345,6 +558,27 @@ fun WorkoutScreen(
         )
     }
     if (confirmDiscard) ConfirmDialog("Cancel this workout?", "Nothing from it will be saved.", "Cancel workout", { vm.discard(onBack) }, { confirmDiscard = false }, destructive = true)
+    if (confirmFinishDone) {
+        AlertDialog(
+            onDismissRequest = { confirmFinishDone = false },
+            title = { Text("Finish workout?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("All sets completed. Ready to save and finish this workout?")
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("Duration: ${Fmt.durationShort(elapsed)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Volume: ${Fmt.volume(volumeKg, settings.unit)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Sets: ${doneSets.size}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            },
+            confirmButton = { Button({ confirmFinishDone = false; finishNow(true) }) { Text("Finish") } },
+            dismissButton = { TextButton({ confirmFinishDone = false }) { Text("Keep going") } },
+        )
+    }
     if (confirmDelete) ConfirmDialog("Delete this workout?", "This removes it from your history and stats.", "Delete", { vm.delete(onBack) }, { confirmDelete = false }, destructive = true)
     if (editingDate) DateTimeDialog(workout.workout.startedAt, onConfirm = vm::setStart, onDismiss = { editingDate = false })
 }
@@ -355,6 +589,7 @@ private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier =
 
 @Composable
 private fun ExerciseCard(
+    index: Int,
     entry: WorkoutExerciseFull,
     exercise: ExerciseEntity?,
     previous: List<SetEntity>,
@@ -365,7 +600,15 @@ private fun ExerciseCard(
     /** (position, size) when this exercise is part of a superset. */
     supersetPart: Pair<Int, Int>?,
     canJoinNext: Boolean,
+    isReordering: Boolean,
+    isBeingDragged: Boolean,
+    dragTranslationY: Float,
+    onMeasuredCollapsedHeight: (Int) -> Unit,
+    onStartDrag: (Float) -> Unit,
+    onDragFingerRootY: (Float) -> Unit,
+    onEndDrag: (Boolean) -> Unit,
     onOpenExercise: () -> Unit,
+    onReplace: () -> Unit,
     onRemove: () -> Unit,
     onMove: (Int) -> Unit,
     onNote: (String) -> Unit,
@@ -386,70 +629,140 @@ private fun ExerciseCard(
     LaunchedEffect(focusNote) { if (focusNote) { noteFocus.requestFocus(); focusNote = false } }
     val track = exercise?.trackType ?: TrackType.WEIGHT_REPS
     val plates = exercise != null && supportsPlateView(exercise)
+
+    var titleCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val currentOnStartDrag by rememberUpdatedState(onStartDrag)
+    val currentOnDragFingerRootY by rememberUpdatedState(onDragFingerRootY)
+    val currentOnEndDrag by rememberUpdatedState(onEndDrag)
+
     AppCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .zIndex(if (isBeingDragged) 1f else 0f)
+            .graphicsLayer {
+                translationY = if (isBeingDragged) dragTranslationY else 0f
+                shadowElevation = if (isBeingDragged) 18f else 0f
+                scaleX = if (isBeingDragged) 1.02f else 1f
+                scaleY = if (isBeingDragged) 1.02f else 1f
+            }
+            .then(if (isBeingDragged) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp)) else Modifier)
+            .onGloballyPositioned { coords ->
+                if (isReordering) onMeasuredCollapsedHeight(coords.size.height)
+            },
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isBeingDragged) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
     ) {
         Row(Modifier.height(IntrinsicSize.Min)) {
             if (supersetPart != null) Box(Modifier.width(5.dp).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
             Column(Modifier.weight(1f).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).clickableNoRipple(onOpenExercise)) {
-                        if (supersetPart != null) Text(
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .onGloballyPositioned { titleCoords = it }
+                            .clickableNoRipple(onOpenExercise)
+                            .pointerInput(entry.entry.id) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = { offset ->
+                                        val rootY = titleCoords?.localToRoot(offset)?.y ?: 0f
+                                        currentOnStartDrag(rootY)
+                                    },
+                                    onDrag = { change, _ ->
+                                        change.consume()
+                                        val rootY = titleCoords?.localToRoot(change.position)?.y ?: 0f
+                                        currentOnDragFingerRootY(rootY)
+                                    },
+                                    onDragEnd = { currentOnEndDrag(true) },
+                                    onDragCancel = { currentOnEndDrag(false) },
+                                )
+                            },
+                    ) {
+                        if (supersetPart != null && !isReordering) Text(
                             "SUPERSET · ${supersetPart.first} of ${supersetPart.second}",
                             style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
                         )
-                        Text(exercise?.displayName ?: "Unknown exercise", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        if (exercise != null) Text(exercise.equipmentLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Box {
-                        IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "Exercise options") }
-                        DropdownMenu(menu, { menu = false }) {
-                            DropdownMenuItem(text = { Text("Exercise info") }, onClick = { menu = false; onOpenExercise() })
-                            if (!noteOpen) DropdownMenuItem(text = { Text("Add note") }, onClick = { menu = false; noteOpen = true; focusNote = true })
-                            else DropdownMenuItem(text = { Text("Remove note") }, onClick = { menu = false; noteText = ""; onNote(""); noteOpen = false })
-                            if (canJoinNext) DropdownMenuItem(
-                                text = { Text(if (supersetPart == null) "Superset with the exercise below" else "Add the exercise below to this superset") },
-                                leadingIcon = { Icon(Icons.Filled.Link, null) }, onClick = { menu = false; onJoinNext() },
-                            )
-                            if (supersetPart != null) DropdownMenuItem(
-                                text = { Text("Remove from superset") }, leadingIcon = { Icon(Icons.Filled.LinkOff, null) },
-                                onClick = { menu = false; onLeaveSuperset() },
-                            )
-                            if (canMoveUp) DropdownMenuItem(text = { Text("Move up") }, leadingIcon = { Icon(Icons.Filled.ExpandLess, null) }, onClick = { menu = false; onMove(-1) })
-                            if (canMoveDown) DropdownMenuItem(text = { Text("Move down") }, leadingIcon = { Icon(Icons.Filled.ExpandMore, null) }, onClick = { menu = false; onMove(1) })
-                            DropdownMenuItem(
-                                text = { Text("Remove exercise", color = MaterialTheme.colorScheme.error) },
-                                leadingIcon = { Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.error) },
-                                onClick = { menu = false; onRemove() },
+                        Text(
+                            text = if (isReordering) "${index + 1}. ${exercise?.displayName ?: "Unknown exercise"}" else (exercise?.displayName ?: "Unknown exercise"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        if (exercise != null) {
+                            Text(
+                                text = if (isReordering) "${exercise.equipmentLabel} · ${entry.sets.size} set${if (entry.sets.size == 1) "" else "s"}" else exercise.equipmentLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
-                }
-                if (noteOpen) OutlinedTextField(
-                    noteText, { noteText = it; onNote(it) },
-                    modifier = Modifier.fillMaxWidth().focusRequester(noteFocus),
-                    placeholder = { Text("Note for this exercise") },
-                    textStyle = MaterialTheme.typography.bodyMedium, maxLines = 5,
-                    colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surface, unfocusedContainerColor = MaterialTheme.colorScheme.surface),
-                )
-                SetHeader(track, settings.unit, plates)
-                var workIndex = 0
-                val ordered = entry.orderedSets
-                ordered.forEachIndexed { i, set ->
-                    if (set.type != SetType.WARMUP) workIndex++
-                    androidx.compose.runtime.key(set.id) {
-                        SwipeToDeleteSet(onDelete = { onDelete(set) }) {
-                            SetRow(
-                                index = workIndex, set = set, previous = previous.getOrNull(i),
-                                placeholder = SetFill.placeholder(i, ordered, previous), exercise = exercise, unit = settings.unit,
-                                isPr = isPersonalRecord(set, best), canShowPlates = plates,
-                                onChange = onChange, onToggle = { onToggle(set) }, onDelete = { onDelete(set) }, onPlates = { onPlates(set.id) },
-                            )
+                    if (isReordering) {
+                        Icon(
+                            Icons.Filled.DragHandle,
+                            contentDescription = "Drag to reorder",
+                            tint = if (isBeingDragged) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        )
+                    } else {
+                        Box {
+                            IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "Exercise options") }
+                            DropdownMenu(menu, { menu = false }) {
+                                DropdownMenuItem(text = { Text("Exercise info") }, onClick = { menu = false; onOpenExercise() })
+                                DropdownMenuItem(
+                                    text = { Text("Replace exercise") },
+                                    leadingIcon = { Icon(Icons.Filled.SwapHoriz, null) },
+                                    onClick = { menu = false; onReplace() },
+                                )
+                                if (!noteOpen) DropdownMenuItem(text = { Text("Add note") }, onClick = { menu = false; noteOpen = true; focusNote = true })
+                                else DropdownMenuItem(text = { Text("Remove note") }, onClick = { menu = false; noteText = ""; onNote(""); noteOpen = false })
+                                if (canJoinNext) DropdownMenuItem(
+                                    text = { Text(if (supersetPart == null) "Superset with the exercise below" else "Add the exercise below to this superset") },
+                                    leadingIcon = { Icon(Icons.Filled.Link, null) }, onClick = { menu = false; onJoinNext() },
+                                )
+                                if (supersetPart != null) DropdownMenuItem(
+                                    text = { Text("Remove from superset") }, leadingIcon = { Icon(Icons.Filled.LinkOff, null) },
+                                    onClick = { menu = false; onLeaveSuperset() },
+                                )
+                                if (canMoveUp) DropdownMenuItem(text = { Text("Move up") }, leadingIcon = { Icon(Icons.Filled.ExpandLess, null) }, onClick = { menu = false; onMove(-1) })
+                                if (canMoveDown) DropdownMenuItem(text = { Text("Move down") }, leadingIcon = { Icon(Icons.Filled.ExpandMore, null) }, onClick = { menu = false; onMove(1) })
+                                DropdownMenuItem(
+                                    text = { Text("Remove exercise", color = MaterialTheme.colorScheme.error) },
+                                    leadingIcon = { Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                                    onClick = { menu = false; onRemove() },
+                                )
+                            }
                         }
                     }
                 }
-                TextButton(onClick = onAddSet, Modifier.fillMaxWidth()) { Icon(Icons.Filled.Add, null); Text("Add set", Modifier.padding(start = 4.dp)) }
+                if (!isReordering) {
+                    if (noteOpen) OutlinedTextField(
+                        noteText, { noteText = it; onNote(it) },
+                        modifier = Modifier.fillMaxWidth().focusRequester(noteFocus),
+                        placeholder = { Text("Note for this exercise") },
+                        textStyle = MaterialTheme.typography.bodyMedium, maxLines = 5,
+                        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surface, unfocusedContainerColor = MaterialTheme.colorScheme.surface),
+                    )
+                    SetHeader(track, settings.unit, plates)
+                    var workIndex = 0
+                    val ordered = entry.orderedSets
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        ordered.forEachIndexed { i, set ->
+                            if (set.type != SetType.WARMUP) workIndex++
+                            androidx.compose.runtime.key(set.id) {
+                                SwipeToDeleteSet(onDelete = { onDelete(set) }) {
+                                    SetRow(
+                                        index = workIndex, set = set, previous = previous.getOrNull(i),
+                                        placeholder = SetFill.placeholder(i, ordered, previous), exercise = exercise, unit = settings.unit,
+                                        isPr = isPersonalRecord(set, best), canShowPlates = plates,
+                                        onChange = onChange, onToggle = { onToggle(set) }, onDelete = { onDelete(set) }, onPlates = { onPlates(set.id) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    TextButton(onClick = onAddSet, Modifier.fillMaxWidth()) { Icon(Icons.Filled.Add, null); Text("Add set", Modifier.padding(start = 4.dp)) }
+                }
             }
         }
     }

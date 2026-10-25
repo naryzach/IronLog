@@ -2,6 +2,7 @@ package com.naryzach.ironlog.data.settings
 
 import com.naryzach.ironlog.data.Equipment
 import com.naryzach.ironlog.data.WeightUnit
+import com.naryzach.ironlog.domain.OneRmFormula
 
 enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
 
@@ -41,11 +42,13 @@ data class AppSettings(
     val defaultRestSeconds: Int = 90,
     val autoStartRest: Boolean = true,
     val keepScreenOn: Boolean = true,
+    val oneRmFormula: OneRmFormula = OneRmFormula.EPLEY,
     /** Bar weights in the CURRENT [unit]. */
     val barWeight: Double = 0.0,
     val ezBarWeight: Double = 0.0,
     val trapBarWeight: Double = 0.0,
     val smithBarWeight: Double = 0.0,
+    val plateLoadedBarWeight: Double = 0.0,
     val plates: PlateInventory = emptyMap(),
     val dumbbellHandleWeight: Double = 0.0,
     val dumbbellPlates: PlateInventory = emptyMap(),
@@ -66,6 +69,8 @@ data class AppSettings(
     val historyCompact: Boolean = false,
     /** The tab last used on an exercise's page (0 = Demo, 1 = Muscles, 2 = History); the next exercise opens on it. */
     val exerciseTab: Int = 0,
+    /** Whether to show a confirmation dialog when finishing a workout. */
+    val confirmFinishWorkout: Boolean = true,
     val colors: Map<ColorSlot, Long> = emptyMap(),
     /** Plate colours the user changed, by plate weight in the CURRENT [unit] (ARGB). Plates not listed use the standard colours. */
     val plateColors: PlateColors = emptyMap(),
@@ -76,6 +81,7 @@ data class AppSettings(
         Equipment.EZ_BAR -> ezBarWeight
         Equipment.TRAP_BAR -> trapBarWeight
         Equipment.SMITH -> smithBarWeight
+        Equipment.PLATE_LOADED -> plateLoadedBarWeight
         else -> barWeight
     }
 
@@ -94,6 +100,7 @@ object Defaults {
     fun ezBar(unit: WeightUnit) = if (unit == WeightUnit.KG) 10.0 else 20.0
     fun trapBar(unit: WeightUnit) = if (unit == WeightUnit.KG) 25.0 else 55.0
     fun smithBar(unit: WeightUnit) = if (unit == WeightUnit.KG) 15.0 else 35.0
+    fun plateLoadedBar(unit: WeightUnit) = 0.0
     fun dumbbellHandle(unit: WeightUnit) = if (unit == WeightUnit.KG) 2.5 else 5.0
 
     fun plates(unit: WeightUnit): PlateInventory =

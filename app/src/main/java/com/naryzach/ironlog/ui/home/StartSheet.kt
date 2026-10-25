@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.DropdownMenu
@@ -37,11 +38,12 @@ import androidx.compose.ui.unit.dp
 import com.naryzach.ironlog.data.db.RoutineFull
 import com.naryzach.ironlog.ui.components.ConfirmDialog
 import com.naryzach.ironlog.ui.components.container
+import com.naryzach.ironlog.ui.stats.WeakSpotRoutineDialog
 import kotlinx.coroutines.launch
 
 /**
  * Where a workout is started from (the raised centre button, or "Choose something else" on Today): an empty workout,
- * one of your routines, or a new routine. This is also where routines are managed - edit, duplicate or delete them.
+ * a smart weak-spot workout, one of your routines, or a new routine. This is also where routines are managed - edit, duplicate or delete them.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,12 +52,16 @@ fun StartSheet(onDismiss: () -> Unit, onOpenWorkout: (String) -> Unit, onNewRout
     val routines by c.routines.routines.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var deleting by remember { mutableStateOf<RoutineFull?>(null) }
+    var showWeakSpotDialog by remember { mutableStateOf(false) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             Text("Start a workout", Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             SheetRow(Icons.Filled.Add, "Empty workout", "Add exercises as you go") {
                 scope.launch { val id = c.workouts.startEmpty(); onDismiss(); onOpenWorkout(id) }
+            }
+            SheetRow(Icons.Filled.AutoAwesome, "Smart weak-spot workout", "Build a routine targeting your least-worked muscles") {
+                showWeakSpotDialog = true
             }
             if (routines.isNotEmpty()) {
                 HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
@@ -82,6 +88,23 @@ fun StartSheet(onDismiss: () -> Unit, onOpenWorkout: (String) -> Unit, onNewRout
             HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
             SheetRow(Icons.Filled.Add, "New routine", "Plan a workout to repeat") { onDismiss(); onNewRoutine() }
         }
+    }
+
+    if (showWeakSpotDialog) {
+        WeakSpotRoutineDialog(
+            days = 30,
+            onDismiss = { showWeakSpotDialog = false },
+            onEditRoutine = { id ->
+                showWeakSpotDialog = false
+                onDismiss()
+                onEditRoutine(id)
+            },
+            onOpenWorkout = { id ->
+                showWeakSpotDialog = false
+                onDismiss()
+                onOpenWorkout(id)
+            },
+        )
     }
 
     deleting?.let { r ->

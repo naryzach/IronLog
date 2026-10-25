@@ -40,23 +40,52 @@ data class SessionPoint(
     val workoutId: String,
     val date: LocalDate,
     val topWeightKg: Double,
+    val topWeightReps: Int = 0,
     val bestE1rmKg: Double?,
+    val bestE1rmWeightKg: Double = 0.0,
+    val bestE1rmReps: Int = 0,
     val volumeKg: Double,
     val totalReps: Int,
     val sets: Int,
     val totalSeconds: Int,
 )
 
-data class RepRecord(val reps: Int, val weightKg: Double, val date: LocalDate)
+data class RepRecord(
+    val reps: Int,
+    val weightKg: Double,
+    val date: LocalDate,
+    val workoutId: String = "",
+    val e1rmKg: Double? = null,
+    val volumeKg: Double = weightKg * reps,
+)
+
+data class WeightRepRecord(
+    val weightKg: Double,
+    val reps: Int,
+    val date: LocalDate,
+    val workoutId: String = "",
+)
 
 data class ExerciseStats(
     val sessions: List<SessionPoint>,
     val heaviestKg: Double,
+    val heaviestReps: Int = 0,
+    val heaviestDate: LocalDate? = null,
+    val heaviestWorkoutId: String? = null,
     val bestE1rmKg: Double?,
+    val bestE1rmWeightKg: Double = 0.0,
+    val bestE1rmReps: Int = 0,
+    val bestE1rmDate: LocalDate? = null,
+    val bestE1rmWorkoutId: String? = null,
     val bestSessionVolumeKg: Double,
+    val bestVolumeDate: LocalDate? = null,
+    val bestVolumeWorkoutId: String? = null,
     val repRecords: List<RepRecord>,
+    val weightRepRecords: List<WeightRepRecord> = emptyList(),
     val totalSets: Int,
     val longestHoldSeconds: Int,
+    val longestHoldDate: LocalDate? = null,
+    val longestHoldWorkoutId: String? = null,
 )
 
 object Analytics {
@@ -74,6 +103,7 @@ object Analytics {
         firstDay: DayOfWeek = DayOfWeek.MONDAY,
         weeksShown: Int = 12,
         prWindowDays: Long = 30,
+        formula: OneRmFormula = OneRepMax.defaultFormula,
     ): Overview {
         val today = toDate(now, zone)
         val workoutDates = HashMap<String, LocalDate>()
@@ -119,7 +149,7 @@ object Analytics {
             currentStreakWeeks = current,
             longestStreakWeeks = longest,
             weeks = weeks,
-            recentPrs = personalRecordEvents(records, zone).filter { it.date >= today.minusDays(prWindowDays) }
+            recentPrs = personalRecordEvents(records, zone, formula).filter { it.date >= today.minusDays(prWindowDays) }
                 .sortedByDescending { it.date },
         )
     }
@@ -128,7 +158,11 @@ object Analytics {
      * Every time a session beat the exercise's previous best (heaviest weight and/or estimated 1RM).
      * The very first session of an exercise sets the baseline and is not reported as a PR.
      */
-    fun personalRecordEvents(records: List<SetRecord>, zone: ZoneId = ZoneId.systemDefault()): List<PrEvent> {
+    fun personalRecordEvents(
+        records: List<SetRecord>,
+        zone: ZoneId = ZoneId.systemDefault(),
+        formula: OneRmFormula = OneRepMax.defaultFormula,
+    ): List<PrEvent> {
         val events = ArrayList<PrEvent>()
         val byExercise = records.filter { counts(it.type) && it.weightKg > 0 && it.reps > 0 }.groupBy { it.exerciseId }
         for ((exerciseId, sets) in byExercise) {
@@ -137,15 +171,15 @@ object Analytics {
             var seenAny = false
             for ((_, session) in sets.groupBy { it.workoutId }.entries.sortedBy { it.value.first().date }) {
                 val topWeightSet = session.maxByOrNull { it.weightKg * 1000 + it.reps }!!
-                val topE1rmSet = session.maxByOrNull { OneRepMax.estimate(it.weightKg, it.reps) ?: 0.0 }!!
-                val sessionE1rm = OneRepMax.estimate(topE1rmSet.weightKg, topE1rmSet.reps)
+                val topE1rmSet = session.maxByOrNull { OneRepMax.estimate(it.weightKg, it.reps, formula) ?: 0.0 }!!
+                val sessionE1rm = OneRepMax.estimate(topE1rmSet.weightKg, topE1rmSet.reps, formula)
                 val weightPr = seenAny && topWeightSet.weightKg > bestWeight + 1e-9
                 val e1rmPr = seenAny && sessionE1rm != null && sessionE1rm > bestE1rm + 1e-9
                 if (weightPr || e1rmPr) {
                     val shown = if (weightPr) topWeightSet else topE1rmSet
                     events.add(
                         PrEvent(exerciseId, toDate(shown.date, zone), shown.weightKg, shown.reps,
-                            OneRepMax.estimate(shown.weightKg, shown.reps), weightPr, e1rmPr, shown.workoutId)
+                            OneRepMax.estimate(shown.weightKg, shown.reps, formula), weightPr, e1rmPr, shown.workoutId)
                     )
                 }
                 seenAny = true
@@ -175,16 +209,27 @@ object Analytics {
         return out
     }
 
-    fun exerciseStats(records: List<SetRecord>, exerciseId: String, zone: ZoneId = ZoneId.systemDefault()): ExerciseStats {
+    fun exerciseStats(
+        records: List<SetRecord>,
+        exerciseId: String,
+        zone: ZoneId = ZoneId.systemDefault(),
+        formula: OneRmFormula = OneRepMax.defaultFormula,
+    ): ExerciseStats {
         val mine = records.filter { it.exerciseId == exerciseId && counts(it.type) }
         val sessions = mine.groupBy { it.workoutId }.values
             .sortedBy { it.first().date }
             .map { s ->
+                val topSet = s.maxWithOrNull(compareBy<SetRecord>({ it.weightKg }, { it.reps }))
+                val bestE1rmPair = s.mapNotNull { r -> OneRepMax.estimate(r.weightKg, r.reps, formula)?.let { r to it } }
+                    .maxByOrNull { it.second }
                 SessionPoint(
                     workoutId = s.first().workoutId,
                     date = toDate(s.first().date, zone),
-                    topWeightKg = s.maxOf { it.weightKg },
-                    bestE1rmKg = s.mapNotNull { OneRepMax.estimate(it.weightKg, it.reps) }.maxOrNull(),
+                    topWeightKg = topSet?.weightKg ?: 0.0,
+                    topWeightReps = topSet?.reps ?: 0,
+                    bestE1rmKg = bestE1rmPair?.second,
+                    bestE1rmWeightKg = bestE1rmPair?.first?.weightKg ?: 0.0,
+                    bestE1rmReps = bestE1rmPair?.first?.reps ?: 0,
                     volumeKg = s.sumOf { it.weightKg * it.reps },
                     totalReps = s.sumOf { it.reps },
                     sets = s.size,
@@ -195,17 +240,54 @@ object Analytics {
             .groupBy { it.reps }
             .map { (reps, sets) ->
                 val best = sets.maxByOrNull { it.weightKg }!!
-                RepRecord(reps, best.weightKg, toDate(best.date, zone))
+                RepRecord(
+                    reps = reps,
+                    weightKg = best.weightKg,
+                    date = toDate(best.date, zone),
+                    workoutId = best.workoutId,
+                    e1rmKg = OneRepMax.estimate(best.weightKg, reps, formula),
+                    volumeKg = best.weightKg * reps,
+                )
             }
             .sortedBy { it.reps }
+        val weightRepRecords = mine.filter { it.reps > 0 }
+            .groupBy { Math.round(it.weightKg * 100.0) / 100.0 }
+            .map { (_, sets) ->
+                val best = sets.maxByOrNull { it.reps }!!
+                WeightRepRecord(
+                    weightKg = best.weightKg,
+                    reps = best.reps,
+                    date = toDate(best.date, zone),
+                    workoutId = best.workoutId,
+                )
+            }
+            .sortedWith(compareByDescending<WeightRepRecord> { it.weightKg }.thenByDescending { it.reps })
+
+        val heaviestSet = mine.filter { it.weightKg > 0 }.maxWithOrNull(compareBy<SetRecord>({ it.weightKg }, { it.reps }))
+        val bestE1rmSession = sessions.filter { it.bestE1rmKg != null }.maxByOrNull { it.bestE1rmKg!! }
+        val bestVolumeSession = sessions.filter { it.volumeKg > 0 }.maxByOrNull { it.volumeKg }
+        val longestHoldSet = mine.filter { it.durationSec > 0 }.maxByOrNull { it.durationSec }
+
         return ExerciseStats(
             sessions = sessions,
-            heaviestKg = mine.maxOfOrNull { it.weightKg } ?: 0.0,
-            bestE1rmKg = sessions.mapNotNull { it.bestE1rmKg }.maxOrNull(),
-            bestSessionVolumeKg = sessions.maxOfOrNull { it.volumeKg } ?: 0.0,
+            heaviestKg = heaviestSet?.weightKg ?: 0.0,
+            heaviestReps = heaviestSet?.reps ?: 0,
+            heaviestDate = heaviestSet?.let { toDate(it.date, zone) },
+            heaviestWorkoutId = heaviestSet?.workoutId,
+            bestE1rmKg = bestE1rmSession?.bestE1rmKg,
+            bestE1rmWeightKg = bestE1rmSession?.bestE1rmWeightKg ?: 0.0,
+            bestE1rmReps = bestE1rmSession?.bestE1rmReps ?: 0,
+            bestE1rmDate = bestE1rmSession?.date,
+            bestE1rmWorkoutId = bestE1rmSession?.workoutId,
+            bestSessionVolumeKg = bestVolumeSession?.volumeKg ?: 0.0,
+            bestVolumeDate = bestVolumeSession?.date,
+            bestVolumeWorkoutId = bestVolumeSession?.workoutId,
             repRecords = repRecords,
+            weightRepRecords = weightRepRecords,
             totalSets = mine.size,
-            longestHoldSeconds = mine.maxOfOrNull { it.durationSec } ?: 0,
+            longestHoldSeconds = longestHoldSet?.durationSec ?: 0,
+            longestHoldDate = longestHoldSet?.let { toDate(it.date, zone) },
+            longestHoldWorkoutId = longestHoldSet?.workoutId,
         )
     }
 }

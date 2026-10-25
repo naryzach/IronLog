@@ -18,10 +18,10 @@ internal object LegAnims {
         FigureAnim(
             "squat", FigureView.SIDE, elbowSide = 1, accent = setOf(Part.THIGH), forwardShare = 0.6f,
             poses = listOf(
-                pose(p(47, 51), 4f, p(47, 86), sh(p(47, 51), 4f, -1, -3)),
-                pose(p(37, 66), 40f, p(47, 86), sh(p(37, 66), 40f, -1, -3)),
+                pose(p(47, 51), 4f, p(47, 86), sh(p(47, 51), 4f, -1.5, -0.5)),
+                pose(p(35.5, 66), 36f, p(47, 86), sh(p(35.5, 66), 36f, -1.5, -0.5)),
             ),
-            props = listOf(Prop.PlateAt(Prop.Anchor.SHOULDER, -1f, -3.5f)),
+            props = listOf(Prop.PlateAt(Prop.Anchor.SHOULDER, -1.5f, -1f)),
         ),
         FigureAnim(
             "squat", FigureView.FRONT, accent = setOf(Part.THIGH), forwardShare = 0.6f,
@@ -109,6 +109,22 @@ internal object LegAnims {
             props = listOf(Prop.Dumbbells(front = true)),
         ),
         FigureAnim(
+            "barbell_lunge", FigureView.SIDE, elbowSide = 1, accent = setOf(Part.THIGH), forwardShare = 0.55f,
+            poses = listOf(
+                pose(p(48, 50), 0f, p(60, 86), sh(p(48, 50), 0f, -1.5, -0.5), footR = p(32, 83), toeR = p(38, 88.5)),
+                pose(p(48, 66), 3f, p(60, 86), sh(p(48, 66), 3f, -1.5, -0.5), footR = p(23.5, 79.5), toeR = p(29, 88.5)),
+            ),
+            props = listOf(Prop.PlateAt(Prop.Anchor.SHOULDER, -1.5f, -1f)),
+        ),
+        FigureAnim(
+            "barbell_lunge", FigureView.FRONT, accent = setOf(Part.THIGH), forwardShare = 0.55f,
+            poses = listOf(
+                fpose(p(50, 51), p(44, 86), p(56, 86), p(34, 30), p(66, 30), kneeL = p(44.6, 68.9), kneeR = p(55.4, 68.9)),
+                fpose(p(50, 69), p(43, 86), p(57, 85), p(34, 48), p(66, 48), kneeL = p(41, 67), kneeR = p(55.5, 80), lean = 8f),
+            ),
+            props = listOf(Prop.BarFront(anchor = Prop.BarAnchor.SHOULDERS)),
+        ),
+        FigureAnim(
             "split_squat", FigureView.FRONT, accent = setOf(Part.THIGH), forwardShare = 0.6f,
             poses = listOf(
                 fpose(p(50, 51), p(44, 86), p(56, 86), p(40.5, 54.2), p(59.5, 54.2), kneeL = p(44.6, 68.9), kneeR = p(55.4, 68.9),
@@ -146,14 +162,41 @@ internal object LegAnims {
                 line(p(40, 79), p(13, 53), 4.5),
                 line(p(40, 79), p(48, 84), 3.2),
                 line(p(50, 86), p(84, 56), 2.2),
-                Prop.PadAtAnkle(length = 22f, along = 5f, width = 3.6f),
+                Prop.SledPlate(angleDeg = -41.4f, length = 22f, width = 3.8f),
+            ),
+        ),
+        FigureAnim(
+            "seated_leg_press", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.THIGH), forwardShare = 0.6f,
+            poses = listOf(
+                pose(p(39, 70), -10f, p(73, 76), p(44, 74)),
+                pose(p(47, 70), -10f, p(73, 76), p(52, 74)),
+            ),
+            props = listOf(
+                line(p(75, 58), p(75, 85), 4.8, Role.PROP),
+                line(p(75, 85), p(82, 85), 3.2, Role.PROP_SOFT),
+                line(p(12, 85), p(75, 85), 2.8, Role.PROP_SOFT),
+                Prop.SeatedCarriage(),
+            ),
+        ),
+        FigureAnim(
+            "hack_squat", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.THIGH), forwardShare = 0.6f,
+            poses = listOf(
+                pose(p(37, 55), -45f, p(48, 80), p(27, 43)),
+                pose(p(27, 65), -45f, p(48, 80), p(17, 53)),
+            ),
+            props = listOf(
+                line(p(40, 72), p(56, 88), 4.5, Role.PROP),
+                line(p(15, 77), p(63, 29), 2.4, Role.PROP_SOFT),
+                line(p(25, 87), p(73, 39), 2.4, Role.PROP_SOFT),
+                Prop.HackSquatCarriage(),
             ),
         ),
         FigureAnim(
             "leg_extension", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.THIGH), forwardShare = 0.4f,
             poses = listOf(
-                pose(p(36, 66), -6f, p(56, 83), p(45, 70)),
-                pose(p(36, 66), -6f, p(71, 66), p(45, 70)),
+                pose(p(36, 66), -6f, p(56.4, 83.3), p(45, 70)),
+                pose(p(36, 66), -6f, p(67, 77.7), p(45, 70)),
+                pose(p(36, 66), -6f, p(71.5, 66.6), p(45, 70)),
             ),
             props = listOf(
                 line(p(26, 71), p(48, 71), 4.2),
@@ -162,12 +205,13 @@ internal object LegAnims {
             ),
         ),
         FigureAnim(
-            "leg_curl", FigureView.SIDE, kneeSide = -1, elbowSide = -1, accent = setOf(Part.THIGH, Part.SHIN), forwardShare = 0.4f,
+            "leg_curl", FigureView.SIDE, kneeSide = -1, elbowSide = -1, accent = setOf(Part.THIGH), forwardShare = 0.4f,
             poses = listOf(
-                pose(p(50, 70), -90f, p(85, 70), p(22, 78), toe = p(89, 70)),
-                pose(p(50, 70), -90f, p(68, 53), p(22, 78), toe = p(68, 49)),
+                pose(p(50, 70), -90f, p(85.5, 70), p(22, 78), toe = p(89.5, 72)),
+                pose(p(50, 70), -90f, p(80.4, 57.6), p(22, 78), toe = p(83.5, 55.5)),
+                pose(p(50, 70), -90f, p(68, 52.5), p(22, 78), toe = p(68, 48.5)),
             ),
-            props = listOf(line(p(12, 77), p(90, 77), 4.2), line(p(18, 78), p(18, 89), 2.2), line(p(84, 78), p(84, 89), 2.2)),
+            props = listOf(line(p(12, 77), p(90, 77), 4.2), line(p(18, 78), p(18, 89), 2.2), line(p(84, 78), p(84, 89), 2.2), Prop.PadAtAnkle(length = 8f, along = -2f)),
         ),
 
         // ------------------------------------------------------------------ hinges
@@ -175,6 +219,7 @@ internal object LegAnims {
             "deadlift", FigureView.SIDE, accent = setOf(Part.THIGH, Part.TORSO_LOWER), forwardShare = 0.42f,
             poses = listOf(
                 pose(p(30, 66), 62f, p(50, 86), p(50, 79.5)),
+                pose(p(38, 57), 38f, p(50, 86), p(50.5, 66.5)),
                 pose(p(50, 51), 0f, p(50, 86), p(51, 54)),
             ),
             props = listOf(Prop.PlateAtHands(6.2f)),
@@ -211,6 +256,22 @@ internal object LegAnims {
                 fpose(p(50, 54), p(42, 86), p(58, 86), p(40.5, 68.4), p(59.5, 68.4), kneeL = p(44.3, 71), kneeR = p(55.7, 71), lean = 62f),
             ),
             props = listOf(Prop.BarFront(ext = 12f)),
+        ),
+        FigureAnim(
+            "db_rdl", FigureView.SIDE, accent = setOf(Part.THIGH, Part.TORSO_LOWER), forwardShare = 0.58f,
+            poses = listOf(
+                pose(p(50, 51), 0f, p(50, 86), p(51, 54)),
+                pose(p(39, 54), 62f, p(50, 86), p(58, 69)),
+            ),
+            props = listOf(Prop.Dumbbells()),
+        ),
+        FigureAnim(
+            "db_rdl", FigureView.FRONT, accent = setOf(Part.THIGH, Part.TORSO_LOWER), forwardShare = 0.58f,
+            poses = listOf(
+                fpose(p(50, 51), p(42, 86), p(58, 86), p(40.5, 54.2), p(59.5, 54.2), kneeL = p(43.7, 68.9), kneeR = p(56.3, 68.9)),
+                fpose(p(50, 54), p(42, 86), p(58, 86), p(40.5, 68.4), p(59.5, 68.4), kneeL = p(44.3, 71), kneeR = p(55.7, 71), lean = 62f),
+            ),
+            props = listOf(Prop.Dumbbells(front = true)),
         ),
         FigureAnim(
             "good_morning", FigureView.FRONT, accent = setOf(Part.THIGH, Part.TORSO_LOWER), forwardShare = 0.58f,
@@ -284,6 +345,49 @@ internal object LegAnims {
 
         // ------------------------------------------------------------------ calves
         FigureAnim(
+            "smith_squat", FigureView.SIDE, accent = setOf(Part.THIGH), forwardShare = 0.58f,
+            poses = listOf(
+                pose(p(50, 51), 0f, p(50, 86), sh(p(50, 51), 0f, 0, -1)),
+                pose(p(32, 68), 58f, p(50, 86), sh(p(32, 68), 58f, 0, -1)),
+            ),
+            props = listOf(
+                line(p(50, 16), p(50, 89), 2.6, Role.PROP_SOFT),
+                line(p(44, 16), p(56, 16), 3.0, Role.PROP_SOFT),
+                line(p(42, 89), p(58, 89), 3.0, Role.PROP_SOFT),
+                Prop.PlateAt(Prop.Anchor.SHOULDER, 0f, -1f, 5.2f),
+            ),
+        ),
+        FigureAnim(
+            "seated_leg_curl", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.THIGH), forwardShare = 0.42f,
+            poses = listOf(
+                pose(p(36, 66), -5f, p(71.5, 68), p(45, 70)),
+                pose(p(36, 66), -5f, p(54, 83.5), p(45, 70)),
+            ),
+            props = listOf(
+                line(p(26, 71), p(48, 71), 4.2),
+                line(p(30, 71), p(24, 36), 4.2),
+                line(p(40, 71), p(40, 89), 2.2),
+                line(p(44, 63), p(52, 63), 3.8, Role.PROP),
+                Prop.PadAtAnkle(length = 8f, along = -2f),
+            ),
+        ),
+        FigureAnim(
+            "seated_calf_raise", FigureView.SIDE, accent = setOf(Part.SHIN), forwardShare = 0.5f,
+            poses = listOf(
+                pose(p(36, 66), -5f, p(58, 86), p(54, 62), toe = p(64, 86.5)),
+                pose(p(36, 66), -5f, p(58, 80), p(54, 58), toe = p(64, 86.5)),
+            ),
+            props = listOf(
+                line(p(26, 71), p(44, 71), 4.2),
+                line(p(32, 71), p(32, 89), 2.2),
+                line(p(58, 88.5), p(70, 88.5), 4.5, Role.PROP),
+                line(p(64, 88.5), p(64, 89), 2.5, Role.PROP_SOFT),
+                line(p(52, 60), p(64, 60), 4.5, Role.PROP),
+                line(p(42, 66), p(64, 60), 2.4, Role.PROP_SOFT),
+                Prop.Circle(p(64, 55), 4.2f, Role.PROP),
+            ),
+        ),
+        FigureAnim(
             "calf_raise", FigureView.SIDE, accent = setOf(Part.SHIN),
             poses = listOf(
                 pose(p(50, 51), 0f, p(50, 86), hang(p(50, 51)), toe = p(56.5, 87.6)),
@@ -298,6 +402,37 @@ internal object LegAnims {
                 fpose(p(50, 46.5), p(43, 81.5), p(57, 81.5), p(40.5, 49.5), p(59.5, 49.5), toeL = p(41, 87.8), toeR = p(59, 87.8)),
             ),
             props = listOf(Prop.Dumbbells(front = true)),
+        ),
+        FigureAnim(
+            "barbell_calf_raise", FigureView.SIDE, elbowSide = 1, accent = setOf(Part.SHIN),
+            poses = listOf(
+                pose(p(50, 51), 0f, p(50, 86), sh(p(50, 51), 0f, -1.5, -0.5), toe = p(56.5, 87.6)),
+                pose(p(50, 46), 0f, p(50, 81.5), sh(p(50, 46), 0f, -1.5, -0.5), toe = p(56.5, 87.6)),
+            ),
+            props = listOf(Prop.PlateAt(Prop.Anchor.SHOULDER, -1.5f, -1f)),
+        ),
+        FigureAnim(
+            "barbell_calf_raise", FigureView.FRONT, accent = setOf(Part.SHIN),
+            poses = listOf(
+                fpose(p(50, 51), p(43, 86), p(57, 86), p(34, 30), p(66, 30), toeL = p(41, 87.8), toeR = p(59, 87.8)),
+                fpose(p(50, 46.5), p(43, 81.5), p(57, 81.5), p(34, 25.5), p(66, 25.5), toeL = p(41, 87.8), toeR = p(59, 87.8)),
+            ),
+            props = listOf(Prop.BarFront(anchor = Prop.BarAnchor.SHOULDERS)),
+        ),
+        FigureAnim(
+            "calf_press", FigureView.SIDE, elbowSide = -1, accent = setOf(Part.SHIN), forwardShare = 0.5f,
+            poses = listOf(
+                // dorsiflexion: ankles flexed back, sled plate moves back with toes
+                pose(p(36, 74), -55f, p(60, 54), p(43, 68), toe = p(63, 50.5)),
+                // plantarflexion: calves contract, pressing the sled plate forward with the balls of the feet
+                pose(p(36, 74), -55f, p(62.6, 51.7), p(43, 68), toe = p(68, 47)),
+            ),
+            props = listOf(
+                line(p(40, 79), p(13, 53), 4.5),
+                line(p(40, 79), p(48, 84), 3.2),
+                line(p(50, 86), p(84, 56), 2.2),
+                Prop.SledPlate(angleDeg = -41.4f, length = 22f, width = 3.8f),
+            ),
         ),
     )
 }

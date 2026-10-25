@@ -51,6 +51,7 @@ class ExerciseRepository(
             if (own != null) {
                 val base = customUpdates[own.id] ?: own
                 customUpdates[own.id] = base.copy(
+                    equipment = if (base.equipment == com.naryzach.ironlog.data.Equipment.OTHER) seed.equipment else base.equipment,
                     instructions = base.instructions.ifBlank { seed.instructions },
                     tips = base.tips.ifBlank { seed.tips },
                     animationKey = base.animationKey ?: seed.animationKey,
@@ -68,15 +69,59 @@ class ExerciseRepository(
             }
         }
 
-        // Demos that an older, cruder name guesser picked for imported exercises ("Russian Twist" got a crunch) are
-        // recomputed once when upgrading past DEMOS_REFRESHED_IN; imports made afterwards already use the new matcher.
+        // Demos that an older, cruder name guesser picked for imported exercises ("Russian Twist" got a crunch) and
+        // CSV fallback exercises that now match a curated built-in exercise are upgraded when moving past DEMOS_REFRESHED_IN.
         if (previousVersion < ExerciseSeed.DEMOS_REFRESHED_IN) {
+            val rowsById = rows.associateByTo(HashMap()) { it.id }
+            val curatedMatcher = ExerciseMatcher(ExerciseSeed.all)
+            val curatedByName = ExerciseSeed.all.associateBy { it.name.trim().lowercase() }
+            val curatedByKey = ExerciseSeed.all.associateBy { ExerciseLibrary.normName(it.name, it.equipment) to it.equipment }
+            val toDelete = ArrayList<String>()
             for (e in existing.values) {
+                if (e.isBuiltIn && e.id.startsWith("x_")) {
+                    val key = ExerciseLibrary.normName(e.name, e.equipment) to e.equipment
+                    val target = curatedByName[e.name.trim().lowercase()] ?: curatedByKey[key] ?: curatedByKey[ExerciseLibrary.aliases[key]]
+                    if (target != null) {
+                        dao.reassignWorkoutExercises(e.id, target.id)
+                        dao.reassignRoutineExercises(e.id, target.id)
+                        toDelete += e.id
+                        continue
+                    }
+                }
+                if (!e.isBuiltIn && !e.id.startsWith("csv_") && e.animationKey == null) {
+                    val eq = ExerciseMatcher.equipmentIn(e.name) ?: e.equipment
+                    val demo = AnimationMatcher.animationFor(e.name, eq, e.primaryMuscles, stretch = "stretch" in e.name.lowercase() || e.trackType == com.naryzach.ironlog.data.TrackType.DURATION)
+                    if (demo != null) {
+                        customUpdates[e.id] = (customUpdates[e.id] ?: e).copy(animationKey = demo, updatedAt = now)
+                    }
+                    continue
+                }
                 if (!e.id.startsWith("csv_")) continue
+                val matchedCurated = curatedMatcher.match(e.name)
+                if (matchedCurated != null && matchedCurated.id in rowsById) {
+                    dao.reassignWorkoutExercises(e.id, matchedCurated.id)
+                    dao.reassignRoutineExercises(e.id, matchedCurated.id)
+                    val target = rowsById[matchedCurated.id]!!
+                    rowsById[matchedCurated.id] = target.copy(
+                        isFavorite = target.isFavorite || e.isFavorite,
+                        mediaUri = target.mediaUri ?: e.mediaUri,
+                    )
+                    customUpdates.remove(e.id)
+                    toDelete += e.id
+                    continue
+                }
                 val base = customUpdates[e.id] ?: e
-                val demo = AnimationMatcher.animationFor(e.name, ExerciseMatcher.equipmentIn(e.name), e.primaryMuscles)
-                if (demo != null && demo != base.animationKey) customUpdates[e.id] = base.copy(animationKey = demo, updatedAt = now)
+                val eq = ExerciseMatcher.equipmentIn(e.name) ?: base.equipment
+                val demo = AnimationMatcher.animationFor(e.name, eq, base.primaryMuscles, stretch = "stretch" in e.name.lowercase() || base.trackType == com.naryzach.ironlog.data.TrackType.DURATION)
+                customUpdates[e.id] = base.copy(
+                    equipment = if (base.equipment == com.naryzach.ironlog.data.Equipment.OTHER && eq != com.naryzach.ironlog.data.Equipment.OTHER) eq else base.equipment,
+                    animationKey = demo ?: base.animationKey,
+                    updatedAt = now,
+                )
             }
+            rows.clear()
+            rows.addAll(rowsById.values)
+            for (id in toDelete) dao.delete(id)
         }
 
         dao.upsertAll(rows + customUpdates.values)

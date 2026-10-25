@@ -68,7 +68,9 @@ fun ExerciseSessionsScreen(exerciseId: String, onBack: () -> Unit, onOpenWorkout
     val ex = exercise
     if (ex == null) { CenteredProgress(); return }
 
-    val sessions = remember(workouts, exerciseId, timeframe) { ExerciseSessions.of(workouts, exerciseId, timeframe, LocalDate.now()) }
+    val sessions = remember(workouts, exerciseId, timeframe, settings.oneRmFormula) {
+        ExerciseSessions.of(workouts, exerciseId, timeframe, LocalDate.now(), formula = settings.oneRmFormula)
+    }
     val unit = settings.unit
     val timed = ex.trackType == TrackType.DURATION
 

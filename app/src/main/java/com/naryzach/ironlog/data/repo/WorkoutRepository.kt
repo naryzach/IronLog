@@ -27,6 +27,7 @@ class WorkoutRepository(private val db: AppDatabase, private val sameWorkoutPrev
     val activeWorkout: Flow<WorkoutEntity?> = dao.observeActive()
     val finishedWorkouts: Flow<List<WorkoutFull>> = dao.observeFinishedFull()
     val setRecords: Flow<List<SetRecord>> = dao.observeSetRecords()
+    val recentExerciseIds: Flow<List<String>> = dao.observeRecentExerciseIds(10)
 
     fun observe(id: String): Flow<WorkoutFull?> = dao.observeFull(id)
     suspend fun get(id: String): WorkoutFull? = dao.getFull(id)
@@ -135,12 +136,29 @@ class WorkoutRepository(private val db: AppDatabase, private val sameWorkoutPrev
         dao.getEntry(entryId)?.let { dao.upsertEntry(it.copy(notes = notes)) }
     }
 
+    /** Swaps the exercise on [entryId] while keeping all of its existing sets, notes, and superset membership intact. */
+    suspend fun replaceExercise(entryId: String, newExerciseId: String) {
+        val entry = dao.getEntry(entryId) ?: return
+        if (entry.exerciseId == newExerciseId) return
+        dao.upsertEntry(entry.copy(exerciseId = newExerciseId))
+    }
+
     suspend fun moveEntry(workoutId: String, entryId: String, delta: Int) = db.withTransaction {
         val entries = dao.getFull(workoutId)?.orderedEntries?.map { it.entry } ?: return@withTransaction
         val from = entries.indexOfFirst { it.id == entryId }
         val to = (from + delta).coerceIn(0, entries.lastIndex)
         if (from < 0 || from == to) return@withTransaction
         val reordered = entries.toMutableList().apply { add(to, removeAt(from)) }
+        dao.upsertEntries(reordered.mapIndexed { i, e -> e.copy(position = i) })
+        clearBrokenSupersets(workoutId)
+    }
+
+    /** Commits a new order of exercise entries after drag-reordering. */
+    suspend fun reorderEntries(workoutId: String, orderedEntryIds: List<String>) = db.withTransaction {
+        val entries = dao.getFull(workoutId)?.orderedEntries?.map { it.entry } ?: return@withTransaction
+        val byId = entries.associateBy { it.id }
+        val seen = orderedEntryIds.toSet()
+        val reordered = orderedEntryIds.mapNotNull { byId[it] } + entries.filter { it.id !in seen }
         dao.upsertEntries(reordered.mapIndexed { i, e -> e.copy(position = i) })
         clearBrokenSupersets(workoutId)
     }

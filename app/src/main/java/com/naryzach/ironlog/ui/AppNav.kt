@@ -9,12 +9,19 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,9 +33,6 @@ import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Today
-import androidx.compose.material3.FabPosition
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -37,6 +41,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -151,15 +163,63 @@ private fun NavHostController.goToTab(route: String) = navigate(route) {
 
 /** The raised centre button: starts a workout from anywhere, or resumes the one in progress. */
 @Composable
-private fun StartButton(inProgress: Boolean, onClick: () -> Unit) {
-    FloatingActionButton(
-        onClick = onClick,
-        shape = CircleShape,
-        containerColor = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
-        elevation = FloatingActionButtonDefaults.elevation(3.dp, 3.dp, 3.dp, 3.dp),
-        modifier = Modifier.offset(y = 38.dp).size(58.dp),
-    ) { Icon(if (inProgress) Icons.Filled.FitnessCenter else Icons.Filled.Add, if (inProgress) "Resume workout" else "Start workout") }
+private fun StartButton(inProgress: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val ring = MaterialTheme.colorScheme.surfaceContainer
+    val circleSize = 60.dp
+
+    Column(
+        modifier = modifier
+            .navigationBarsPadding()
+            .padding(bottom = 8.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { contentDescription = if (inProgress) "Resume workout" else "Start workout" },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(circleSize)
+                .drawBehind {
+                    val r = size.width * 0.78f
+                    val c = Offset(size.width / 2f, size.height / 2f + 4.dp.toPx())
+                    drawCircle(
+                        Brush.radialGradient(
+                            listOf(Color.Black.copy(alpha = 0.25f), Color.Transparent),
+                            center = c,
+                            radius = r,
+                        ),
+                        radius = r,
+                        center = c,
+                    )
+                }
+                .background(ring, CircleShape)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), CircleShape)
+                .padding(4.dp)
+                .clip(CircleShape)
+                .background(primary),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                if (inProgress) Icons.Filled.FitnessCenter else Icons.Filled.Add,
+                contentDescription = null,
+                tint = onPrimary,
+                modifier = Modifier.size(28.dp),
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = if (inProgress) "Resume" else "Start",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = if (inProgress) primary else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+    }
 }
 
 @Composable
@@ -179,15 +239,9 @@ fun AppNav(openWorkout: StateFlow<String?>, onOpenHandled: () -> Unit) {
     val onTab = tabs.any { it.route == route }
     var showStart by remember { mutableStateOf(false) }
 
-    Scaffold(
-        floatingActionButtonPosition = FabPosition.Center,
-        floatingActionButton = {
-            if (onTab) StartButton(
-                inProgress = active != null,
-                onClick = { val a = active; if (a != null) nav.navigate(Routes.workout(a.id)) else showStart = true },
-            )
-        },
-        bottomBar = {
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            bottomBar = {
             Column {
                 val a = active
                 // On the tab screens the raised button (and the Today card) already offer "resume".
@@ -241,7 +295,13 @@ fun AppNav(openWorkout: StateFlow<String?>, onOpenHandled: () -> Unit) {
                     onCreate = { nav.navigate(Routes.exerciseEdit()) },
                 )
             }
-            composable(Routes.STATS) { StatsScreen(onOpenExercise = { nav.navigate(Routes.exerciseStats(it)) }) }
+            composable(Routes.STATS) {
+                StatsScreen(
+                    onOpenExercise = { nav.navigate(Routes.exerciseStats(it)) },
+                    onEditRoutine = { nav.navigate(Routes.routineEdit(it)) },
+                    onOpenWorkout = { nav.navigate(Routes.workout(it)) },
+                )
+            }
             composable(Routes.SETTINGS) {
                 SettingsScreen(
                     onExercises = { nav.navigate(Routes.EXERCISES) },
@@ -272,6 +332,7 @@ fun AppNav(openWorkout: StateFlow<String?>, onOpenHandled: () -> Unit) {
                     onEdit = { nav.navigate(Routes.exerciseEdit(it)) },
                     onAddedToWorkout = { nav.navigate(Routes.workout(it)) },
                     onOpenSessions = { nav.navigate(Routes.exerciseSessions(it)) },
+                    onOpenWorkout = { nav.navigate(Routes.workout(it)) },
                 )
             }
             composable(
@@ -282,7 +343,13 @@ fun AppNav(openWorkout: StateFlow<String?>, onOpenHandled: () -> Unit) {
             }
             composable(Routes.EXERCISE_STATS, listOf(navArgument("id") { type = NavType.StringType })) { e ->
                 val id = e.arguments?.getString("id").orEmpty()
-                ExerciseStatsScreen(id, onBack = { nav.popBackStack() }, onOpenSessions = { nav.navigate(Routes.exerciseSessions(id)) })
+                ExerciseStatsScreen(
+                    id,
+                    onBack = { nav.popBackStack() },
+                    onOpenAbout = { nav.navigate(Routes.exercise(id)) },
+                    onOpenSessions = { nav.navigate(Routes.exerciseSessions(id)) },
+                    onOpenWorkout = { nav.navigate(Routes.workout(it)) },
+                )
             }
             composable(Routes.EXERCISE_SESSIONS, listOf(navArgument("id") { type = NavType.StringType })) { e ->
                 ExerciseSessionsScreen(
@@ -302,4 +369,12 @@ fun AppNav(openWorkout: StateFlow<String?>, onOpenHandled: () -> Unit) {
             composable(Routes.APPEARANCE) { AppearanceScreen(onBack = { nav.popBackStack() }) }
         }
     }
+    if (onTab) {
+        StartButton(
+            inProgress = active != null,
+            onClick = { val a = active; if (a != null) nav.navigate(Routes.workout(a.id)) else showStart = true },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+}
 }

@@ -90,6 +90,7 @@ fun EquipmentScreen(onBack: () -> Unit) {
             var ez by remember(unit, settings.ezBarWeight) { mutableStateOf(formatWeight(settings.ezBarWeight)) }
             var trap by remember(unit, settings.trapBarWeight) { mutableStateOf(formatWeight(settings.trapBarWeight)) }
             var smith by remember(unit, settings.smithBarWeight) { mutableStateOf(formatWeight(settings.smithBarWeight)) }
+            var plateLoaded by remember(unit, settings.plateLoadedBarWeight) { mutableStateOf(formatWeight(settings.plateLoadedBarWeight)) }
             var handle by remember(unit, settings.dumbbellHandleWeight) { mutableStateOf(formatWeight(settings.dumbbellHandleWeight)) }
             fun save() = scope.launch {
                 c.settings.setBarWeights(
@@ -97,6 +98,7 @@ fun EquipmentScreen(onBack: () -> Unit) {
                     bar.toDoubleOrNull() ?: Defaults.bar(unit), ez.toDoubleOrNull() ?: Defaults.ezBar(unit),
                     trap.toDoubleOrNull() ?: Defaults.trapBar(unit), smith.toDoubleOrNull() ?: Defaults.smithBar(unit),
                     handle.toDoubleOrNull() ?: Defaults.dumbbellHandle(unit),
+                    plateLoaded.toDoubleOrNull() ?: Defaults.plateLoadedBar(unit),
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -107,7 +109,10 @@ fun EquipmentScreen(onBack: () -> Unit) {
                 WeightField("Trap bar", trap, { trap = it }, Modifier.weight(1f))
                 WeightField("Smith bar", smith, { smith = it }, Modifier.weight(1f))
             }
-            WeightField("Plate-loaded dumbbell handle", handle, { handle = it }, Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WeightField("Plate-loaded sled", plateLoaded, { plateLoaded = it }, Modifier.weight(1f))
+                WeightField("Dumbbell handle", handle, { handle = it }, Modifier.weight(1f))
+            }
             OutlinedButton(onClick = { save() }) { Text("Save bar weights") }
 
             SectionTitle("Plates for barbells")

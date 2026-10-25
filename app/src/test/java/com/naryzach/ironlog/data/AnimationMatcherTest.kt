@@ -21,7 +21,7 @@ class AnimationMatcherTest {
 
     @Test fun `order matters - specific movements beat general ones`() {
         // these used to fall through to the wrong rule (walking = cardio, kickback = glutes, ...)
-        assertEquals("lunge", demo("Barbell Walking Lunge", BARBELL))
+        assertEquals("barbell_lunge", demo("Barbell Walking Lunge", BARBELL))
         assertEquals("triceps_kickback", demo("Tricep Dumbbell Kickback", DUMBBELL, listOf(Muscle.TRICEPS)))
         assertEquals("glute_kickback", demo("One-Legged Cable Kickback", CABLE, listOf(Muscle.GLUTES)))
         assertEquals("push_up", demo("Incline Push-Up Depth Jump"))
@@ -35,8 +35,8 @@ class AnimationMatcherTest {
 
     @Test fun `substring traps found while auditing the whole library`() {
         // "throw" contains "row", "sledgehammer" contains "sled", "high pulley" contains "high pull" ...
-        assertNull(demo("Backward Medicine Ball Throw", Equipment.OTHER))
-        assertNull(demo("Supine Two-Arm Overhead Throw", Equipment.OTHER))
+        assertEquals("chest_pass", demo("Backward Medicine Ball Throw", Equipment.OTHER))
+        assertEquals("chest_pass", demo("Supine Two-Arm Overhead Throw", Equipment.OTHER))
         assertEquals("slam", demo("Sledgehammer Swings", Equipment.OTHER))
         assertEquals("seated_row", demo("Kneeling High Pulley Row", CABLE))
         assertEquals("biceps_curl", demo("Lying Close-Grip Bar Curl On High Pulley", CABLE))
@@ -58,26 +58,36 @@ class AnimationMatcherTest {
         assertEquals("fly_lying", demo("Incline Dumbbell Flyes - With A Twist", DUMBBELL))
         assertEquals("russian_twist", demo("Seated Barbell Twist", BARBELL))
         assertEquals("inverted_row", demo("Suspended Row", Equipment.OTHER))
-        assertNull(demo("Kettlebell Turkish Get-Up (Squat style)", KETTLEBELL))
-        assertNull(demo("Kettlebell Halo", KETTLEBELL))
+        assertEquals("windmill", demo("Kettlebell Turkish Get-Up (Squat style)", KETTLEBELL))
+        assertEquals("overhead_tri_ext", demo("Kettlebell Halo", KETTLEBELL))
     }
 
     @Test fun `names from a real Strong export`() {
         assertEquals("straight_arm_pulldown", demo("Lat Pushdown (Cable)", CABLE))
-        assertNull(demo("Row Boats"))
-        assertNull(demo("Hanging Stationary"))
+        assertEquals("lying_leg_raise", demo("Row Boats"))
+        assertEquals("pull_up", demo("Hanging Stationary"))
         assertEquals("russian_twist", demo("Torso Rotation (Machine)", MACHINE))
         assertEquals("russian_twist", demo("Russian Twist"))
         assertEquals("bird_dog", demo("Bird Dog"))
         assertEquals("step_up", demo("Step-up"))
         assertEquals("ab_rollout", demo("Ab Wheel"))
-        assertEquals("leg_press", demo("Seated Leg Press (Machine)", MACHINE))
+        assertEquals("seated_leg_press", demo("Seated Leg Press (Machine)", MACHINE))
         assertEquals("sumo_deadlift", demo("Sumo Deadlift (Barbell)", BARBELL))
+        assertEquals("clean_and_jerk", demo("Clean and Jerk (Barbell)", BARBELL))
+        assertEquals("calf_press", demo("Calf Press on Leg Press", Equipment.PLATE_LOADED))
+        assertEquals("calf_press", demo("Calf Press on Seated Leg Press", MACHINE))
+        assertEquals("stationary_bike", demo("Cycling (Indoor)", MACHINE))
+        assertEquals("rowing_machine", demo("Rowing (Machine)", MACHINE))
+        assertEquals("hamstring_stretch", demo("Stretching"))
+        assertEquals("barbell_lunge", demo("Lunge (Barbell)", BARBELL))
+        assertEquals("barbell_calf_raise", demo("Standing Calf Raise (Barbell)", BARBELL))
+        assertEquals("db_rdl", demo("Romanian Deadlift (Dumbbell)", DUMBBELL))
+        assertEquals("db_shrug", demo("Shrug (Dumbbell)", DUMBBELL))
     }
 
     @Test fun `row variants`() {
         assertEquals("bent_row", demo("Smith Machine Bent Over Row", Equipment.SMITH))
-        assertEquals("bent_row", demo("Bent Over Two-Dumbbell Row", DUMBBELL))
+        assertEquals("db_bent_row", demo("Bent Over Two-Dumbbell Row", DUMBBELL))
         assertEquals("one_arm_row", demo("One-Arm Dumbbell Row", DUMBBELL))
         assertEquals("seated_row", demo("Leverage High Row", MACHINE))
         assertEquals("skull_crusher", demo("Incline Barbell Triceps Extension", BARBELL))
@@ -116,7 +126,7 @@ class AnimationMatcherTest {
         assertEquals("bench_press", demo("Decline Smith Press", Equipment.SMITH))
         assertEquals("floor_press", demo("Dumbbell Floor Press", DUMBBELL))
         assertEquals("overhead_press", demo("Kettlebell Seesaw Press", KETTLEBELL).let { if (it == "db_shoulder_press") "overhead_press" else it })
-        assertNull(demo("Anti-Gravity Press", BARBELL))
+        assertEquals("overhead_press", demo("Anti-Gravity Press", BARBELL))
     }
 
     @Test fun `stretches map to the matching stretch`() {
@@ -138,10 +148,11 @@ class AnimationMatcherTest {
     }
 
     @Test fun `things that should deliberately have no demo have none`() {
-        assertNull(demo("Quadriceps-SMR", Equipment.OTHER, stretch = true))
-        assertNull(demo("Standing Olympic Plate Hand Squeeze", Equipment.OTHER))
-        assertNull(demo("Bicycling, Stationary", MACHINE))
-        assertNull(demo("Dancer's Stretch", null, stretch = true))
+        assertNull(demo("Balance Board", Equipment.OTHER))
+        assertEquals("foam_roll", demo("Quadriceps-SMR", Equipment.OTHER, stretch = true))
+        assertEquals("wrist_curl", demo("Standing Olympic Plate Hand Squeeze", Equipment.OTHER))
+        assertEquals("stationary_bike", demo("Bicycling, Stationary", MACHINE))
+        assertEquals("hamstring_stretch", demo("Dancer's Stretch", null, stretch = true))
     }
 
     @Test fun `imports use the same matcher and walking lunges are no longer cardio`() {

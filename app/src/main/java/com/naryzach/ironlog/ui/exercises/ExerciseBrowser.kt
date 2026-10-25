@@ -12,6 +12,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Search
@@ -56,6 +63,7 @@ private fun splitWords(text: String): List<String> = text.lowercase().split(Rege
 fun ExerciseBrowser(
     exercises: List<ExerciseEntity>,
     modifier: Modifier = Modifier,
+    recentExercises: List<ExerciseEntity> = emptyList(),
     selected: Set<String>? = null,
     onClick: (ExerciseEntity) -> Unit,
     onLongClick: ((ExerciseEntity) -> Unit)? = null,
@@ -80,6 +88,18 @@ fun ExerciseBrowser(
                     e.primaryMuscles.any { it.group.name == filter }) &&
                 (equipment == null || e.equipment.name == equipment)
         }.sortedWith(compareByDescending<ExerciseEntity> { it.isFavorite }.thenBy { it.displayName.lowercase() }.thenBy { it.equipmentLabel })
+    }
+
+    val matchingRecent = remember(recentExercises, query, filter, equipment, showArchived) {
+        if (query.isNotEmpty() || recentExercises.isEmpty()) emptyList()
+        else {
+            recentExercises.filter { e ->
+                (showArchived || !e.isArchived) &&
+                    (filter == null || (filter == FAVORITES && e.isFavorite) ||
+                        e.primaryMuscles.any { it.group.name == filter }) &&
+                    (equipment == null || e.equipment.name == equipment)
+            }
+        }
     }
 
     Column(modifier.fillMaxSize()) {
@@ -123,10 +143,67 @@ fun ExerciseBrowser(
                 FilterChip(selected = showArchived, onClick = { showArchived = !showArchived }, label = { Text("Archived") })
             }
         }
-        if (filtered.isEmpty()) {
+        if (filtered.isEmpty() && matchingRecent.isEmpty()) {
             EmptyState(Icons.Filled.FitnessCenter, "No exercises found", "Try a different search or filter, or create your own exercise.")
         } else {
             LazyColumn(contentPadding = contentPadding) {
+                if (matchingRecent.isNotEmpty()) {
+                    item(key = "header_recent") {
+                        Text(
+                            "RECENT",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+                        )
+                    }
+                    items(matchingRecent, key = { "recent_${it.id}" }) { ex ->
+                        ExerciseRow(
+                            exercise = ex,
+                            onClick = { onClick(ex) },
+                            onLongClick = onLongClick?.let { long -> { long(ex) } },
+                            modifier = Modifier.animateItem(),
+                            leading = if (selected != null) {
+                                { Checkbox(checked = ex.id in selected, onCheckedChange = { onClick(ex) }) }
+                            } else null,
+                            trailing = {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.History,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(12.dp),
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                        Text(
+                                            "Recent",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                        HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    }
+                    item(key = "header_all") {
+                        Text(
+                            "ALL EXERCISES",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+                        )
+                    }
+                }
                 items(filtered, key = { it.id }) { ex ->
                     ExerciseRow(
                         exercise = ex,

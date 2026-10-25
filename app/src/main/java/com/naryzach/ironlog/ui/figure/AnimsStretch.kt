@@ -58,7 +58,7 @@ internal object StretchAnims {
             props = listOf(line(p(29, 6), p(29, 89), 3f), line(p(71, 6), p(71, 89), 3f)),
         ),
         FigureAnim(
-            "shoulder_stretch", FigureView.FRONT, accent = setOf(Part.UPPER_ARM), loopSeconds = SLOW,
+            "shoulder_stretch", FigureView.FRONT, accent = setOf(Part.TORSO_UPPER, Part.UPPER_ARM), loopSeconds = SLOW,
             poses = listOf(
                 fpose(p(50, 51), p(42, 86), p(58, 86), p(40.5, 54), p(59.5, 54), elbowL = p(41, 41.5), elbowR = p(59, 41.5)),
                 // one arm straight across the chest, the other hand pulling it in at the elbow
@@ -121,12 +121,21 @@ internal object StretchAnims {
             ),
         ),
         FigureAnim(
-            "arm_circles", FigureView.FRONT, accent = setOf(Part.UPPER_ARM), loopSeconds = 2.4f,
+            "arm_circles", FigureView.FRONT, accent = setOf(Part.TORSO_UPPER, Part.UPPER_ARM), loopSeconds = 2.4f,
             poses = listOf(
                 fpose(p(50, 51), p(42, 86), p(58, 86), p(24, 25), p(76, 25)),
                 fpose(p(50, 51), p(42, 86), p(58, 86), p(19, 30), p(81, 30)),
                 fpose(p(50, 51), p(42, 86), p(58, 86), p(24, 35), p(76, 35)),
             ),
+        ),
+        FigureAnim(
+            "foam_roll", FigureView.SIDE, accent = setOf(Part.TORSO_LOWER), loopSeconds = 3.6f,
+            poses = listOf(
+                // supine with knees bent and feet flat on the floor, hips lifted, rolling upper back over the roller
+                pose(p(46, 75), -78f, p(68, 86), p(18, 69)),
+                pose(p(36, 75), -78f, p(68, 86), p(8, 69)),
+            ),
+            props = listOf(Prop.Circle(p(32, 85.4f), 4.2f, Role.PROP)),
         ),
     )
 }

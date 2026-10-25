@@ -43,15 +43,25 @@ object ExerciseGuesser {
 
     // First match wins, so more specific rules come before general ones.
     private val rules = listOf(
-        Rule("""running|jog|walking(?! lunge)|cycling|bike|treadmill|elliptical|stair|swim|rowing \(|jump rope|burpee|stretch|hanging stationary|row boats""") { ExerciseGuess(timed = true) },
+        Rule("""cycling|bike|bicycling""") { ExerciseGuess(animationKey = "stationary_bike", timed = true) },
+        Rule("""rowing(?!.*boat)|rower""") { ExerciseGuess(animationKey = "rowing_machine", timed = true) },
+        Rule("""jump rope|rope jumping""") { ExerciseGuess(animationKey = "jump_rope", timed = true) },
+        Rule("""running|jog|treadmill|walking(?! lunge)""") { ExerciseGuess(animationKey = "high_knees", timed = true) },
+        Rule("""stair|step.?mill""") { ExerciseGuess(animationKey = "step_up", timed = true) },
+        Rule("""stretch""") { ExerciseGuess(animationKey = "hamstring_stretch", timed = true) },
+        Rule("""row boats""") { ExerciseGuess(listOf(ABS), listOf(OBLIQUES), animationKey = "lying_leg_raise") },
+        Rule("""hanging stationary""") { ExerciseGuess(listOf(FOREARMS, LATS), listOf(UPPER_BACK), animationKey = "pull_up", timed = true) },
+        Rule("""swim|elliptical""") { ExerciseGuess(timed = true) },
         Rule("""good morning""", g(listOf(HAMSTRINGS, GLUTES, LOWER_BACK), anim = "good_morning")),
         Rule("""romanian|stiff.?leg""", g(listOf(HAMSTRINGS, GLUTES), listOf(LOWER_BACK, FOREARMS), "rdl")),
         Rule("""deadlift""", g(listOf(GLUTES, HAMSTRINGS, LOWER_BACK), listOf(QUADS, TRAPS, FOREARMS), "deadlift")),
+        Rule("""clean.*jerk""") { ExerciseGuess(listOf(GLUTES, QUADS, FRONT_DELTS, TRAPS), listOf(HAMSTRINGS, TRICEPS, LOWER_BACK, ABS), animationKey = "clean_and_jerk") },
         Rule("""clean|snatch|jerk""", g(listOf(GLUTES, QUADS, TRAPS), listOf(HAMSTRINGS, FRONT_DELTS))),
         Rule("""hip thrust|glute bridge|bridge""", g(listOf(GLUTES), listOf(HAMSTRINGS), "hip_thrust")),
         Rule("""kickback|glute""", g(listOf(GLUTES), listOf(HAMSTRINGS))),
         Rule("""abductor|abduction""", g(listOf(ABDUCTORS, GLUTES), anim = "hip_abduction")),
         Rule("""adductor|adduction""", g(listOf(ADDUCTORS), anim = "hip_abduction")),
+        Rule("""calf press""") { ExerciseGuess(listOf(CALVES), emptyList(), animationKey = "calf_press") },
         Rule("""calf""", g(listOf(CALVES), anim = "calf_raise")),
         Rule("""leg press""", g(listOf(QUADS, GLUTES), listOf(HAMSTRINGS, ADDUCTORS), "leg_press")),
         Rule("""leg extension""", g(listOf(QUADS), anim = "leg_extension")),
@@ -106,10 +116,9 @@ object ExerciseGuesser {
     fun guess(name: String): ExerciseGuess {
         val lower = name.lowercase()
         val base = rules.firstOrNull { it.regex.containsMatchIn(lower) }?.guess?.invoke(lower) ?: ExerciseGuess()
-        if (base.timed && "stretch" !in lower) return base
         // the demo comes from the dedicated matcher (equipment-aware, with front/side templates); the older
         // per-muscle rule above is only the fallback
-        val demo = AnimationMatcher.animationFor(name, ExerciseMatcher.equipmentIn(name), base.primary) ?: base.animationKey
+        val demo = AnimationMatcher.animationFor(name, ExerciseMatcher.equipmentIn(name), base.primary, stretch = "stretch" in lower) ?: base.animationKey
         return base.copy(animationKey = demo)
     }
 }

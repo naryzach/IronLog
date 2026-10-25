@@ -24,8 +24,8 @@ android {
         minSdk = 26
         // Google Play requires new apps and updates to target Android 16 (API 36) from 31 Aug 2026.
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 4
+        versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -42,6 +42,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
             // Shrunk and obfuscated; the mapping file goes into the app bundle so Play can de-obfuscate crash reports.
             isMinifyEnabled = true

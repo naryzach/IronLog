@@ -31,12 +31,43 @@ object ExerciseLibrary {
     const val ASSET = "exercise_library.json"
     private val json = Json { ignoreUnknownKeys = true }
 
+    fun normName(raw: String, eq: Equipment): String {
+        var s = ExerciseNaming.title(raw, eq).name.trim().lowercase()
+        for (prefix in listOf("machine", "barbell", "dumbbell", "cable", "smith machine", "plate loaded", "ez bar")) {
+            if (s.startsWith("$prefix ")) s = s.removePrefix("$prefix ").trim()
+        }
+        if (s.endsWith("es") && (s.endsWith("presses") || s.endsWith("raises") || s.endsWith("crunches") || s.endsWith("flyes"))) {
+            s = s.substring(0, s.length - 2)
+        } else if (s.endsWith("s") && !s.endsWith("press") && !s.endsWith("cross") && !s.endsWith("swiss") && !s.endsWith("ab")) {
+            s = s.substring(0, s.length - 1)
+        }
+        return s
+    }
+
+    val aliases: Map<Pair<String, Equipment>, Pair<String, Equipment>> = mapOf(
+        ("military press" to Equipment.MACHINE) to ("shoulder press" to Equipment.MACHINE),
+        ("side lateral raise" to Equipment.DUMBBELL) to ("lateral raise" to Equipment.DUMBBELL),
+        ("bicycling" to Equipment.MACHINE) to ("cycling" to Equipment.MACHINE),
+        ("clean grip front squat" to Equipment.BARBELL) to ("front squat" to Equipment.BARBELL),
+        ("front squat clean grip" to Equipment.BARBELL) to ("front squat" to Equipment.BARBELL),
+        ("box jump multiple response" to Equipment.BODYWEIGHT) to ("box jump" to Equipment.BODYWEIGHT),
+    )
+
     fun load(context: Context): List<ExerciseEntity> =
         context.assets.open(ASSET).bufferedReader().use { parse(it.readText()) }
 
-    /** Entries with an unknown enum value or no steps are skipped rather than failing the whole library. */
-    fun parse(text: String): List<ExerciseEntity> =
-        json.decodeFromString<LibraryFile>(text).exercises.mapNotNull(::toEntity)
+    /** Entries with an unknown enum value or that duplicate a curated exercise are skipped. */
+    fun parse(text: String): List<ExerciseEntity> {
+        val curatedIds = ExerciseSeed.all.mapTo(HashSet()) { it.id }
+        val curatedNames = ExerciseSeed.all.mapTo(HashSet()) { it.name.trim().lowercase() }
+        val curatedKeys = ExerciseSeed.all.mapTo(HashSet()) { normName(it.name, it.equipment) to it.equipment }
+
+        return json.decodeFromString<LibraryFile>(text).exercises.mapNotNull(::toEntity).filter {
+            val key = normName(it.name, it.equipment) to it.equipment
+            val resolvedKey = aliases[key] ?: key
+            it.id !in curatedIds && it.name.trim().lowercase() !in curatedNames && resolvedKey !in curatedKeys
+        }
+    }
 
     private inline fun <reified E : Enum<E>> enumOrNull(name: String): E? = enumValues<E>().firstOrNull { it.name == name }
 

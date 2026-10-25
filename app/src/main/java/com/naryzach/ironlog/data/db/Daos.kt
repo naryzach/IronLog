@@ -40,6 +40,12 @@ interface ExerciseDao {
 
     @Query("SELECT COUNT(*) FROM exercises WHERE isBuiltIn = 1")
     suspend fun builtInCount(): Int
+
+    @Query("UPDATE workout_exercises SET exerciseId = :newId WHERE exerciseId = :oldId")
+    suspend fun reassignWorkoutExercises(oldId: String, newId: String)
+
+    @Query("UPDATE routine_exercises SET exerciseId = :newId WHERE exerciseId = :oldId")
+    suspend fun reassignRoutineExercises(oldId: String, newId: String)
 }
 
 @Dao
@@ -121,6 +127,19 @@ interface WorkoutDao {
         """
     )
     fun observeSetRecords(): Flow<List<SetRecord>>
+
+    /** Most recent exercises used across all workouts, ordered by workout date descending. */
+    @Query(
+        """
+        SELECT we.exerciseId
+        FROM workout_exercises we
+        JOIN workouts w ON we.workoutId = w.id
+        GROUP BY we.exerciseId
+        ORDER BY MAX(w.startedAt) DESC, MAX(we.position) DESC
+        LIMIT :limit
+        """
+    )
+    fun observeRecentExerciseIds(limit: Int = 10): Flow<List<String>>
 
     /** The completed sets of the most recent finished workout that contains [exerciseId]. */
     @Query(

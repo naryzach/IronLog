@@ -35,6 +35,7 @@ object ExerciseSessions {
         timeframe: Timeframe = Timeframe(),
         today: LocalDate = LocalDate.now(),
         zone: ZoneId = ZoneId.systemDefault(),
+        formula: OneRmFormula = OneRepMax.defaultFormula,
     ): List<ExerciseSession> = workouts.mapNotNull { w ->
         val entries = w.orderedEntries.filter { it.entry.exerciseId == exerciseId }
         val done = entries.flatMap { it.orderedSets }.filter { it.completed }
@@ -46,7 +47,7 @@ object ExerciseSessions {
             workoutName = w.workout.name,
             startedAt = w.workout.startedAt,
             date = date,
-            sets = done.map { SessionSet(it, if (it.type == SetType.WARMUP) null else OneRepMax.estimate(it.weightKg, it.reps)) },
+            sets = done.map { SessionSet(it, if (it.type == SetType.WARMUP) null else OneRepMax.estimate(it.weightKg, it.reps, formula)) },
             note = entries.map { it.entry.notes.trim() }.filter { it.isNotEmpty() }.joinToString("\n"),
         )
     }.sortedByDescending { it.startedAt }

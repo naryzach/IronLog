@@ -37,6 +37,7 @@ enum class Equipment(val label: String) {
     EZ_BAR("EZ bar"),
     TRAP_BAR("Trap bar"),
     SMITH("Smith machine"),
+    PLATE_LOADED("Plate loaded"),
     DUMBBELL("Dumbbell"),
     KETTLEBELL("Kettlebell"),
     MACHINE("Machine"),
@@ -45,8 +46,8 @@ enum class Equipment(val label: String) {
     BAND("Band"),
     OTHER("Other");
 
-    /** Equipment whose load is built from plates on a bar. */
-    val isBarLoaded: Boolean get() = this == BARBELL || this == EZ_BAR || this == TRAP_BAR || this == SMITH
+    /** Equipment whose load is built from plates on a bar or sled. */
+    val isBarLoaded: Boolean get() = this == BARBELL || this == EZ_BAR || this == TRAP_BAR || this == SMITH || this == PLATE_LOADED
 }
 
 /** What gets recorded for each set of an exercise. */

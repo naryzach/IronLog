@@ -11,6 +11,8 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.naryzach.ironlog.data.WeightUnit
+import com.naryzach.ironlog.domain.OneRepMax
+import com.naryzach.ironlog.domain.OneRmFormula
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -26,6 +28,7 @@ class SettingsRepository(private val context: Context) {
         val rest = intPreferencesKey("rest_seconds")
         val autoRest = booleanPreferencesKey("auto_rest")
         val keepOn = booleanPreferencesKey("keep_screen_on")
+        val oneRmFormula = stringPreferencesKey("one_rm_formula")
         val seedVersion = intPreferencesKey("seed_version")
         val dbPlateLoaded = booleanPreferencesKey("db_plate_loaded")
         val background = stringPreferencesKey("background_style")
@@ -36,6 +39,7 @@ class SettingsRepository(private val context: Context) {
         val pinStats = booleanPreferencesKey("pin_workout_stats")
         val historyCompact = booleanPreferencesKey("history_compact")
         val exerciseTab = intPreferencesKey("exercise_tab")
+        val confirmFinish = booleanPreferencesKey("confirm_finish_workout")
         fun color(slot: ColorSlot) = longPreferencesKey("color_${slot.name.lowercase()}")
 
         fun bar(u: WeightUnit, kind: String) = doublePreferencesKey("bar_${kind}_${u.name}")
@@ -65,16 +69,20 @@ class SettingsRepository(private val context: Context) {
 
     private fun Preferences.toSettings(): AppSettings {
         val unit = this[K.unit]?.let { n -> WeightUnit.entries.firstOrNull { it.name == n } } ?: WeightUnit.localeDefault()
+        val formula = this[K.oneRmFormula]?.let { n -> OneRmFormula.entries.firstOrNull { it.name == n } } ?: OneRmFormula.EPLEY
+        OneRepMax.defaultFormula = formula
         return AppSettings(
             unit = unit,
             theme = this[K.theme]?.let { n -> ThemeMode.entries.firstOrNull { it.name == n } } ?: ThemeMode.SYSTEM,
             defaultRestSeconds = this[K.rest] ?: 90,
             autoStartRest = this[K.autoRest] ?: true,
             keepScreenOn = this[K.keepOn] ?: true,
+            oneRmFormula = formula,
             barWeight = this[K.bar(unit, "bar")] ?: Defaults.bar(unit),
             ezBarWeight = this[K.bar(unit, "ez")] ?: Defaults.ezBar(unit),
             trapBarWeight = this[K.bar(unit, "trap")] ?: Defaults.trapBar(unit),
             smithBarWeight = this[K.bar(unit, "smith")] ?: Defaults.smithBar(unit),
+            plateLoadedBarWeight = this[K.bar(unit, "plateloaded")] ?: Defaults.plateLoadedBar(unit),
             plates = this[K.plates(unit, "bar")]?.let(::decodePlates) ?: Defaults.plates(unit),
             dumbbellHandleWeight = this[K.bar(unit, "dbhandle")] ?: Defaults.dumbbellHandle(unit),
             dumbbellPlates = this[K.plates(unit, "db")]?.let(::decodePlates) ?: Defaults.dumbbellPlates(unit),
@@ -86,6 +94,7 @@ class SettingsRepository(private val context: Context) {
             pinWorkoutStats = this[K.pinStats] ?: true,
             historyCompact = this[K.historyCompact] ?: false,
             exerciseTab = (this[K.exerciseTab] ?: 0).coerceIn(0, 2),
+            confirmFinishWorkout = this[K.confirmFinish] ?: true,
             background = this[K.background]?.let { n -> BackgroundStyle.entries.firstOrNull { it.name == n } } ?: BackgroundStyle.CLEAN,
             colors = ColorSlot.entries.mapNotNull { slot -> this[K.color(slot)]?.let { slot to it } }.toMap(),
             plateColors = this[K.plateColors(unit)]?.let(::decodePlateColors) ?: emptyMap(),
@@ -115,6 +124,10 @@ class SettingsRepository(private val context: Context) {
     suspend fun setRestSeconds(seconds: Int) = store.edit { it[K.rest] = seconds.coerceIn(10, 600) }
     suspend fun setAutoStartRest(enabled: Boolean) = store.edit { it[K.autoRest] = enabled }
     suspend fun setKeepScreenOn(enabled: Boolean) = store.edit { it[K.keepOn] = enabled }
+    suspend fun setOneRmFormula(formula: OneRmFormula) {
+        OneRepMax.defaultFormula = formula
+        store.edit { it[K.oneRmFormula] = formula.name }
+    }
     suspend fun setDumbbellPlateLoaded(enabled: Boolean) = store.edit { it[K.dbPlateLoaded] = enabled }
     suspend fun setFocusMode(on: Boolean) = store.edit { it[K.focus] = on }
     suspend fun setPreviousFromSameWorkout(on: Boolean) = store.edit { it[K.prevSame] = on }
@@ -123,6 +136,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setPinWorkoutStats(on: Boolean) = store.edit { it[K.pinStats] = on }
     suspend fun setHistoryCompact(on: Boolean) = store.edit { it[K.historyCompact] = on }
     suspend fun setExerciseTab(tab: Int) = store.edit { it[K.exerciseTab] = tab.coerceIn(0, 2) }
+    suspend fun setConfirmFinishWorkout(on: Boolean) = store.edit { it[K.confirmFinish] = on }
     suspend fun setBackground(style: BackgroundStyle) = store.edit { it[K.background] = style.name }
     suspend fun setColor(slot: ColorSlot, argb: Long) = store.edit { it[K.color(slot)] = argb }
     suspend fun resetColors() = store.edit { prefs -> ColorSlot.entries.forEach { prefs.remove(K.color(it)) } }
@@ -132,13 +146,22 @@ class SettingsRepository(private val context: Context) {
 
     // ---- equipment ---------------------------------------------------------------------------
 
-    suspend fun setBarWeights(unit: WeightUnit, bar: Double, ez: Double, trap: Double, smith: Double, dbHandle: Double) =
+    suspend fun setBarWeights(
+        unit: WeightUnit,
+        bar: Double,
+        ez: Double,
+        trap: Double,
+        smith: Double,
+        dbHandle: Double,
+        plateLoaded: Double = Defaults.plateLoadedBar(unit),
+    ) =
         store.edit {
             it[K.bar(unit, "bar")] = bar
             it[K.bar(unit, "ez")] = ez
             it[K.bar(unit, "trap")] = trap
             it[K.bar(unit, "smith")] = smith
             it[K.bar(unit, "dbhandle")] = dbHandle
+            it[K.bar(unit, "plateloaded")] = plateLoaded
         }
 
     suspend fun setPlates(unit: WeightUnit, plates: PlateInventory) =
