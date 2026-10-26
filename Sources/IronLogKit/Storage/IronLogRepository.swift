@@ -61,7 +61,7 @@ public final class IronLogRepository: @unchecked Sendable {
             // Seed defaults
             self.exercises = ExerciseSeed.defaultExercises()
             self.routines = ExerciseSeed.defaultRoutines()
-            self.workouts = []
+            self.workouts = Self.defaultWorkouts()
             saveLocked()
             return
         }
@@ -69,13 +69,66 @@ public final class IronLogRepository: @unchecked Sendable {
         let decoder = JSONDecoder()
         if let payload = try? decoder.decode(IronLogPayload.self, from: data) {
             self.exercises = payload.exercises.isEmpty ? ExerciseSeed.defaultExercises() : payload.exercises
-            self.workouts = payload.workouts
+            self.workouts = payload.workouts.isEmpty ? Self.defaultWorkouts() : payload.workouts
             self.routines = payload.routines.isEmpty ? ExerciseSeed.defaultRoutines() : payload.routines
             self.weightUnit = payload.weightUnit
             self.defaultFormula = payload.defaultFormula
             self.barbellWeight = payload.barbellWeight
             self.plateInventory = payload.plateInventory
         }
+    }
+
+    public static func defaultWorkouts() -> [Workout] {
+        let now = Date()
+        let t1 = Int64(now.addingTimeInterval(-2 * 86400).timeIntervalSince1970 * 1000)
+        let t2 = Int64(now.addingTimeInterval(-4 * 86400).timeIntervalSince1970 * 1000)
+
+        let w1 = Workout(
+            id: UUID().uuidString,
+            name: "Push Day",
+            startedAt: t1,
+            finishedAt: t1 + 3600 * 1000,
+            notes: "Felt strong on bench press today.",
+            exercises: [
+                WorkoutExercise(
+                    exerciseId: "bench_press",
+                    position: 1,
+                    sets: [
+                        WorkoutSet(position: 1, weightKg: 80.0, reps: 8, type: .normal, completed: true),
+                        WorkoutSet(position: 2, weightKg: 85.0, reps: 6, type: .normal, completed: true),
+                        WorkoutSet(position: 3, weightKg: 90.0, reps: 5, type: .normal, completed: true)
+                    ]
+                ),
+                WorkoutExercise(
+                    exerciseId: "overhead_press",
+                    position: 2,
+                    sets: [
+                        WorkoutSet(position: 1, weightKg: 50.0, reps: 8, type: .normal, completed: true),
+                        WorkoutSet(position: 2, weightKg: 55.0, reps: 6, type: .normal, completed: true)
+                    ]
+                )
+            ]
+        )
+
+        let w2 = Workout(
+            id: UUID().uuidString,
+            name: "Leg Day",
+            startedAt: t2,
+            finishedAt: t2 + 4200 * 1000,
+            notes: "Deep squats, new rep PR.",
+            exercises: [
+                WorkoutExercise(
+                    exerciseId: "squat",
+                    position: 1,
+                    sets: [
+                        WorkoutSet(position: 1, weightKg: 100.0, reps: 8, type: .normal, completed: true),
+                        WorkoutSet(position: 2, weightKg: 110.0, reps: 6, type: .normal, completed: true),
+                        WorkoutSet(position: 3, weightKg: 120.0, reps: 5, type: .normal, completed: true)
+                    ]
+                )
+            ]
+        )
+        return [w1, w2]
     }
 
     public func save() {
