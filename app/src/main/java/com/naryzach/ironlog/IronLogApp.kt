@@ -39,6 +39,7 @@ class AppContainer(context: Context) {
     )
     val backups = BackupManager(context, dataManager, settings, secrets)
     val restTimer = RestTimer(context, appScope)
+    val wearSync = com.naryzach.ironlog.wear.WearSyncManager(context, this)
 }
 
 class IronLogApp : Application(), ImageLoaderFactory {
@@ -56,6 +57,7 @@ class IronLogApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        container.wearSync.start()
         container.appScope.launch {
             container.exercises.syncBuiltIns()
             container.backups.applySchedule(container.settings.currentBackup())

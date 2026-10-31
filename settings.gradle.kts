@@ -24,3 +24,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "IronLog"
 include(":app")
+include(":wear")

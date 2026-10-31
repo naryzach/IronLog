@@ -1,0 +1,45 @@
+package com.naryzach.ironlog.wear.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.naryzach.ironlog.wear.ui.theme.IronLogWearTheme
+
+@Composable
+fun WearFocusApp(
+    viewModel: WearFocusViewModel = viewModel(),
+) {
+    val state by viewModel.workoutState.collectAsState()
+    val remainingSec by viewModel.localRemainingSeconds.collectAsState()
+    val heartRate by viewModel.heartRateManager.heartRate.collectAsState()
+
+    IronLogWearTheme {
+        when {
+            !state.hasActiveWorkout || state.isAllDone -> {
+                WearIdleScreen(
+                    isAllDone = state.isAllDone,
+                    heartRate = heartRate,
+                )
+            }
+            state.isResting -> {
+                WearRestScreen(
+                    state = state,
+                    remainingSeconds = remainingSec,
+                    heartRate = heartRate,
+                    onAdjustRest = { viewModel.adjustRest(it) },
+                    onSkipRest = { viewModel.skipRest() },
+                )
+            }
+            else -> {
+                WearFocusScreen(
+                    state = state,
+                    heartRate = heartRate,
+                    onAdjustWeight = { viewModel.adjustWeight(it) },
+                    onAdjustReps = { viewModel.adjustReps(it) },
+                    onCompleteSet = { viewModel.completeSet() },
+                )
+            }
+        }
+    }
+}

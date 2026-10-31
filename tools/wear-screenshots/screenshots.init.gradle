@@ -1,0 +1,16 @@
+// Gradle init script (use with -I): adds HarnessReceiver.kt and its manifest overlay to the :wear DEBUG variant, so the
+// watch can be fed invented workout data for store screenshots. Nothing in the project's own files is edited, and
+// release builds never see it.
+def harnessDir = buildscript.sourceFile.parentFile.absolutePath.replace('\\', '/')
+
+allprojects {
+    afterEvaluate { p ->
+        if (p.path == ':wear') {
+            p.android.sourceSets.getByName('debug') {
+                // AGP 9's built-in Kotlin compiles .kt from the kotlin source set, not from java
+                kotlin.srcDir(harnessDir)   // only HarnessReceiver.kt lives here
+                manifest.srcFile(harnessDir + '/AndroidManifest.xml')
+            }
+        }
+    }
+}

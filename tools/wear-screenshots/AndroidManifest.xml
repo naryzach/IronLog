@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Overlay for the :wear DEBUG variant only, attached by screenshots.init.gradle. Not part of the app. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name="com.naryzach.ironlog.wear.HarnessReceiver"
+            android:exported="true" />
+    </application>
+</manifest>

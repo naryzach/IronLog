@@ -11,6 +11,8 @@
 *.aab
 /app/build
 /app/release
+/wear/build
+/wear/release
 *.jks
 *.keystore
 

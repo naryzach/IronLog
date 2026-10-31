@@ -40,6 +40,12 @@ SEE YOUR PROGRESS
 • Weekly volume, streaks and a muscle-balance heat map.
 • A full summary of every workout you have done.
 
+ON YOUR WRIST (WEAR OS)
+• The watch app shows your next set with big weight and reps buttons and a Done button, so you can log between sets without taking your phone out.
+• A rest countdown with -15, +15 and skip, and a buzz on your wrist when the rest is over.
+• Live heart rate on the watch while the app is open. It stays on the watch and is not saved or sent anywhere.
+• The watch follows the workout running on your phone, so it needs the IronLog phone app.
+
 YOUR DATA IS YOURS
 • Everything lives on your phone. Export to JSON or CSV, import from Strong and other apps, or back up to your own cloud folder or NAS (WebDAV).
 • No account. No ads. No analytics.
@@ -63,9 +69,14 @@ YOUR DATA IS YOURS
 | App icon | `store/graphics/icon-512.png` | 512 x 512 |
 | Feature graphic | `store/graphics/feature-graphic-1024x500.png` | 1024 x 500 |
 | Phone screenshots (2 to 8) | `store/screenshots/1-today.png` ... `6-stats.png` | 1080 x 2160 |
+| Wear OS screenshots (1 to 8) | `store/screenshots/wear/1-set.png` ... `6-idle.png` | 454 x 454 (1:1, 24-bit PNG) |
 
-The screenshots show invented training data, not anyone's real history.
+The screenshots show invented training data, not anyone's real history. The Wear OS ones are plain 1:1 captures of the watch screen with no device frame, text or background added, which is what Play asks for (at least 384 x 384, no transparency). They are made by `tools/wear-screenshots/` (see its README) and can be regenerated whenever the watch screens change. The icon and feature graphic above are shared with the Wear OS release; Play has no separate watch versions of them.
 
 ## Closed-testing release notes (500 chars max, per language)
 
 First test build. Please try: starting a workout from a routine, logging sets (tap last time's numbers to copy them), supersets, the Simple/Detailed routine editor, the workout notification (Complete set), and Import & export. Tell me what felt slow, confusing or wrong.
+
+### Wear OS release notes (500 chars max)
+
+First watch test build. You need the IronLog phone app too. Please try: starting a workout on your phone, then logging sets, changing weight and reps, and skipping or adjusting the rest from your watch; the buzz when a rest ends; and the heart rate on screen (the watch asks for permission the first time). Tell me if the watch ever shows an old set or lags behind the phone.

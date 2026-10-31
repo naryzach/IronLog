@@ -24,8 +24,8 @@ android {
         minSdk = 26
         // Google Play requires new apps and updates to target Android 16 (API 36) from 31 Aug 2026.
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.2.0"
+        versionCode = 5
+        versionName = "1.2.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -98,6 +98,8 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
+    implementation(libs.play.services.wearable)
+    implementation(libs.androidx.fragment)
     implementation(libs.coil.compose)
     implementation(libs.coil.gif)
 
