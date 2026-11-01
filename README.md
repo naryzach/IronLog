@@ -4,9 +4,18 @@ An Android workout tracker: build workouts, log weight and reps, see how to load
 
 Kotlin, Jetpack Compose (Material 3), Room, DataStore, WorkManager, OkHttp. No account, no ads, no analytics: everything lives on your phone unless you set up a backup.
 
+<p>
+  <img src="docs/play-store/screenshots/1-today.png" alt="Today tab" width="200">
+  <img src="docs/play-store/screenshots/2-workout.png" alt="Logging a workout" width="200">
+  <img src="docs/play-store/screenshots/3-exercise-demo.png" alt="Exercise demo" width="200">
+  <img src="docs/play-store/screenshots/4-exercise-history.png" alt="Exercise history" width="200">
+  <img src="docs/play-store/screenshots/5-history.png" alt="Workout history" width="200">
+  <img src="docs/play-store/screenshots/6-stats.png" alt="Stats" width="200">
+</p>
+
 ## Features
 
-| | |
+| Feature | What it does |
 |---|---|
 | **Exercise library** | About 900 built-in exercises: 70 hand-written ones with step-by-step instructions and tips, plus ~830 more from the open free-exercise-db dataset (muscles, equipment, instructions; see Credits). Every name follows one convention: the movement on top and the equipment on the line underneath ("Leg Press" / Machine), whether it came from Strong ("Leg Press (Machine)") or the library ("Machine Leg Press"); the stored name is never touched. Search by any words of the name, equipment or muscle, filter by muscle or equipment, create your own, star favourites, hide ones you never use. Your own and imported exercises are kept and enriched when they match a library entry. |
 | **Cartoon demos** | About 95% of the non-timed exercises have a looping cartoon animation, drawn from 113 movement patterns (squats, presses, rows, curls, olympic lifts, kettlebell work, core, plyometrics, 15 stretches...). Each is picked by an ordered set of name/equipment/muscle rules (`AnimationMatcher`), so a "Lat Pushdown" gets the cable pushdown and an "Incline Dumbbell Curl" gets the curl. 57 of them also have a **front view**: flip between Side and Front above the animation. Lying and bench movements (bench press, crunches, floor work) are side-view only, and foam rolling, cardio machines and a few odd gadgets have no demo. Attach your own GIF, image or video to any exercise (copied into the app and included in backups), or paste a link. |
@@ -27,6 +36,8 @@ Kotlin, Jetpack Compose (Material 3), Room, DataStore, WorkManager, OkHttp. No a
 
 Needs the Android SDK (platform 36) and JDK 17 or newer; the repo includes the Gradle wrapper (Gradle 9.6, Android Gradle Plugin 9.4, Kotlin 2.2). The application id is `com.naryzach.ironlog`.
 
+On Linux or macOS use `sh ./gradlew` in place of `gradlew.bat`.
+
 ```
 gradlew.bat :app:assembleDebug        # APK: app/build/outputs/apk/debug/app-debug.apk
 gradlew.bat :app:testDebugUnitTest    # 158 unit tests
@@ -41,7 +52,7 @@ Release builds are signed with the Play upload key described by `keystore.proper
 
 ## Publishing
 
-`store/` holds everything for a Play Store listing: `listing.md` (title and descriptions), `PRIVACY.md` (privacy policy text), `RELEASE.md` (step-by-step closed-testing checklist, declarations and answers), `graphics/` (icon and feature graphic) and `screenshots/` (made from invented demo data; `screenshots/wear/` holds the watch ones, which `tools/wear-screenshots/` regenerates from a Wear OS emulator).
+`store/` holds everything for a Play Store listing: `listing.md` (title and descriptions), `PRIVACY.md` (privacy policy text), `RELEASE.md` (step-by-step closed-testing checklist, declarations and answers), `graphics/` (icon and feature graphic) and `screenshots/` (made from invented demo data; the same phone set is in `docs/play-store/screenshots/`, which this page uses; `screenshots/wear/` holds the watch ones, which `tools/wear-screenshots/` regenerates from a Wear OS emulator).
 
 ## Setting up backup
 
@@ -70,4 +81,3 @@ The extra exercises (names, muscles, equipment, instructions) come from [free-ex
 
 - Direct Google Drive API sign-in and SMB/SFTP backup (the folder picker and WebDAV cover these in practice).
 - Cardio (distance/time) tracking, body-weight and measurements log, supersets inside saved routines (they work in workouts).
-- The rest timer only vibrates while the app is open; there is no background notification yet.
