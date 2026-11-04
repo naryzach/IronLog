@@ -130,11 +130,12 @@ fun FocusView(
         Column(modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Icon(Icons.Filled.Check, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
             Text("All sets done", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
-            Text("Add another set or finish the workout.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Add another set, an exercise, or finish the workout.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                entries.lastOrNull()?.let { last -> OutlinedButton({ onAddSet(last.entry.id) }) { Text("Add a set") } }
-                Button(onFinish) { Text("Finish workout") }
+                entries.lastOrNull()?.let { last -> OutlinedButton({ onAddSet(last.entry.id) }) { Text("Add set") } }
+                OutlinedButton(onAddExercise) { Text("Add exercise") }
             }
+            Button(onFinish, modifier = Modifier.padding(top = 12.dp)) { Text("Finish workout") }
         }
         return
     }
