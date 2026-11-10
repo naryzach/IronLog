@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.naryzach.ironlog.data.formatWeight
+import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -42,7 +43,7 @@ import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.pow
 
-data class ChartPoint(val label: String, val value: Double, val detail: String? = null)
+data class ChartPoint(val label: String, val value: Double, val detail: String? = null, val date: LocalDate? = null)
 
 /** "Nice" axis maximum (1, 2, 2.5, 5 x 10^n) so gridline labels are round numbers. */
 internal fun niceCeil(value: Double): Double {
@@ -135,10 +136,40 @@ fun LineChart(
     val lo = max(0.0, floor((minV - span * 0.15) / niceStep(span)) * niceStep(span))
     val hi = ceil((maxV + span * 0.15) / niceStep(span)) * niceStep(span)
 
-    val animatedIndex by animateFloatAsState(
-        targetValue = safeSelected.toFloat(),
+    val xFractions = remember(points) {
+        if (points.size <= 1) {
+            listOf(0.5f)
+        } else if (points.any { it.date == null }) {
+            points.indices.map { it.toFloat() / points.lastIndex }
+        } else {
+            val dates = points.map { it.date!! }
+            val countsOnDate = dates.groupingBy { it }.eachCount()
+            val seenOnDate = HashMap<LocalDate, Int>()
+            val adjustedDays = dates.map { d ->
+                val total = countsOnDate[d] ?: 1
+                val seen = seenOnDate.getOrDefault(d, 0)
+                seenOnDate[d] = seen + 1
+                if (total > 1) {
+                    d.toEpochDay().toDouble() + (seen.toDouble() / total) * 0.5
+                } else {
+                    d.toEpochDay().toDouble()
+                }
+            }
+            val minDay = adjustedDays.minOrNull() ?: 0.0
+            val maxDay = adjustedDays.maxOrNull() ?: 0.0
+            val span = maxDay - minDay
+            if (span <= 0.0) {
+                points.indices.map { it.toFloat() / points.lastIndex }
+            } else {
+                adjustedDays.map { ((it - minDay) / span).toFloat().coerceIn(0f, 1f) }
+            }
+        }
+    }
+
+    val animatedFraction by animateFloatAsState(
+        targetValue = xFractions.getOrElse(safeSelected) { 0.5f },
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
-        label = "chartIndex",
+        label = "chartFraction",
     )
     val animatedValue by animateFloatAsState(
         targetValue = points[safeSelected].value.toFloat(),
@@ -147,9 +178,18 @@ fun LineChart(
     )
 
     fun pickIndex(xPx: Float, widthPx: Int, leftPx: Float, rightPx: Float): Int {
-        val w = widthPx - leftPx - rightPx
-        val step = if (points.size > 1) w / points.lastIndex else 0f
-        return if (step <= 0f) 0 else ((xPx - leftPx) / step + 0.5f).toInt().coerceIn(0, points.lastIndex)
+        val w = (widthPx - leftPx - rightPx).coerceAtLeast(1f)
+        var closestIdx = 0
+        var closestDist = Float.MAX_VALUE
+        for (i in points.indices) {
+            val px = leftPx + w * xFractions.getOrElse(i) { 0.5f }
+            val dist = abs(px - xPx)
+            if (dist < closestDist) {
+                closestDist = dist
+                closestIdx = i
+            }
+        }
+        return closestIdx
     }
 
     Canvas(
@@ -181,7 +221,7 @@ fun LineChart(
         val w = size.width - left - right
         val h = size.height - top - bottom
         val style = TextStyle(fontSize = 10.sp, color = textColor)
-        fun x(i: Float) = if (points.size > 1) left + w * (i / points.lastIndex) else left + w / 2
+        fun x(i: Int) = left + w * xFractions.getOrElse(i) { 0.5f }
         fun y(v: Double) = (top + h * (1 - (v - lo) / (hi - lo))).toFloat()
 
         // gridlines on round numbers (multiples of a 1 / 2 / 2.5 / 5 x 10^n step), not thirds of an odd range
@@ -202,16 +242,16 @@ fun LineChart(
         }
 
         val path = Path()
-        points.forEachIndexed { i, p -> if (i == 0) path.moveTo(x(i.toFloat()), y(p.value)) else path.lineTo(x(i.toFloat()), y(p.value)) }
+        points.forEachIndexed { i, p -> if (i == 0) path.moveTo(x(i), y(p.value)) else path.lineTo(x(i), y(p.value)) }
         drawPath(path, lineColor, style = Stroke(if (points.size > 80) 2.dp.toPx() else 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         if (points.size <= 50) {
             val dotRadius = if (points.size > 25) 2.2.dp.toPx() else 3.dp.toPx()
             points.forEachIndexed { i, p ->
-                if (i != safeSelected) drawCircle(lineColor, dotRadius, Offset(x(i.toFloat()), y(p.value)))
+                if (i != safeSelected) drawCircle(lineColor, dotRadius, Offset(x(i), y(p.value)))
             }
         }
         val sel = points[safeSelected]
-        val sx = x(animatedIndex.coerceIn(0f, points.lastIndex.toFloat()))
+        val sx = left + w * animatedFraction
         val sy = y(animatedValue.toDouble())
         drawLine(lineColor.copy(alpha = 0.35f), Offset(sx, top), Offset(sx, top + h), 1.dp.toPx())
         drawCircle(lineColor.copy(alpha = 0.24f), 8.dp.toPx(), Offset(sx, sy))

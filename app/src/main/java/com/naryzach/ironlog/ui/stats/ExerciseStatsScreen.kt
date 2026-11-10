@@ -134,7 +134,7 @@ fun ExerciseHistoryList(
     }
     // derived numbers (est. 1RM, unit conversions) are shown to one decimal; plot all sessions in the selected timeframe
     val points = stats.sessions.mapNotNull { s ->
-        value(s)?.let { ChartPoint(Fmt.shortDayYear(s.date), Math.round(it * 10) / 10.0, detail(s)) }
+        value(s)?.let { ChartPoint(Fmt.shortDayYear(s.date), Math.round(it * 10) / 10.0, detail(s), date = s.date) }
     }
     val suffix = when (metric) { Metric.REPS -> ""; Metric.TIME -> "s"; else -> " ${unit.label}" }
 
