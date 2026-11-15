@@ -87,7 +87,7 @@ fun ExerciseHistoryList(
     val records by c.workouts.setRecords.collectAsStateWithLifecycle(initialValue = emptyList())
     val settings by c.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
     // the timeframe narrows everything on this tab (tiles, chart, rep records, sessions); it is remembered per exercise
-    val (timeframe, setTimeframe) = rememberTimeframe("exercise-${ex.id}")
+    val (timeframe, setTimeframe) = rememberTimeframe("exercise-${ex.id}", unified = settings.unifiedExerciseTimeframe)
     val zone = remember { ZoneId.systemDefault() }
     val formula = settings.oneRmFormula
     val ever = remember(records, ex.id, formula) { Analytics.exerciseStats(records, ex.id, zone, formula) }

@@ -99,6 +99,7 @@ class WorkoutViewModel(private val c: AppContainer, val workoutId: String) : Vie
     fun moveEntry(entryId: String, delta: Int) = viewModelScope.launch { c.workouts.moveEntry(workoutId, entryId, delta) }
     fun reorderEntries(orderedEntryIds: List<String>) = viewModelScope.launch { c.workouts.reorderEntries(workoutId, orderedEntryIds) }
     fun addSet(entryId: String) = viewModelScope.launch { c.workouts.addSet(entryId) }
+    fun addWarmup(entryId: String) = viewModelScope.launch { c.workouts.addWarmup(entryId) }
     fun updateSet(set: SetEntity) = viewModelScope.launch { c.workouts.updateSet(set) }
     fun deleteSet(setId: String) = viewModelScope.launch { c.workouts.deleteSet(setId) }
     /** Puts back a set that was just deleted (the undo of a swipe). */

@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Remove
@@ -34,6 +35,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.LocalTextStyle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.naryzach.ironlog.RestState
+import com.naryzach.ironlog.data.SetType
 import com.naryzach.ironlog.data.TrackType
 import com.naryzach.ironlog.data.WeightUnit
 import com.naryzach.ironlog.data.db.ExerciseEntity
@@ -74,14 +78,16 @@ fun FocusView(
     exercises: Map<String, ExerciseEntity>,
     previous: Map<String, List<SetEntity>>,
     settings: AppSettings,
-    rest: RestState?,
+    rest: RestState? = null,
     onChange: (SetEntity) -> Unit,
     onDone: (WorkoutExerciseFull, SetEntity) -> Unit,
     onAddSet: (String) -> Unit,
+    onAddWarmup: (String) -> Unit = {},
     onReplace: (String) -> Unit = {},
     onPlates: (entryId: String, setId: String) -> Unit,
     onOpenExercise: (String) -> Unit = {},
     onAddExercise: () -> Unit = {},
+    onOneRmCalculator: () -> Unit = {},
     onFinish: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -94,19 +100,26 @@ fun FocusView(
     val run = current?.let { Supersets.runOf(entries, it.entry.id) }
     val unit = settings.unit
     val c = container()
+    val timerRest by c.restTimer.state.collectAsStateWithLifecycle()
+    val activeRest = rest ?: timerRest
 
     // ---- rest countdown takes over the screen ------------------------------------------------
-    if (rest != null) {
+    if (activeRest != null) {
         val next = current?.orderedSets?.firstOrNull { !it.completed }
         val nextEx = current?.let { exercises[it.entry.exerciseId] }
         Column(modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Text("Rest", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Box(Modifier.padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(
-                    progress = { (rest.remainingSeconds.toFloat() / rest.totalSeconds.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                    progress = { (activeRest.remainingSeconds.toFloat() / activeRest.totalSeconds.coerceAtLeast(1)).coerceIn(0f, 1f) },
                     modifier = Modifier.size(230.dp), strokeWidth = 10.dp, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 )
-                Text(Fmt.duration(rest.remainingSeconds * 1000L), fontSize = 54.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    Fmt.duration(activeRest.remainingSeconds * 1000L),
+                    fontSize = 54.sp,
+                    fontWeight = FontWeight.Bold,
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                )
             }
             if (next != null && nextEx != null && current != null) {
                 Text("Up next", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -144,12 +157,13 @@ fun FocusView(
     val exercise = exercises[current.entry.exerciseId]
     val ordered = current.orderedSets
     val set = ordered.first { !it.completed }
-    val setNumber = ordered.indexOf(set) + 1
+    val setIndex = ordered.indexOf(set)
+    val setNumber = setIndex + 1
     val prevSets = previous[current.entry.id].orEmpty()
-    val prev = prevSets.getOrNull(setNumber - 1) ?: prevSets.lastOrNull()
+    val prev = SetFill.previousSet(setIndex, ordered, prevSets)
     val track = exercise?.trackType ?: TrackType.WEIGHT_REPS
     // a set you have not touched shows what you did last time (faint) and takes it when you press Done
-    val shown = SetFill.fill(set, SetFill.placeholder(setNumber - 1, ordered, prevSets), track)
+    val shown = SetFill.fill(set, SetFill.placeholder(setIndex, ordered, prevSets), track)
     val weightSuggested = set.weightKg == 0.0 && shown.weightKg != 0.0
     val repsSuggested = (if (track == TrackType.DURATION) set.durationSec == 0 && shown.durationSec != 0 else set.reps == 0 && shown.reps != 0)
     val canPlates = exercise != null && supportsPlateView(exercise)
@@ -196,9 +210,31 @@ fun FocusView(
                 current.entry.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, modifier = Modifier.padding(vertical = 2.dp),
             )
+            val setTypeLabel = when (set.type) {
+                SetType.WARMUP -> {
+                    val wIdx = ordered.take(setIndex + 1).count { it.type == SetType.WARMUP }
+                    val wTotal = ordered.count { it.type == SetType.WARMUP }
+                    "Warm-up set ($wIdx of $wTotal)"
+                }
+                SetType.DROP -> "Drop set"
+                SetType.FAILURE -> "To failure"
+                SetType.NORMAL -> {
+                    val workIdx = ordered.take(setIndex + 1).count { it.type != SetType.WARMUP }
+                    val totalWork = ordered.count { it.type != SetType.WARMUP }
+                    "Set $workIdx of $totalWork"
+                }
+            }
             Text(
-                "Set $setNumber of ${ordered.size}",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+                setTypeLabel,
+                style = MaterialTheme.typography.bodyMedium,
+                color = when (set.type) {
+                    SetType.WARMUP -> MaterialTheme.colorScheme.tertiary
+                    SetType.DROP -> MaterialTheme.colorScheme.secondary
+                    SetType.FAILURE -> MaterialTheme.colorScheme.error
+                    SetType.NORMAL -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                fontWeight = if (set.type != SetType.NORMAL) FontWeight.SemiBold else FontWeight.Normal,
+                textAlign = TextAlign.Center,
             )
             if (prev != null) TextButton({ onChange(SetFill.take(set, prev, track)) }) {
                 Text("Last time ${describeSet(prev, exercise, unit)} · tap to use")
@@ -242,9 +278,14 @@ fun FocusView(
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton({ onAddWarmup(current.entry.id) }) { Text("Add warm-up") }
             TextButton({ onAddSet(current.entry.id) }) { Text("Add a set") }
             TextButton({ onReplace(current.entry.id) }) { Text("Replace exercise") }
             TextButton(onAddExercise) { Text("Add exercise") }
+        }
+        OutlinedButton(onClick = onOneRmCalculator, Modifier.fillMaxWidth()) {
+            Icon(Icons.Filled.Calculate, null)
+            Text("1RM calculator", Modifier.padding(start = 6.dp))
         }
         Spacer(Modifier.height(80.dp))
     }
@@ -268,10 +309,19 @@ fun FocusView(
     }
 }
 
-private fun describeSet(s: SetEntity, ex: ExerciseEntity?, unit: WeightUnit): String = when {
-    ex?.trackType == TrackType.DURATION -> "${s.durationSec}s"
-    ex?.trackType == TrackType.BODYWEIGHT_REPS && s.weightKg == 0.0 -> "BW × ${s.reps}"
-    else -> "${formatWeight(unit.fromKg(s.weightKg))} ${unit.label} × ${s.reps}"
+private fun describeSet(s: SetEntity, ex: ExerciseEntity?, unit: WeightUnit): String {
+    val prefix = when (s.type) {
+        SetType.WARMUP -> "W: "
+        SetType.DROP -> "D: "
+        SetType.FAILURE -> "F: "
+        SetType.NORMAL -> ""
+    }
+    val body = when {
+        ex?.trackType == TrackType.DURATION -> "${s.durationSec}s"
+        ex?.trackType == TrackType.BODYWEIGHT_REPS && s.weightKg == 0.0 -> "BW × ${s.reps}"
+        else -> "${formatWeight(unit.fromKg(s.weightKg))} ${unit.label} × ${s.reps}"
+    }
+    return "$prefix$body"
 }
 
 @Composable

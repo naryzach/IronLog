@@ -48,7 +48,7 @@ object ExerciseGuesser {
         Rule("""jump rope|rope jumping""") { ExerciseGuess(animationKey = "jump_rope", timed = true) },
         Rule("""running|jog|treadmill|walking(?! lunge)""") { ExerciseGuess(animationKey = "high_knees", timed = true) },
         Rule("""stair|step.?mill""") { ExerciseGuess(animationKey = "step_up", timed = true) },
-        Rule("""stretch""") { ExerciseGuess(animationKey = "hamstring_stretch", timed = true) },
+        Rule("""stretch|mobility|yoga|flexibility""") { ExerciseGuess(animationKey = "hamstring_stretch", timed = true) },
         Rule("""row boats""") { ExerciseGuess(listOf(ABS), listOf(OBLIQUES), animationKey = "lying_leg_raise") },
         Rule("""hanging stationary""") { ExerciseGuess(listOf(FOREARMS, LATS), listOf(UPPER_BACK), animationKey = "pull_up", timed = true) },
         Rule("""swim|elliptical""") { ExerciseGuess(timed = true) },

@@ -40,6 +40,11 @@ class SettingsRepository(private val context: Context) {
         val historyCompact = booleanPreferencesKey("history_compact")
         val exerciseTab = intPreferencesKey("exercise_tab")
         val confirmFinish = booleanPreferencesKey("confirm_finish_workout")
+        val unifiedTimeframe = booleanPreferencesKey("unified_exercise_timeframe")
+        val countSecondaryHalf = booleanPreferencesKey("count_secondary_muscles_half")
+        val enabledPrograms = stringPreferencesKey("enabled_programs")
+        val trainingMaxes = stringPreferencesKey("training_max_kg")
+        val fiveThreeOneWeek = intPreferencesKey("five_three_one_week")
         fun color(slot: ColorSlot) = longPreferencesKey("color_${slot.name.lowercase()}")
 
         fun bar(u: WeightUnit, kind: String) = doublePreferencesKey("bar_${kind}_${u.name}")
@@ -95,6 +100,11 @@ class SettingsRepository(private val context: Context) {
             historyCompact = this[K.historyCompact] ?: false,
             exerciseTab = (this[K.exerciseTab] ?: 0).coerceIn(0, 2),
             confirmFinishWorkout = this[K.confirmFinish] ?: true,
+            unifiedExerciseTimeframe = this[K.unifiedTimeframe] ?: false,
+            countSecondaryMusclesHalf = this[K.countSecondaryHalf] ?: true,
+            enabledPrograms = this[K.enabledPrograms]?.split(',')?.filter { it.isNotBlank() }?.toSet() ?: emptySet(),
+            trainingMaxKg = this[K.trainingMaxes]?.let(::decodeTrainingMaxes) ?: emptyMap(),
+            fiveThreeOneWeek = (this[K.fiveThreeOneWeek] ?: 1).coerceIn(1, 4),
             background = this[K.background]?.let { n -> BackgroundStyle.entries.firstOrNull { it.name == n } } ?: BackgroundStyle.CLEAN,
             colors = ColorSlot.entries.mapNotNull { slot -> this[K.color(slot)]?.let { slot to it } }.toMap(),
             plateColors = this[K.plateColors(unit)]?.let(::decodePlateColors) ?: emptyMap(),
@@ -137,6 +147,18 @@ class SettingsRepository(private val context: Context) {
     suspend fun setHistoryCompact(on: Boolean) = store.edit { it[K.historyCompact] = on }
     suspend fun setExerciseTab(tab: Int) = store.edit { it[K.exerciseTab] = tab.coerceIn(0, 2) }
     suspend fun setConfirmFinishWorkout(on: Boolean) = store.edit { it[K.confirmFinish] = on }
+    suspend fun setUnifiedExerciseTimeframe(on: Boolean) = store.edit { it[K.unifiedTimeframe] = on }
+    suspend fun setCountSecondaryMusclesHalf(on: Boolean) = store.edit { it[K.countSecondaryHalf] = on }
+    suspend fun setEnabledPrograms(ids: Set<String>) = store.edit { it[K.enabledPrograms] = ids.sorted().joinToString(",") }
+    suspend fun setTrainingMaxKg(exerciseId: String, kg: Double) = store.edit { prefs ->
+        val current = prefs[K.trainingMaxes]?.let(::decodeTrainingMaxes).orEmpty().toMutableMap()
+        if (kg > 0.0) current[exerciseId] = kg else current.remove(exerciseId)
+        prefs[K.trainingMaxes] = encodeTrainingMaxes(current)
+    }
+    suspend fun setAllTrainingMaxesKg(maxes: Map<String, Double>) = store.edit {
+        it[K.trainingMaxes] = encodeTrainingMaxes(maxes.filterValues { v -> v > 0.0 })
+    }
+    suspend fun setFiveThreeOneWeek(week: Int) = store.edit { it[K.fiveThreeOneWeek] = week.coerceIn(1, 4) }
     suspend fun setBackground(style: BackgroundStyle) = store.edit { it[K.background] = style.name }
     suspend fun setColor(slot: ColorSlot, argb: Long) = store.edit { it[K.color(slot)] = argb }
     suspend fun resetColors() = store.edit { prefs -> ColorSlot.entries.forEach { prefs.remove(K.color(it)) } }
@@ -255,6 +277,17 @@ class SettingsRepository(private val context: Context) {
                 val w = bits.getOrNull(0)?.toDoubleOrNull()
                 val c = bits.getOrNull(1)?.toIntOrNull()
                 if (w != null && c != null && w > 0 && c > 0) w to c else null
+            }.toMap()
+
+        fun encodeTrainingMaxes(maxes: Map<String, Double>): String =
+            maxes.entries.sortedBy { it.key }.joinToString(";") { "${it.key}:${it.value}" }
+
+        fun decodeTrainingMaxes(text: String): Map<String, Double> =
+            text.split(';').mapNotNull { part ->
+                val bits = part.split(':')
+                val id = bits.getOrNull(0)?.trim().orEmpty()
+                val kg = bits.getOrNull(1)?.toDoubleOrNull()
+                if (id.isNotEmpty() && kg != null && kg > 0.0) id to kg else null
             }.toMap()
     }
 }

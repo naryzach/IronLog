@@ -7,6 +7,7 @@ import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import com.naryzach.ironlog.AppContainer
 import com.naryzach.ironlog.RestState
+import com.naryzach.ironlog.data.SetType
 import com.naryzach.ironlog.data.TrackType
 import com.naryzach.ironlog.data.WeightUnit
 import com.naryzach.ironlog.data.db.WorkoutFull
@@ -138,7 +139,7 @@ class WearSyncManager(
                 val ordered = next.entry.orderedSets
                 val track = exercise?.trackType ?: TrackType.WEIGHT_REPS
                 val suggestion = SetFill.fill(next.set, SetFill.placeholder(next.index, ordered, previous), track)
-                val prevSet = previous.getOrNull(next.index) ?: previous.lastOrNull()
+                val prevSet = SetFill.previousSet(next.index, ordered, previous)
                 val prevSummary = prevSet?.let {
                     if (track == TrackType.DURATION) "${it.durationSec}s"
                     else if (track == TrackType.BODYWEIGHT_REPS && it.weightKg == 0.0) "BW × ${it.reps}"
@@ -167,6 +168,12 @@ class WearSyncManager(
                         TrackType.BODYWEIGHT_REPS -> "bodyweight_reps"
                         TrackType.DURATION -> "duration"
                         else -> "weight_reps"
+                    },
+                    setType = when (next.set.type) {
+                        SetType.WARMUP -> "warmup"
+                        SetType.DROP -> "drop"
+                        SetType.FAILURE -> "failure"
+                        else -> "normal"
                     },
                     setIndex = next.index,
                     totalSets = next.setCount,

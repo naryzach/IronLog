@@ -22,8 +22,14 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import com.naryzach.ironlog.data.io.RoutineImporter
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -60,6 +66,8 @@ fun DataScreen(onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingImport by remember { mutableStateOf<Uri?>(null) }
+    var showPasteRoutines by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
     var confirmErase by remember { mutableStateOf(false) }
     val today = LocalDate.now().toString()
 
@@ -113,6 +121,20 @@ fun DataScreen(onBack: () -> Unit) {
             Button(onClick = { importPicker.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth()) {
                 Icon(Icons.Filled.Upload, null); Text("Choose a file to import", Modifier.padding(start = 8.dp))
             }
+            OutlinedButton(onClick = { showPasteRoutines = true }, Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.ContentPaste, null)
+                Text("Paste routine JSON (from Claude / screenshots)", Modifier.padding(start = 8.dp))
+            }
+            OutlinedButton(
+                onClick = {
+                    clipboard.setText(AnnotatedString(RoutineImporter.CLAUDE_PROMPT))
+                    message = "Prompt copied" to "Paste this prompt alongside screenshots of your routines into Claude, then copy Claude's JSON reply and tap \"Paste routine JSON\"."
+                },
+                Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.ContentCopy, null)
+                Text("Copy AI screenshot-to-routine prompt", Modifier.padding(start = 8.dp))
+            }
 
             SectionTitle("Danger zone")
             OutlinedButton(onClick = { confirmErase = true }, Modifier.fillMaxWidth()) {
@@ -147,6 +169,27 @@ fun DataScreen(onBack: () -> Unit) {
     }
     message?.let { (title, body) ->
         AlertDialog(onDismissRequest = { message = null }, title = { Text(title) }, text = { Text(body) }, confirmButton = { TextButton({ message = null }) { Text("OK") } })
+    }
+    if (showPasteRoutines) {
+        PasteRoutinesDialog(
+            defaultUnit = settings.unit,
+            onDismiss = { showPasteRoutines = false },
+            onImport = { raw, unit ->
+                showPasteRoutines = false
+                scope.launch {
+                    busy = true
+                    message = try {
+                        val report = c.routineImporter.importText(raw, unit)
+                        val detail = "${report.routines} routine${if (report.routines == 1) "" else "s"} imported (${report.sets} sets" +
+                            (if (report.exercisesCreated > 0) ", ${report.exercisesCreated} new exercises" else "") + ")."
+                        "Routines imported" to detail
+                    } catch (e: Exception) {
+                        "Routine import failed" to (e.message ?: "Unknown error")
+                    }
+                    busy = false
+                }
+            },
+        )
     }
     if (confirmErase) {
         ConfirmDialog(
@@ -206,4 +249,49 @@ fun OptionRow(selected: Boolean, label: String, onClick: () -> Unit) {
         RadioButton(selected, onClick)
         Text(label)
     }
+}
+
+@Composable
+private fun PasteRoutinesDialog(
+    defaultUnit: WeightUnit,
+    onDismiss: () -> Unit,
+    onImport: (String, WeightUnit) -> Unit,
+) {
+    var text by remember { mutableStateOf("") }
+    var unit by remember { mutableStateOf(defaultUnit) }
+    val clipboard = LocalClipboardManager.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Paste routine JSON") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Paste JSON produced from your routine screenshots (supports single routine, arrays, or {\"routines\": [...]}).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text("Routine JSON") },
+                    minLines = 5,
+                    maxLines = 9,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextButton(
+                    onClick = { clipboard.getText()?.text?.let { text = it } },
+                    Modifier.align(Alignment.End),
+                ) { Text("Paste from clipboard") }
+                Text("Default weight unit (if omitted in JSON)", style = MaterialTheme.typography.labelLarge)
+                OptionRow(unit == WeightUnit.KG, "Kilograms (kg)") { unit = WeightUnit.KG }
+                OptionRow(unit == WeightUnit.LB, "Pounds (lb)") { unit = WeightUnit.LB }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onImport(text, unit) }, enabled = text.isNotBlank()) {
+                Text("Import routines")
+            }
+        },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
 }

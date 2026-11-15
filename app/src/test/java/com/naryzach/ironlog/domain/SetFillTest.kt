@@ -75,4 +75,93 @@ class SetFillTest {
         assertFalse(SetFill.isBlank(set(0, sec = 20)))
         assertFalse(SetFill.isBlank(set(0, kg = 5.0)))
     }
+
+    @Test fun `warmup matches previous warmup and working set matches previous working set`() {
+        val previous = listOf(
+            set(0, 20.0, 10, type = SetType.WARMUP, done = true),
+            set(1, 40.0, 8, type = SetType.WARMUP, done = true),
+            set(2, 80.0, 5, type = SetType.NORMAL, done = true),
+            set(3, 85.0, 5, type = SetType.NORMAL, done = true),
+        )
+        // Today has 1 warmup and 2 working sets
+        val sets = listOf(
+            set(0, type = SetType.WARMUP),
+            set(1, type = SetType.NORMAL),
+            set(2, type = SetType.NORMAL),
+        )
+
+        // Warmup 0 matches previous warmup 0 (20kg x 10)
+        val prevWarmup = SetFill.previousSet(0, sets, previous)
+        assertEquals(20.0, prevWarmup!!.weightKg, 0.0)
+        assertEquals(10, prevWarmup.reps)
+        assertEquals(20.0, SetFill.placeholder(0, sets, previous)!!.weightKg, 0.0)
+
+        // Working set 0 (at index 1) matches previous working set 0 (80kg x 5), NOT previous warmup!
+        val prevWork1 = SetFill.previousSet(1, sets, previous)
+        assertEquals(80.0, prevWork1!!.weightKg, 0.0)
+        assertEquals(5, prevWork1.reps)
+        assertEquals(80.0, SetFill.placeholder(1, sets, previous)!!.weightKg, 0.0)
+
+        // Working set 1 (at index 2) matches previous working set 1 (85kg x 5)
+        val prevWork2 = SetFill.previousSet(2, sets, previous)
+        assertEquals(85.0, prevWork2!!.weightKg, 0.0)
+        assertEquals(5, prevWork2.reps)
+    }
+
+    @Test fun `when no warmups were done previously warmup is blank and first working set matches first previous working set`() {
+        // Last time had only working sets (no warmups)
+        val previous = listOf(
+            set(0, 100.0, 5, type = SetType.NORMAL, done = true),
+            set(1, 100.0, 5, type = SetType.NORMAL, done = true),
+        )
+        // Today has a warmup added before the working sets
+        val sets = listOf(
+            set(0, type = SetType.WARMUP),
+            set(1, type = SetType.NORMAL),
+            set(2, type = SetType.NORMAL),
+        )
+
+        // Warmup set has NO previous warmup -> must be null (blank) and placeholder null
+        assertNull(SetFill.previousSet(0, sets, previous))
+        assertNull(SetFill.placeholder(0, sets, previous))
+
+        // First working set (index 1) matches first previous working set (100kg x 5)
+        val prevWork1 = SetFill.previousSet(1, sets, previous)
+        assertEquals(100.0, prevWork1!!.weightKg, 0.0)
+        assertEquals(5, prevWork1.reps)
+        assertEquals(100.0, SetFill.placeholder(1, sets, previous)!!.weightKg, 0.0)
+    }
+
+    @Test fun `extra warmup beyond previous warmup count does not suggest working set numbers`() {
+        val previous = listOf(
+            set(0, 20.0, 10, type = SetType.WARMUP, done = true),
+            set(1, 100.0, 5, type = SetType.NORMAL, done = true),
+        )
+        // Today has 2 warmups
+        val sets = listOf(
+            set(0, 20.0, 10, type = SetType.WARMUP, done = true),
+            set(1, type = SetType.WARMUP),
+            set(2, type = SetType.NORMAL),
+        )
+
+        // Second warmup has no exact previous warmup, but falls back to earlier warmup in today's session
+        assertNull(SetFill.previousSet(1, sets, previous))
+        val ph = SetFill.placeholder(1, sets, previous)
+        assertEquals(20.0, ph!!.weightKg, 0.0) // from earlier warmup, NOT 100kg working set!
+    }
+
+    @Test fun `drop sets and failure sets match corresponding previous type or last working set`() {
+        val previous = listOf(
+            set(0, 80.0, 10, type = SetType.NORMAL, done = true),
+            set(1, 60.0, 12, type = SetType.DROP, done = true),
+            set(2, 50.0, 15, type = SetType.FAILURE, done = true),
+        )
+        val sets = listOf(
+            set(0, type = SetType.NORMAL),
+            set(1, type = SetType.DROP),
+            set(2, type = SetType.FAILURE),
+        )
+        assertEquals(60.0, SetFill.previousSet(1, sets, previous)!!.weightKg, 0.0)
+        assertEquals(50.0, SetFill.previousSet(2, sets, previous)!!.weightKg, 0.0)
+    }
 }

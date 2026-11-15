@@ -8,6 +8,10 @@ import com.naryzach.ironlog.data.db.SetRecord
 import com.naryzach.ironlog.data.db.WorkoutEntity
 import com.naryzach.ironlog.data.db.WorkoutExerciseEntity
 import com.naryzach.ironlog.data.db.WorkoutFull
+import com.naryzach.ironlog.data.settings.AppSettings
+import com.naryzach.ironlog.domain.LoggedLiftSession
+import com.naryzach.ironlog.domain.LoggedSetSnapshot
+import com.naryzach.ironlog.domain.Programs
 import com.naryzach.ironlog.domain.SetFill
 import com.naryzach.ironlog.domain.SetPlan
 import com.naryzach.ironlog.domain.SetStructure
@@ -19,7 +23,11 @@ import java.util.UUID
  * @param sameWorkoutPrevious the "previous" column setting: when on, an exercise's previous numbers come from the
  *   last time you did this same workout (same routine or name), falling back to its last time anywhere.
  */
-class WorkoutRepository(private val db: AppDatabase, private val sameWorkoutPrevious: suspend () -> Boolean = { false }) {
+class WorkoutRepository(
+    private val db: AppDatabase,
+    private val sameWorkoutPrevious: suspend () -> Boolean = { false },
+    private val currentSettings: suspend () -> AppSettings = { AppSettings() },
+) {
     private val dao = db.workoutDao()
     private val exerciseDao = db.exerciseDao()
     private val routineDao = db.routineDao()
@@ -50,14 +58,41 @@ class WorkoutRepository(private val db: AppDatabase, private val sameWorkoutPrev
     suspend fun startFromRoutine(routineId: String): String = db.withTransaction {
         dao.getActive()?.id?.let { return@withTransaction it }
         val routine = routineDao.get(routineId) ?: return@withTransaction startEmpty()
+        val presetMatch = Programs.lookup(routineId)
+        val settingsSnapshot = if (presetMatch != null) currentSettings() else null
         val workoutId = id()
         dao.upsertWorkout(WorkoutEntity(workoutId, routine.routine.name, System.currentTimeMillis(), routineId = routineId))
         routine.orderedItems.forEachIndexed { index, item ->
             val entryId = id()
             dao.upsertEntry(WorkoutExerciseEntity(entryId, workoutId, item.exerciseId, index, item.notes, item.restSeconds))
+            val prev = previousFor(item.exerciseId, workoutId)
+            val dynamicSeeds = if (presetMatch != null && settingsSnapshot != null) {
+                val presetEx = presetMatch.second.exercises.getOrNull(index)
+                    ?.takeIf { it.exerciseId == item.exerciseId }
+                    ?: presetMatch.second.exercises.firstOrNull { it.exerciseId == item.exerciseId }
+                if (presetEx != null) {
+                    val history = dao.recentFinishedForExercise(item.exerciseId, workoutId).map { wf ->
+                        val exSets = wf.orderedEntries
+                            .filter { it.entry.exerciseId == item.exerciseId }
+                            .flatMap { it.orderedSets }
+                            .map { LoggedSetSnapshot(it.type, it.weightKg, it.reps, it.completed) }
+                        LoggedLiftSession(wf.workout.routineId, wf.workout.startedAt, exSets)
+                    }
+                    val prevSnap = prev.map { LoggedSetSnapshot(it.type, it.weightKg, it.reps, it.completed) }
+                    Programs.generateSets(
+                        scheme = presetEx.scheme,
+                        exerciseId = item.exerciseId,
+                        targetSets = item.targetSets,
+                        repsMin = item.repsMin,
+                        settings = settingsSnapshot,
+                        exerciseHistory = history,
+                        previousFallback = prevSnap,
+                    )
+                } else null
+            } else null
             // detailed: exactly the sets the routine spells out; simple: last time's warm-ups plus the working sets,
             // each remembering whether it was a drop set or a failure set
-            val seeds = SetStructure.forRoutine(SetPlan.decode(item.setPlan), item.targetSets, previousFor(item.exerciseId, workoutId))
+            val seeds = dynamicSeeds ?: SetStructure.forRoutine(SetPlan.decode(item.setPlan), item.targetSets, prev)
             dao.upsertSets(seeds.mapIndexed { i, s -> SetEntity(id(), entryId, i, weightKg = s.weightKg, reps = s.reps, type = s.type) })
         }
         workoutId
@@ -222,6 +257,24 @@ class WorkoutRepository(private val db: AppDatabase, private val sameWorkoutPrev
                 weightKg = copy?.weightKg ?: 0.0, reps = copy?.reps ?: if (alreadyDone) 10 else 0, durationSec = copy?.durationSec ?: 0,
                 type = if (last?.type == SetType.WARMUP) SetType.NORMAL else last?.type ?: SetType.NORMAL,
                 completed = alreadyDone, completedAt = if (alreadyDone) System.currentTimeMillis() else null)
+        )
+        setId
+    }
+
+    /** Inserts a new warm-up set right after any existing warm-ups (before the working sets). */
+    suspend fun addWarmup(entryId: String): String = db.withTransaction {
+        val sets = dao.getSets(entryId).sortedBy { it.position }
+        val insertAt = sets.takeWhile { it.type == SetType.WARMUP }.size
+        val shifted = sets.filter { it.position >= insertAt }.map { it.copy(position = it.position + 1) }
+        dao.upsertSets(shifted)
+        val setId = id()
+        dao.upsertSet(
+            SetEntity(
+                id = setId,
+                workoutExerciseId = entryId,
+                position = insertAt,
+                type = SetType.WARMUP,
+            )
         )
         setId
     }

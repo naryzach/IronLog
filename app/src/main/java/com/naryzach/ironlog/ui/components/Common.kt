@@ -192,7 +192,7 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, sub: S
 /** One line of text that shrinks until it fits its width, so a long value is never cut off. */
 @Composable
 fun FitText(text: String, style: TextStyle, modifier: Modifier = Modifier, minSize: TextUnit = 11.sp) {
-    var size by remember(text, style.fontSize) { mutableStateOf(style.fontSize) }
+    var size by remember(style.fontSize) { mutableStateOf(style.fontSize) }
     Text(
         text, modifier, style = style.copy(fontSize = size), maxLines = 1, softWrap = false,
         onTextLayout = { if (it.didOverflowWidth && size > minSize) size = (size.value * 0.92f).sp },

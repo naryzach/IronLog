@@ -201,13 +201,14 @@ private fun DemoTab(ex: ExerciseEntity, startLabel: String, onStart: () -> Unit)
 
 @Composable
 private fun MusclesTab(ex: ExerciseEntity) {
+    val isStretch = ex.id == "stretching" || ex.name.contains("stretch", ignoreCase = true) || com.naryzach.ironlog.ui.figure.FigureAnimations.isStretchAnimation(ex.animationKey)
     LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
         item {
             AppCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest)) {
                 Column(Modifier.padding(16.dp)) {
-                    MuscleMap(Modifier.fillMaxWidth(0.9f).align(Alignment.CenterHorizontally), ex.primaryMuscles.toSet(), ex.secondaryMuscles.toSet())
+                    MuscleMap(Modifier.fillMaxWidth(0.9f).align(Alignment.CenterHorizontally), if (isStretch) emptySet() else ex.primaryMuscles.toSet(), if (isStretch) emptySet() else ex.secondaryMuscles.toSet())
                     Spacer(Modifier.height(8.dp))
-                    MuscleLegend(ex)
+                    MuscleLegend(ex, isStretch)
                 }
             }
         }
@@ -215,9 +216,13 @@ private fun MusclesTab(ex: ExerciseEntity) {
 }
 
 @Composable
-private fun MuscleLegend(ex: ExerciseEntity) {
+private fun MuscleLegend(ex: ExerciseEntity, isStretch: Boolean = false) {
     val extra = MaterialTheme.extra
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (isStretch) {
+            Text("Stretching & mobility exercise · no target muscles recorded.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            return
+        }
         if (ex.primaryMuscles.isNotEmpty()) LegendLine(extra.muscleHot, "Primary", ex.primaryMuscles.joinToString(", ") { it.label })
         if (ex.secondaryMuscles.isNotEmpty()) LegendLine(extra.muscleWarm, "Secondary", ex.secondaryMuscles.joinToString(", ") { it.label })
         if (ex.primaryMuscles.isEmpty() && ex.secondaryMuscles.isEmpty()) {

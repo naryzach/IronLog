@@ -67,7 +67,7 @@ class IoTest {
         val ids = ExerciseSeed.all.map { it.id }
         assertEquals("duplicate exercise ids", ids.size, ids.toSet().size)
         for (e in ExerciseSeed.all) {
-            assertTrue("${e.id} has no primary muscle", e.primaryMuscles.isNotEmpty())
+            assertTrue("${e.id} has no primary muscle", e.primaryMuscles.isNotEmpty() || e.id == "stretching")
             assertTrue("${e.id} has no instructions", e.instructions.isNotBlank())
             assertTrue("${e.id} primary/secondary overlap", e.primaryMuscles.intersect(e.secondaryMuscles.toSet()).isEmpty())
         }
@@ -161,5 +161,14 @@ class IoTest {
             assertEquals(com.naryzach.ironlog.data.backup.BackupException.Kind.AUTH, e.kind)
             assertTrue(e.message!!.contains("password"))
         } finally { server.shutdown() }
+    }
+
+    @Test fun stretchingExerciseHasNoMusclesAndStretchAnimationsHaveNoAccent() {
+        val stretching = ExerciseSeed.all.first { it.id == "stretching" }
+        assertTrue(stretching.primaryMuscles.isEmpty())
+        assertTrue(stretching.secondaryMuscles.isEmpty())
+        for (anim in com.naryzach.ironlog.ui.figure.StretchAnims.all) {
+            assertTrue("Stretch animation ${anim.key} has non-empty accent", anim.accent.isEmpty())
+        }
     }
 }

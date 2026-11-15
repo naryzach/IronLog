@@ -35,7 +35,7 @@ import com.naryzach.ironlog.data.db.ExerciseEntity
 /** The built-in exercise library. Bump [VERSION] whenever this list changes so installs re-sync. */
 object ExerciseSeed {
     /** 3: added plate-loaded and missing equipment variations plus improved Strong exercise matching. */
-    const val VERSION = 6
+    const val VERSION = 7
 
     /** Imported exercises' auto-picked demos and built-in matches were recomputed when upgrading past this version. */
     const val DEMOS_REFRESHED_IN = 6
@@ -530,7 +530,7 @@ object ExerciseSeed {
             "Wear a weighted vest or hold light dumbbells to increase intensity.", TrackType.DURATION),
 
         // ---- Stretches & Mobility --------------------------------------------------------------
-        ex("stretching", "Stretching", BODYWEIGHT, listOf(HAMSTRINGS, LOWER_BACK), listOf(GLUTES, CALVES), "hamstring_stretch",
+        ex("stretching", "Stretching", BODYWEIGHT, emptyList(), emptyList(), "hamstring_stretch",
             "Move slowly into each stretch position until you feel mild tension, never sharp pain.|Hold each position while breathing slowly and deeply for 20-40 seconds.|Do not bounce - sink into the stretch as your muscles relax.|Repeat for major muscle groups on both sides.",
             "Focus on relaxing into the stretch on each exhale.", TrackType.DURATION),
     )

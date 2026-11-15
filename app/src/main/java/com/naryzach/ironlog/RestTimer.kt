@@ -41,7 +41,7 @@ class RestTimer(private val context: Context, private val scope: CoroutineScope)
         endsAt += deltaSeconds * 1000L
         endsAtWall += deltaSeconds * 1000L
         total = (total + deltaSeconds).coerceAtLeast(5)
-        if (endsAt <= SystemClock.elapsedRealtime()) finish() else publish()
+        if (endsAt <= SystemClock.elapsedRealtime()) finish() else run()
     }
 
     fun stop() {
@@ -51,19 +51,23 @@ class RestTimer(private val context: Context, private val scope: CoroutineScope)
 
     private fun run() {
         job?.cancel()
-        publish()
         job = scope.launch {
             while (isActive) {
-                if (SystemClock.elapsedRealtime() >= endsAt) { finish(); break }
-                publish()
-                delay(250)
+                val now = SystemClock.elapsedRealtime()
+                val remMs = endsAt - now
+                if (remMs <= 0L) {
+                    finish()
+                    break
+                }
+                val remainingSec = ceil(remMs / 1000.0).toInt().coerceAtLeast(0)
+                _state.value = RestState(remainingSec, total, endsAtWall)
+
+                // Sleep until the exact millisecond when the next whole second ticks down.
+                // Add 10ms buffer to guarantee elapsedRealtime has crossed into the next second.
+                val msUntilNextSecond = ((remMs - 1L) % 1000L) + 1L
+                delay((msUntilNextSecond + 10L).coerceIn(20L, 1010L))
             }
         }
-    }
-
-    private fun publish() {
-        val remaining = ceil((endsAt - SystemClock.elapsedRealtime()) / 1000.0).toInt().coerceAtLeast(0)
-        _state.value = RestState(remaining, total, endsAtWall)
     }
 
     private fun finish() {

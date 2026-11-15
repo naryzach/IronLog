@@ -20,11 +20,12 @@ Kotlin, Jetpack Compose (Material 3), Room, DataStore, WorkManager, OkHttp. No a
 | **Exercise library** | About 900 built-in exercises: 70 hand-written ones with step-by-step instructions and tips, plus ~830 more from the open free-exercise-db dataset (muscles, equipment, instructions; see Credits). Every name follows one convention: the movement on top and the equipment on the line underneath ("Leg Press" / Machine), whether it came from Strong ("Leg Press (Machine)") or the library ("Machine Leg Press"); the stored name is never touched. Search by any words of the name, equipment or muscle, filter by muscle or equipment, create your own, star favourites, hide ones you never use. Your own and imported exercises are kept and enriched when they match a library entry. |
 | **Cartoon demos** | About 95% of the non-timed exercises have a looping cartoon animation, drawn from 113 movement patterns (squats, presses, rows, curls, olympic lifts, kettlebell work, core, plyometrics, 15 stretches...). Each is picked by an ordered set of name/equipment/muscle rules (`AnimationMatcher`), so a "Lat Pushdown" gets the cable pushdown and an "Incline Dumbbell Curl" gets the curl. 57 of them also have a **front view**: flip between Side and Front above the animation. Lying and bench movements (bench press, crunches, floor work) are side-view only, and foam rolling, cardio machines and a few odd gadgets have no demo. Attach your own GIF, image or video to any exercise (copied into the app and included in backups), or paste a link. |
 | **Muscle maps** | Front and back cartoon body charts highlight primary (red) and secondary (amber) muscles. The Stats tab reuses the chart as a training-load heat map. |
-| **Build workouts** | Routines or an empty workout you fill in as you go. Each routine exercise is **Simple** (sets, a rep range, rest; warm-ups and drop sets are copied from last time) or **Detailed** (every set spelled out: how many warm-ups, any set's type, optional weights and reps, where an empty box means "use last time"); a Simple/Detailed switch on each exercise flips between them without losing the detail. Adding an exercise: tap it in the picker (each row shows a small picture of the movement so you can tell versions apart) and it is added at once; press and hold to pick several, and two or more become a **superset** (done back to back, one rest after each round; link or unlink exercises later from the exercise menu). Sets start empty with last time's weight and reps shown faintly as placeholders: type over them, or tick the set to take them as they are. Tap last time's numbers in the Previous column (or in focus mode) to copy them into the set for real. A new workout remembers the shape of last time: warm-up, drop and failure sets come back marked W, D and F. Swipe a set to the left to delete it (with Undo). The bar-load button appears only while you type the weight, and an RPE picker (6 to 10) only while you type the reps. An exercise note lives in its card (menu > Add note) and shows in the summary. The duration / volume / sets tiles stay pinned to the top as you scroll; long press them to pin or unpin. Optional setting: take "previous" from the last time you did the *same workout* (same routine or name, like Chest day) and fall back to the exercise's last time. Reorder and remove exercises mid-workout, warm-up / drop / failure sets, notes, rest timer with vibration. |
+| **Build workouts** | Routines or an empty workout you fill in as you go. Each routine exercise is **Simple** (sets, a rep range, rest; warm-ups and drop sets are copied from last time) or **Detailed** (every set spelled out: how many warm-ups, any set's type, optional weights and reps, where an empty box means "use last time"); a Simple/Detailed switch on each exercise flips between them without losing the detail. Adding an exercise: tap it in the picker (each row shows a small picture of the movement so you can tell versions apart) and it is added at once; press and hold to pick several, and two or more become a **superset** (done back to back, one rest after each round; link or unlink exercises later from the exercise menu), with a **1RM calculator** right below **Add exercise**. Sets start empty with last time's matching warm-up or working weight and reps shown faintly as placeholders: type over them, or tick the set to take them as they are. Tap last time's numbers in the Previous column (or in focus mode) to copy them into the set for real. A new workout remembers the shape of last time: warm-up, drop and failure sets come back marked W, D and F. Swipe a set to the left to delete it (with Undo). The bar-load button appears only while you type the weight, and an RPE picker (6 to 10) only while you type the reps. An exercise note lives in its card (menu > Add note) and shows in the summary. The duration / volume / sets tiles stay pinned to the top as you scroll; long press them to pin or unpin. Optional settings: take "previous" from the last time you did the *same workout* (same routine or name, like Chest day), and share one **timeframe** across all exercises. Reorder and remove exercises mid-workout, warm-up / drop / failure sets, notes, smooth rest timer with vibration. |
+| **Preset programs** | Opt-in built-in strength programs under **More > Preset programs** (disabled by default so your routine list stays clean): **Starting Strength**, **GZCLP**, **Texas Method** (Monday `5x5` at `90%` of last Friday, Wednesday `80%` recovery, Friday `+5 lb` / `+10 lb` intensity), and five **5/3/1** templates (**Classic with AMRAPs**, **Boring But Big**, **For Beginners**, **5s PRO + FSL**, and **1000% Awesome**). Configure your Training Maxes (or auto-estimate `90%` of best e1RM from history) and cycle week; IronLog computes warm-ups and working sets rounded to your gym's barbell and plates whenever you start a program workout. |
 | **Load the bar** | Tap the scale icon next to a weight: a diagram shows exactly which plates go on each end of the barbell (or plate-loaded dumbbell), using only plates you own. Step to the next loadable weight with +/-. Configure bar weights and plate inventory in Settings (kg and lb kept separately), and tap a plate's color dot to match the plates in your gym. |
-| **History** | The History tab lists every finished workout back to the beginning, with no filters. Each card is a full summary (duration, sets, volume, and every exercise with its number of sets) or, with the toggle in the top bar, a compact card that names the first few exercises. An exercise's own History tab (open the exercise from Exercises or Stats) has the timeframe filter (7 days ... 1 year, this year, or your own date range) applied to its tiles, chart, rep records and sessions, with the year on every date. **Sessions** there opens every time you did it: the workout, the date, each set's weight and reps with its estimated 1RM, and the same timeframe. |
-| **Analytics** | Workouts and volume per week, streaks, estimated 1RM (Epley) and top-weight progress per exercise, rep records, live PR badges while you train, muscle balance heat map. |
-| **Import / export** | Full backup `.zip` (data + your media), JSON, and a per-set CSV. Imports JSON, zip and CSV, including other apps' CSVs (comma or semicolon separated; column names auto-detected and exercise names fuzzy-matched). Tested with a real Strong export: 703 workouts / 9,119 sets (2017-2026) imported with nothing skipped. Exercises that aren't in the library get muscles and a demo animation guessed from their name. Set notes and cardio distance are kept as exercise notes. |
+| **History** | The History tab lists every finished workout back to the beginning, with no filters. Each card is a full summary (duration, sets, volume, and every exercise with its number of sets) or, with the toggle in the top bar, a compact card that names the first few exercises. An exercise's own History tab (open the exercise from Exercises or Stats) has the timeframe filter (7 days ... 1 year, this year, or your own date range; optionally synced across all exercises via Settings) applied to its tiles, chart, rep records and sessions, with the year on every date. **Sessions** there opens every time you did it: the workout, the date, each set's weight and reps with its estimated 1RM, and the same timeframe. |
+| **Analytics** | Workouts and volume per week, streaks, configurable estimated 1RM formulas and top-weight progress per exercise, rep records, live PR badges while you train, muscle balance heat map, and **weekly MEV / MAV / MRV volume landmarks** across all 19 muscle groups with a toggle between **Direct + 0.5x secondary** and **Direct sets only** (`This week` or `7/30/90` day weekly averages). |
+| **Import / export** | Full backup `.zip` (data + your media), JSON, and a per-set CSV. Imports JSON, zip and CSV, including other apps' CSVs (comma or semicolon separated; column names auto-detected and exercise names fuzzy-matched, preserving warm-up, drop and failure sets). Tested with a real Strong export: 703 workouts / 9,119 sets (2017-2026) imported with nothing skipped. Also supports standalone **Routine JSON** import (file or **Paste routine JSON** + **Copy AI screenshot-to-routine prompt** in Settings; see [Importing routines](#importing-routines)). Exercises that aren't in the library get muscles and a demo animation guessed from their name (stretching exercises keep the figure without lighting muscle highlights). Set notes and cardio distance are kept as exercise notes. |
 | **Layout** | Clean look (white or near-black surfaces, hairline-outlined cards, blue accent) in light and dark. Tabs: Today, History, a raised center Start button, Stats, More (Exercises, equipment, import/export, backup, appearance live under More). Today shows your next routine, a week strip of days trained, quick stats, routines and recent workouts. The exercise page has Demo / Muscles / History tabs. Opening a past workout shows a read-only summary (date and time, duration, volume, records, muscles worked, every set); the Edit button brings back the editable table, Done returns to the summary. |
 | **Notification** | While a workout is going, an ongoing notification stays up: tap it to get back to the workout, or use **Complete set** to log the next set (taking last time's numbers) without opening the app. With the rest option on it counts down your rest and offers Skip rest. Both are switches under More. |
 | **Focus mode** | Flip the target icon in a workout (or turn it on in More): logs one set at a time with big steppers and a Done button, then a full-screen rest countdown, and the next set is ready when it ends. A small + in the corner adds an exercise without leaving focus mode; supersets alternate between their exercises. The compact table stays the default. |
@@ -40,10 +41,10 @@ On Linux or macOS use `sh ./gradlew` in place of `gradlew.bat`.
 
 ```
 gradlew.bat :app:assembleDebug        # APK: app/build/outputs/apk/debug/app-debug.apk
-gradlew.bat :app:testDebugUnitTest    # 158 unit tests
+gradlew.bat :app:testDebugUnitTest    # 166 unit tests
 gradlew.bat :app:installDebug         # install on a connected device / emulator
 gradlew.bat :wear:installDebug        # install the watch app on a connected Wear OS watch / emulator
-gradlew.bat :wear:testDebugUnitTest   # watch tests (guards that the two WearProtocol.kt copies match)
+gradlew.bat :wear:testDebugUnitTest   # 9 watch tests (guards that the two WearProtocol.kt copies match)
 gradlew.bat :app:assembleRelease      # shrunk (R8) release APK
 gradlew.bat :app:bundleRelease        # Play Store app bundle (.aab)
 ```
@@ -61,6 +62,61 @@ Release builds are signed with the Play upload key described by `keystore.proper
 **NAS:** enable WebDAV on the NAS (Synology: *WebDAV Server* package; QNAP: *WebDAV*; Nextcloud: `https://host/remote.php/dav/files/USER/`), then Settings > Backup > *NAS / WebDAV server*, enter the address, user and password, and press *Test connection & save*. The password is stored encrypted with a key in the Android Keystore and is excluded from Android's own backups. For a self-signed HTTPS certificate the app shows you the certificate fingerprint and lets you trust that one certificate; it never switches certificate checking off. Plain `http://` works on a home network (the app warns you).
 
 SMB-only NAS: any file-manager app that mounts SMB shares as a storage provider (e.g. Solid Explorer, CX File Explorer) appears in the folder picker, so you can still back up to the share.
+
+## Importing routines
+
+Strong CSV exports include past logged workouts only and omit saved routine templates. IronLog lets you import standalone routines from a `.json` file (`More > Import & export > Choose a file to import`) or directly from text (**Paste routine JSON**). You can also tap **Copy AI screenshot-to-routine prompt** to copy a ready-made schema/prompt for turning routine screenshots into valid IronLog JSON with Claude or another LLM.
+
+### Supported JSON shapes
+
+`RoutineImporter` accepts any of the following (including text wrapped in ` ```json ... ``` ` markdown fences):
+
+- A wrapper object with an optional top-level `"unit"` (`"lb"` or `"kg"`): `{ "unit": "lb", "routines": [ ... ] }`
+- A JSON array of routine objects: `[ { "name": "Push Day", "exercises": [ ... ] }, ... ]`
+- A single routine object: `{ "name": "Push Day", "exercises": [ ... ] }`
+- A full IronLog export/backup JSON (`"format": "ironlog"`).
+
+### Schema example
+
+```json
+{
+  "unit": "lb",
+  "routines": [
+    {
+      "name": "Push Day",
+      "notes": "Optional routine notes",
+      "exercises": [
+        {
+          "name": "Bench Press (Barbell)",
+          "restSeconds": 150,
+          "notes": "Pause on chest",
+          "sets": [
+            { "type": "WARMUP", "weight": 95, "reps": 8 },
+            { "type": "NORMAL", "weight": 185, "reps": 5 },
+            { "type": "DROP", "weight": 135, "reps": 10 },
+            { "type": "FAILURE", "weight": 115, "reps": 12 }
+          ]
+        },
+        {
+          "name": "Lateral Raise (Dumbbell)",
+          "sets": 3,
+          "repsMin": 12,
+          "repsMax": 15,
+          "restSeconds": 60
+        }
+      ]
+    }
+  ]
+}
+```
+
+### Field rules and defaults
+
+- **Exercises**: specify `"exerciseId"` or `"name"` / `"exerciseName"` / `"exercise"`. Names are fuzzy-matched against IronLog's built-in library (`Bench Press (Barbell)` -> `Barbell Bench Press`); unmatched names automatically create custom exercises. `"items"` is accepted as an alias for `"exercises"`.
+- **Units & weights**: `"unit"` (`"lb"` or `"kg"`) can be set at the file, routine, exercise, or set level, falling back to the unit selected in the import dialog. Each set also accepts explicit `"weightKg"` or `"weightLb"` fields. Use `0` (or omit `"weight"`) for bodyweight or "use last time" sets.
+- **Set types**: `"type"` (or `"setType"` / `"kind"`) accepts `NORMAL` (`N`, `WORKING`), `WARMUP` (`W`), `DROP` (`D`, `DROPSET`), and `FAILURE` (`F`, `FAIL`, `AMRAP`).
+- **Simple vs. detailed**: passing an explicit `"sets"` array creates a Detailed routine (`setPlan` encoded), while also deriving `targetSets`, `repsMin`, and `repsMax` from working sets. Passing `"sets": 3` with `"reps": "8-12"` (or `"repsMin"` / `"repsMax"`) creates a Simple routine.
+- **Deduplication**: re-importing a routine matches an existing routine by `"id"` or case-insensitive `"name"` and updates its exercises without wiping workout history.
 
 ## Notes on the design
 

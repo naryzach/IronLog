@@ -190,21 +190,46 @@ object Analytics {
         return events
     }
 
-    /** Hard sets per muscle in the last [days] days: a primary muscle earns 1 set, a secondary 0.5. */
+    /**
+     * Hard sets per muscle in the last [days] days. Primary muscles earn 1.0 set; secondary muscles
+     * earn [secondaryWeight] (typically 0.5 for fractional hypertrophy volume, or 0.0 for direct-only).
+     */
     fun muscleSets(
         records: List<SetRecord>,
         exercises: Map<String, ExerciseEntity>,
         now: Long,
         days: Int,
         zone: ZoneId = ZoneId.systemDefault(),
+        secondaryWeight: Double = 0.5,
+    ): Map<Muscle, Double> =
+        muscleSetsSince(records, exercises, toDate(now, zone).minusDays((days - 1).toLong()), zone, secondaryWeight)
+
+    /** Hard sets per muscle since the start of the current calendar week ([firstDayOfWeek]). */
+    fun currentWeekMuscleSets(
+        records: List<SetRecord>,
+        exercises: Map<String, ExerciseEntity>,
+        now: Long,
+        firstDayOfWeek: DayOfWeek = DayOfWeek.MONDAY,
+        zone: ZoneId = ZoneId.systemDefault(),
+        secondaryWeight: Double = 0.5,
+    ): Map<Muscle, Double> =
+        muscleSetsSince(records, exercises, weekStart(toDate(now, zone), firstDayOfWeek), zone, secondaryWeight)
+
+    fun muscleSetsSince(
+        records: List<SetRecord>,
+        exercises: Map<String, ExerciseEntity>,
+        cutoffDate: LocalDate,
+        zone: ZoneId = ZoneId.systemDefault(),
+        secondaryWeight: Double = 0.5,
     ): Map<Muscle, Double> {
-        val cutoff = toDate(now, zone).minusDays((days - 1).toLong())
         val out = HashMap<Muscle, Double>()
         for (r in records) {
-            if (!counts(r.type) || toDate(r.date, zone) < cutoff) continue
+            if (!counts(r.type) || toDate(r.date, zone) < cutoffDate) continue
             val ex = exercises[r.exerciseId] ?: continue
             ex.primaryMuscles.forEach { out.merge(it, 1.0, Double::plus) }
-            ex.secondaryMuscles.forEach { out.merge(it, 0.5, Double::plus) }
+            if (secondaryWeight > 0.0) {
+                ex.secondaryMuscles.forEach { out.merge(it, secondaryWeight, Double::plus) }
+            }
         }
         return out
     }

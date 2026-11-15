@@ -176,7 +176,7 @@ class CsvImporter(private val db: AppDatabase) {
                     val entryId = stableId("entry|$workoutId|$exIndex")
                     val entryNotes = exRows.map { it.setNote }.filter { it.isNotBlank() }.distinct().joinToString(" · ").take(400)
                     workoutDao.upsertEntry(WorkoutExerciseEntity(entryId, workoutId, exercise.id, exIndex, entryNotes))
-                    val ordered = exRows.withIndex().sortedBy { it.value.order ?: (it.index + 1) }.map { it.value }
+                    val ordered = exRows
                     workoutDao.upsertSets(ordered.mapIndexed { i, s ->
                         SetEntity(
                             id = stableId("set|$entryId|$i"), workoutExerciseId = entryId, position = i,
@@ -200,15 +200,7 @@ class CsvImporter(private val db: AppDatabase) {
         return if (c.length > 1 && c[0] == '\'' && c[1] in "=+@") c.substring(1) else c
     }
 
-    private fun parseType(type: String, setOrder: String): SetType {
-        val t = type.lowercase().replace(" ", "").replace("_", "")
-        return when {
-            t.startsWith("warm") || setOrder.equals("w", true) -> SetType.WARMUP
-            t.startsWith("drop") || setOrder.equals("d", true) -> SetType.DROP
-            t.startsWith("fail") || setOrder.equals("f", true) -> SetType.FAILURE
-            else -> SetType.NORMAL
-        }
-    }
+    private fun parseType(type: String, setOrder: String): SetType = Companion.parseType(type, setOrder)
 
     private fun parseDurationMs(text: String): Long? {
         if (text.isBlank()) return null
@@ -225,6 +217,21 @@ class CsvImporter(private val db: AppDatabase) {
     }
 
     companion object {
+        private val WARMUP_ORDER_REGEX = Regex("""^(?:w|wu|\d+w|w\d+)$""", RegexOption.IGNORE_CASE)
+        private val DROP_ORDER_REGEX = Regex("""^(?:d|ds|\d+d|d\d+)$""", RegexOption.IGNORE_CASE)
+        private val FAILURE_ORDER_REGEX = Regex("""^(?:f|fs|\d+f|f\d+)$""", RegexOption.IGNORE_CASE)
+
+        fun parseType(type: String, setOrder: String): SetType {
+            val t = type.lowercase(Locale.ROOT).replace(" ", "").replace("_", "").replace("-", "")
+            val so = setOrder.trim()
+            return when {
+                t.contains("warm") || t == "w" || t == "wu" || WARMUP_ORDER_REGEX.matches(so) -> SetType.WARMUP
+                t.contains("drop") || t == "d" || t == "ds" || DROP_ORDER_REGEX.matches(so) -> SetType.DROP
+                t.contains("fail") || t == "f" || t == "fs" || FAILURE_ORDER_REGEX.matches(so) -> SetType.FAILURE
+                else -> SetType.NORMAL
+            }
+        }
+
         private fun norm(s: String) = s.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), " ").trim()
 
         private val patterns = listOf(

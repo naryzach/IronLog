@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Palette
@@ -59,7 +60,14 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(onExercises: () -> Unit, onEquipment: () -> Unit, onData: () -> Unit, onBackup: () -> Unit, onAppearance: () -> Unit) {
+fun SettingsScreen(
+    onExercises: () -> Unit,
+    onEquipment: () -> Unit,
+    onData: () -> Unit,
+    onBackup: () -> Unit,
+    onAppearance: () -> Unit,
+    onPrograms: () -> Unit = {},
+) {
     val c = container()
     val settings by c.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
     val backup by c.settings.backup.collectAsStateWithLifecycle(initialValue = BackupSettings())
@@ -71,6 +79,13 @@ fun SettingsScreen(onExercises: () -> Unit, onEquipment: () -> Unit, onData: () 
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
             SectionTitle("Library", Modifier.padding(horizontal = 16.dp))
             NavRow(Icons.Filled.FitnessCenter, "Exercises", "Browse, search and create exercises; attach your own GIFs", onExercises)
+            NavRow(
+                Icons.Filled.AutoAwesome,
+                "Preset programs",
+                if (settings.enabledPrograms.isEmpty()) "Starting Strength, GZCLP, Texas Method & 5/3/1 (none enabled)"
+                else "${settings.enabledPrograms.size} program${if (settings.enabledPrograms.size == 1) "" else "s"} enabled · Training Maxes",
+                onPrograms,
+            )
 
             SectionTitle("Training", Modifier.padding(horizontal = 16.dp))
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -122,9 +137,25 @@ fun SettingsScreen(onExercises: () -> Unit, onEquipment: () -> Unit, onData: () 
             SwitchRow("Start rest timer when a set is done", settings.autoStartRest) { scope.launch { c.settings.setAutoStartRest(it) } }
             SwitchRow("Keep screen on during a workout", settings.keepScreenOn) { scope.launch { c.settings.setKeepScreenOn(it) } }
             SwitchRow("Pin duration, volume and sets to the top", settings.pinWorkoutStats) { scope.launch { c.settings.setPinWorkoutStats(it) } }
-            SwitchRow("Confirm finishing workout", settings.confirmFinishWorkout) { scope.launch { c.settings.setConfirmFinishWorkout(it) } }
             Text(
                 "They stay in view as you scroll through a workout. You can also long press them in a workout to pin or unpin.",
+                Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SwitchRow("Confirm finishing workout", settings.confirmFinishWorkout) { scope.launch { c.settings.setConfirmFinishWorkout(it) } }
+            Text(
+                "Shows a confirmation dialog before completing a workout.",
+                Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SwitchRow("Use same timeframe for all exercises", settings.unifiedExerciseTimeframe) { scope.launch { c.settings.setUnifiedExerciseTimeframe(it) } }
+            Text(
+                "When on, choosing a timeframe (like 3 months) on one exercise applies to all exercises. When off, each exercise remembers its own timeframe.",
+                Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SwitchRow("Count secondary muscles at 0.5× sets", settings.countSecondaryMusclesHalf) {
+                scope.launch { c.settings.setCountSecondaryMusclesHalf(it) }
+            }
+            Text(
+                "For weekly MEV / MAV / MRV tracking: counts secondary muscles as 0.5 sets (fractional hypertrophy volume) when on, or only direct primary sets (1.0) when off.",
                 Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             SwitchRow("Notification during a workout", settings.workoutNotification) { scope.launch { c.settings.setWorkoutNotification(it) } }

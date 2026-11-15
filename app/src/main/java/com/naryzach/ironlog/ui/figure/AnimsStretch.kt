@@ -7,9 +7,11 @@ package com.naryzach.ironlog.ui.figure
 internal object StretchAnims {
     private const val SLOW = 5.5f
 
+    val keys: Set<String> by lazy { all.mapTo(HashSet()) { it.key } }
+
     val all: List<FigureAnim> = listOf(
         FigureAnim(
-            "hamstring_stretch", FigureView.SIDE, accent = setOf(Part.THIGH), loopSeconds = SLOW,
+            "hamstring_stretch", FigureView.SIDE, loopSeconds = SLOW,
             poses = listOf(
                 pose(p(50, 51), 0f, p(50, 86), hang(p(50, 51))),
                 // legs straight, fold forward from the hips, let the head and arms hang toward the toes
@@ -17,14 +19,14 @@ internal object StretchAnims {
             ),
         ),
         FigureAnim(
-            "seated_hamstring_stretch", FigureView.SIDE, accent = setOf(Part.THIGH), loopSeconds = SLOW,
+            "seated_hamstring_stretch", FigureView.SIDE, loopSeconds = SLOW,
             poses = listOf(
                 pose(p(36, 83.5), 0f, p(71, 86), p(50, 80)),
                 pose(p(36, 83.5), 70f, p(71, 86), p(70, 84), head = 40f),
             ),
         ),
         FigureAnim(
-            "quad_stretch", FigureView.SIDE, accent = setOf(Part.THIGH), loopSeconds = SLOW,
+            "quad_stretch", FigureView.SIDE, loopSeconds = SLOW,
             poses = listOf(
                 pose(p(50, 51), 0f, p(50, 86), hang(p(50, 51)), handR = p(54, 56)),
                 // heel pulled to the glute, knees together, standing tall on the other leg
@@ -32,7 +34,7 @@ internal object StretchAnims {
             ),
         ),
         FigureAnim(
-            "hip_flexor_stretch", FigureView.SIDE, accent = setOf(Part.THIGH), loopSeconds = SLOW,
+            "hip_flexor_stretch", FigureView.SIDE, loopSeconds = SLOW,
             poses = listOf(
                 // half-kneeling lunge, torso tall; then tuck the pelvis, push the hips forward and reach up
                 pose(p(40, 68), 0f, p(60, 86), p(50, 64), footR = p(18.5, 86), handR = p(50, 64), toeR = p(15.5, 88.4)),
@@ -40,7 +42,7 @@ internal object StretchAnims {
             ),
         ),
         FigureAnim(
-            "calf_stretch", FigureView.SIDE, accent = setOf(Part.SHIN), loopSeconds = SLOW,
+            "calf_stretch", FigureView.SIDE, loopSeconds = SLOW,
             poses = listOf(
                 // hands on the wall, back leg straight with the heel down, lean in
                 pose(p(46, 54), 14f, p(56, 86), p(70, 34), footR = p(31, 86)),
@@ -49,7 +51,7 @@ internal object StretchAnims {
             props = listOf(line(p(73, 8), p(73, 89), 3f)),
         ),
         FigureAnim(
-            "chest_stretch", FigureView.FRONT, accent = setOf(Part.TORSO_UPPER), loopSeconds = SLOW,
+            "chest_stretch", FigureView.FRONT, loopSeconds = SLOW,
             poses = listOf(
                 fpose(p(50, 51), p(42, 86), p(58, 86), p(40.5, 54), p(59.5, 54), elbowL = p(41, 41.5), elbowR = p(59, 41.5)),
                 // forearms on a doorframe at shoulder height, then lean through the door
@@ -58,7 +60,7 @@ internal object StretchAnims {
             props = listOf(line(p(29, 6), p(29, 89), 3f), line(p(71, 6), p(71, 89), 3f)),
         ),
         FigureAnim(
-            "shoulder_stretch", FigureView.FRONT, accent = setOf(Part.TORSO_UPPER, Part.UPPER_ARM), loopSeconds = SLOW,
+            "shoulder_stretch", FigureView.FRONT, loopSeconds = SLOW,
             poses = listOf(
                 fpose(p(50, 51), p(42, 86), p(58, 86), p(40.5, 54), p(59.5, 54), elbowL = p(41, 41.5), elbowR = p(59, 41.5)),
                 // one arm straight across the chest, the other hand pulling it in at the elbow
@@ -66,7 +68,7 @@ internal object StretchAnims {
             ),
         ),
         FigureAnim(
-            "triceps_stretch", FigureView.FRONT, accent = setOf(Part.UPPER_ARM), loopSeconds = SLOW,
+            "triceps_stretch", FigureView.FRONT, loopSeconds = SLOW,
             poses = listOf(
                 fpose(p(50, 51), p(42, 86), p(58, 86), p(40.5, 54), p(59.5, 54), elbowL = p(41, 41.5), elbowR = p(59, 41.5)),
                 // elbow up by the ear, hand down the back, the other hand presses the elbow back
@@ -74,7 +76,7 @@ internal object StretchAnims {
             ),
         ),
         FigureAnim(
-            "neck_stretch", FigureView.FRONT, accent = setOf(Part.TORSO_UPPER), loopSeconds = SLOW,
+            "neck_stretch", FigureView.FRONT, loopSeconds = SLOW,
             poses = listOf(
                 fpose(p(50, 51), p(42, 86), p(58, 86), p(40.5, 54), p(59.5, 54), elbowL = p(41, 41.5), elbowR = p(59, 41.5)),
                 // ear toward the shoulder, a light hand on the head
@@ -82,7 +84,7 @@ internal object StretchAnims {
             ),
         ),
         FigureAnim(
-            "side_bend_stretch", FigureView.FRONT, accent = setOf(Part.TORSO_LOWER), loopSeconds = SLOW,
+            "side_bend_stretch", FigureView.FRONT, loopSeconds = SLOW,
             poses = listOf(
                 fpose(p(50, 51), p(42, 86), p(58, 86), p(40.5, 54), p(59.5, 54), elbowL = p(41, 41.5), elbowR = p(59, 41.5)),
                 // one arm overhead, reaching over; the other hand on the hip
@@ -90,7 +92,7 @@ internal object StretchAnims {
             ),
         ),
         FigureAnim(
-            "butterfly_stretch", FigureView.FRONT, accent = setOf(Part.THIGH), loopSeconds = SLOW,
+            "butterfly_stretch", FigureView.FRONT, loopSeconds = SLOW,
             poses = listOf(
                 // seated, soles together, knees dropping out to the sides
                 fpose(p(50, 80), p(45, 86), p(55, 86), p(44, 82), p(56, 82), kneeL = p(30, 81), kneeR = p(70, 81)),
@@ -98,7 +100,7 @@ internal object StretchAnims {
             ),
         ),
         FigureAnim(
-            "child_pose", FigureView.SIDE, accent = setOf(Part.TORSO_LOWER), loopSeconds = SLOW,
+            "child_pose", FigureView.SIDE, loopSeconds = SLOW,
             poses = listOf(
                 // all fours -> sit the hips back onto the heels and stretch the arms forward along the floor
                 pose(p(48, 63.4), 85f, p(30, 85), p(69, 85.5), toe = p(27, 86.4)),
@@ -106,7 +108,7 @@ internal object StretchAnims {
             ),
         ),
         FigureAnim(
-            "cat_cow", FigureView.SIDE, accent = setOf(Part.TORSO_LOWER), loopSeconds = SLOW,
+            "cat_cow", FigureView.SIDE, loopSeconds = SLOW,
             poses = listOf(
                 // cow: belly down, chest and head lifted -> cat: back rounded, chin tucked
                 pose(p(48, 64.4), 88f, p(30, 85), p(69, 85.5), head = -22f, toe = p(27, 86.4)),
@@ -114,14 +116,14 @@ internal object StretchAnims {
             ),
         ),
         FigureAnim(
-            "knee_to_chest", FigureView.SIDE, elbowSide = 1, accent = setOf(Part.THIGH), loopSeconds = SLOW,
+            "knee_to_chest", FigureView.SIDE, elbowSide = 1, loopSeconds = SLOW,
             poses = listOf(
                 pose(p(46, 83.5), -90f, p(62, 86), p(48.5, 85.5), footR = p(81, 86)),
                 pose(p(46, 83.5), -90f, p(49, 70), p(36, 71), footR = p(81, 86), handR = p(48.5, 85.5)),
             ),
         ),
         FigureAnim(
-            "arm_circles", FigureView.FRONT, accent = setOf(Part.TORSO_UPPER, Part.UPPER_ARM), loopSeconds = 2.4f,
+            "arm_circles", FigureView.FRONT, loopSeconds = 2.4f,
             poses = listOf(
                 fpose(p(50, 51), p(42, 86), p(58, 86), p(24, 25), p(76, 25)),
                 fpose(p(50, 51), p(42, 86), p(58, 86), p(19, 30), p(81, 30)),
@@ -129,7 +131,7 @@ internal object StretchAnims {
             ),
         ),
         FigureAnim(
-            "foam_roll", FigureView.SIDE, accent = setOf(Part.TORSO_LOWER), loopSeconds = 3.6f,
+            "foam_roll", FigureView.SIDE, loopSeconds = 3.6f,
             poses = listOf(
                 // supine with knees bent and feet flat on the floor, hips lifted, rolling upper back over the roller
                 pose(p(46, 75), -78f, p(68, 86), p(18, 69)),

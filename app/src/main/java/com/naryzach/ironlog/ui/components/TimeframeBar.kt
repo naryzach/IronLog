@@ -45,8 +45,23 @@ private val timeframes = mutableStateMapOf<String, Timeframe>()
 
 /** The timeframe stored under [key] (all time until one is picked) and how to change it. */
 @Composable
-fun rememberTimeframe(key: String): Pair<Timeframe, (Timeframe) -> Unit> =
-    (timeframes[key] ?: Timeframe()) to { t: Timeframe -> timeframes[key] = t }
+fun rememberTimeframe(key: String, unified: Boolean = false): Pair<Timeframe, (Timeframe) -> Unit> {
+    val isExercise = key.startsWith("exercise-")
+    val current = if (unified && isExercise) {
+        timeframes["exercise-shared"] ?: timeframes[key] ?: Timeframe()
+    } else {
+        timeframes[key] ?: Timeframe()
+    }
+    return current to { t: Timeframe ->
+        if (unified && isExercise) {
+            timeframes["exercise-shared"] = t
+            timeframes[key] = t
+        } else {
+            timeframes[key] = t
+            if (isExercise) timeframes["exercise-shared"] = t
+        }
+    }
+}
 
 /** A dropdown selector for date-range presets: All time, 7 days ... 1 year, and a custom range. */
 @OptIn(ExperimentalMaterial3Api::class)

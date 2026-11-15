@@ -84,6 +84,7 @@ import com.naryzach.ironlog.ui.settings.AppearanceScreen
 import com.naryzach.ironlog.ui.settings.BackupScreen
 import com.naryzach.ironlog.ui.settings.DataScreen
 import com.naryzach.ironlog.ui.settings.EquipmentScreen
+import com.naryzach.ironlog.ui.settings.ProgramsScreen
 import com.naryzach.ironlog.ui.settings.SettingsScreen
 import com.naryzach.ironlog.ui.stats.ExerciseSessionsScreen
 import com.naryzach.ironlog.ui.stats.ExerciseStatsScreen
@@ -105,6 +106,7 @@ object Routes {
     const val EXERCISE_SESSIONS = "exercise_sessions/{id}"
     const val ROUTINE_EDIT = "routine_edit?id={id}"
     const val EQUIPMENT = "equipment"
+    const val PROGRAMS = "programs"
     const val DATA = "data"
     const val BACKUP = "backup"
     const val APPEARANCE = "appearance"
@@ -306,6 +308,7 @@ fun AppNav(openWorkout: StateFlow<String?>, onOpenHandled: () -> Unit) {
             composable(Routes.SETTINGS) {
                 SettingsScreen(
                     onExercises = { nav.navigate(Routes.EXERCISES) },
+                    onPrograms = { nav.navigate(Routes.PROGRAMS) },
                     onEquipment = { nav.navigate(Routes.EQUIPMENT) },
                     onData = { nav.navigate(Routes.DATA) },
                     onBackup = { nav.navigate(Routes.BACKUP) },
@@ -365,6 +368,7 @@ fun AppNav(openWorkout: StateFlow<String?>, onOpenHandled: () -> Unit) {
                 RoutineEditScreen(e.arguments?.getString("id"), onBack = { nav.popBackStack() }, onCreateExercise = { nav.navigate(Routes.exerciseEdit()) })
             }
             composable(Routes.EQUIPMENT) { EquipmentScreen(onBack = { nav.popBackStack() }) }
+            composable(Routes.PROGRAMS) { ProgramsScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.DATA) { DataScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.BACKUP) { BackupScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.APPEARANCE) { AppearanceScreen(onBack = { nav.popBackStack() }) }

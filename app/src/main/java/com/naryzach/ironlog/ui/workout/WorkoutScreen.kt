@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
@@ -151,7 +152,6 @@ fun WorkoutScreen(
     val settings by vm.settings.collectAsStateWithLifecycle()
     val previous by vm.previous.collectAsStateWithLifecycle()
     val bests by vm.bests.collectAsStateWithLifecycle()
-    val rest by container().restTimer.state.collectAsStateWithLifecycle()
 
     val workout = w
     if (workout == null) { CenteredProgress(); return }
@@ -161,6 +161,7 @@ fun WorkoutScreen(
     val showSummary = !isActive && !editing
 
     var picker by remember { mutableStateOf(false) }
+    var showOneRmSheet by remember { mutableStateOf(false) }
     var replacingEntryId by remember { mutableStateOf<String?>(null) }
     var plateTarget by remember { mutableStateOf<PlateTarget?>(null) }
     var renaming by remember { mutableStateOf(false) }
@@ -332,6 +333,11 @@ fun WorkoutScreen(
                         DropdownMenu(menu, { menu = false }) {
                             DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; renaming = true })
                             if (!isActive) DropdownMenuItem(text = { Text("Change date & time") }, onClick = { menu = false; editingDate = true })
+                            DropdownMenuItem(
+                                text = { Text("1RM calculator") },
+                                leadingIcon = { Icon(Icons.Filled.Calculate, null) },
+                                onClick = { menu = false; showOneRmSheet = true },
+                            )
                             DropdownMenuItem(text = { Text("Save as routine") }, onClick = { menu = false; savingRoutine = true })
                             if (!isActive) DropdownMenuItem(text = { Text("Repeat this workout") }, onClick = { menu = false; vm.repeat(onOpenWorkout) })
                             DropdownMenuItem(
@@ -344,7 +350,7 @@ fun WorkoutScreen(
                 },
             )
         },
-        bottomBar = { if (isActive && !settings.focusMode) RestBar(rest) },
+        bottomBar = { if (isActive && !settings.focusMode) RestBar() },
         snackbarHost = { SnackbarHost(snackbar) },
         // no floating "Add exercise" in focus mode: it has its own button in the row under "Done", and a floating
         // one sat on top of the weight "+" in landscape
@@ -360,14 +366,16 @@ fun WorkoutScreen(
             )
         } else if (isActive && settings.focusMode) {
             FocusView(
-                workout = workout, exercises = exercises, previous = previous, settings = settings, rest = rest,
+                workout = workout, exercises = exercises, previous = previous, settings = settings,
                 onChange = vm::updateSet,
                 onDone = { entry, set -> vm.toggleSet(entry, set, exercises[entry.entry.exerciseId]) },
                 onAddSet = vm::addSet,
+                onAddWarmup = vm::addWarmup,
                 onReplace = { entryId -> replacingEntryId = entryId },
                 onPlates = { entryId, setId -> plateTarget = PlateTarget(entryId, setId) },
                 onOpenExercise = onOpenExercise,
                 onAddExercise = { picker = true },
+                onOneRmCalculator = { showOneRmSheet = true },
                 onFinish = ::requestFinish,
                 modifier = Modifier.padding(padding),
             )
@@ -471,6 +479,7 @@ fun WorkoutScreen(
                                 onNote = { vm.setEntryNotes(entry.entry.id, it) },
                                 onJoinNext = { vm.linkWithNext(entry.entry.id) },
                                 onLeaveSuperset = { vm.leaveSuperset(entry.entry.id) },
+                                onAddWarmup = { vm.addWarmup(entry.entry.id) },
                                 onAddSet = { vm.addSet(entry.entry.id) },
                                 onChange = vm::updateSet,
                                 onToggle = { vm.toggleSet(entry, it, exercise) },
@@ -492,6 +501,9 @@ fun WorkoutScreen(
                 OutlinedButton(onClick = { picker = true }, Modifier.fillMaxWidth()) {
                     Icon(Icons.Filled.Add, null); Text("Add exercise", Modifier.padding(start = 6.dp))
                 }
+            }
+            item {
+                OneRmCalculatorCard(unit = settings.unit, defaultFormula = settings.oneRmFormula)
             }
         }
     }
@@ -516,6 +528,14 @@ fun WorkoutScreen(
             },
             onCreateNew = { replacingEntryId = null; onCreateExercise() },
             onDismiss = { replacingEntryId = null },
+        )
+    }
+
+    if (showOneRmSheet) {
+        OneRmCalculatorSheet(
+            unit = settings.unit,
+            defaultFormula = settings.oneRmFormula,
+            onDismiss = { showOneRmSheet = false },
         )
     }
 
@@ -610,6 +630,7 @@ private fun ExerciseCard(
     onNote: (String) -> Unit,
     onJoinNext: () -> Unit,
     onLeaveSuperset: () -> Unit,
+    onAddWarmup: () -> Unit,
     onAddSet: () -> Unit,
     onChange: (SetEntity) -> Unit,
     onToggle: (SetEntity) -> Unit,
@@ -706,6 +727,11 @@ private fun ExerciseCard(
                             DropdownMenu(menu, { menu = false }) {
                                 DropdownMenuItem(text = { Text("Exercise info") }, onClick = { menu = false; onOpenExercise() })
                                 DropdownMenuItem(
+                                    text = { Text("Add warm-up set") },
+                                    leadingIcon = { Icon(Icons.Filled.Add, null) },
+                                    onClick = { menu = false; onAddWarmup() },
+                                )
+                                DropdownMenuItem(
                                     text = { Text("Replace exercise") },
                                     leadingIcon = { Icon(Icons.Filled.SwapHoriz, null) },
                                     onClick = { menu = false; onReplace() },
@@ -748,7 +774,7 @@ private fun ExerciseCard(
                             androidx.compose.runtime.key(set.id) {
                                 SwipeToDeleteSet(onDelete = { onDelete(set) }) {
                                     SetRow(
-                                        index = workIndex, set = set, previous = previous.getOrNull(i),
+                                        index = workIndex, set = set, previous = SetFill.previousSet(i, ordered, previous),
                                         placeholder = SetFill.placeholder(i, ordered, previous), exercise = exercise, unit = settings.unit,
                                         isPr = isPersonalRecord(set, best), canShowPlates = plates,
                                         onChange = onChange, onToggle = { onToggle(set) }, onDelete = { onDelete(set) }, onPlates = { onPlates(set.id) },
@@ -757,7 +783,10 @@ private fun ExerciseCard(
                             }
                         }
                     }
-                    TextButton(onClick = onAddSet, Modifier.fillMaxWidth()) { Icon(Icons.Filled.Add, null); Text("Add set", Modifier.padding(start = 4.dp)) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = onAddWarmup, Modifier.weight(1f)) { Icon(Icons.Filled.Add, null); Text("Add warm-up", Modifier.padding(start = 4.dp)) }
+                        TextButton(onClick = onAddSet, Modifier.weight(1f)) { Icon(Icons.Filled.Add, null); Text("Add set", Modifier.padding(start = 4.dp)) }
+                    }
                 }
             }
         }
@@ -815,25 +844,55 @@ private fun WorkoutStats(duration: String, volume: String, sets: Int, pinned: Bo
 }
 
 @Composable
-private fun RestBar(rest: com.naryzach.ironlog.RestState?) {
-    if (rest == null) return
+private fun RestBar() {
+    val rest by container().restTimer.state.collectAsStateWithLifecycle()
+    val r = rest ?: return
     val c = container()
     AppCard(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.inverseSurface),
     ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Icon(Icons.Filled.Timer, null, tint = MaterialTheme.colorScheme.inverseOnSurface)
-            // one line whatever the width: shrinks a little instead of wrapping beside the three buttons
-            FitText(
-                "Rest  " + Fmt.duration(rest.remainingSeconds * 1000L),
-                MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.inverseOnSurface),
-                Modifier.weight(1f), minSize = 12.sp,
-            )
-            TextButton({ c.restTimer.adjust(-15) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("-15s", color = MaterialTheme.colorScheme.inversePrimary, maxLines = 1, softWrap = false) }
-            TextButton({ c.restTimer.adjust(15) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("+15s", color = MaterialTheme.colorScheme.inversePrimary, maxLines = 1, softWrap = false) }
-            TextButton({ c.restTimer.stop() }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Skip", color = MaterialTheme.colorScheme.inversePrimary, maxLines = 1, softWrap = false) }
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    "Rest",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.inverseOnSurface,
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                Text(
+                    Fmt.duration(r.remainingSeconds * 1000L),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.inverseOnSurface,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            TextButton({ c.restTimer.adjust(-15) }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                Text("-15s", color = MaterialTheme.colorScheme.inversePrimary, maxLines = 1, softWrap = false)
+            }
+            TextButton({ c.restTimer.adjust(15) }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                Text("+15s", color = MaterialTheme.colorScheme.inversePrimary, maxLines = 1, softWrap = false)
+            }
+            TextButton({ c.restTimer.stop() }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                Text("Skip", color = MaterialTheme.colorScheme.inversePrimary, maxLines = 1, softWrap = false)
+            }
         }
     }
 }

@@ -1,0 +1,92 @@
+package com.naryzach.ironlog.data
+
+import com.naryzach.ironlog.data.io.ImportException
+import com.naryzach.ironlog.data.io.RoutineImporter
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RoutineImportTest {
+
+    @Test
+    fun parsesMarkdownFencedClaudeJsonWithUnitsAndSetTypes() {
+        val raw = """
+            ```json
+            {
+              "unit": "lb",
+              "routines": [
+                {
+                  "name": "Push Day",
+                  "notes": "From Strong screenshot",
+                  "exercises": [
+                    {
+                      "name": "Bench Press (Barbell)",
+                      "restSeconds": 150,
+                      "sets": [
+                        { "type": "WARMUP", "weight": 95, "reps": 8 },
+                        { "type": "NORMAL", "weight": 185, "reps": 5 },
+                        { "type": "DROP", "weight": 135, "reps": 10 },
+                        { "type": "FAILURE", "weight": 115, "reps": 12 }
+                      ]
+                    },
+                    {
+                      "name": "Lateral Raise (Dumbbell)",
+                      "sets": 3,
+                      "reps": "12-15",
+                      "restSeconds": 60
+                    }
+                  ]
+                }
+              ]
+            }
+            ```
+        """.trimIndent()
+
+        val routines = RoutineImporter.parse(raw, WeightUnit.KG)
+        assertEquals(1, routines.size)
+        val push = routines.single()
+        assertEquals("Push Day", push.name)
+        assertEquals("From Strong screenshot", push.notes)
+        assertEquals(2, push.exercises.size)
+
+        val bench = push.exercises[0]
+        assertEquals("Bench Press (Barbell)", bench.exerciseName)
+        assertEquals(150, bench.restSeconds)
+        assertEquals(3, bench.targetSets) // 3 non-warmup sets
+        assertEquals(4, bench.plannedSets.size)
+        assertEquals(SetType.WARMUP, bench.plannedSets[0].type)
+        assertEquals(WeightUnit.LB.toKg(95.0), bench.plannedSets[0].weightKg, 1e-6)
+        assertEquals(SetType.DROP, bench.plannedSets[2].type)
+        assertEquals(SetType.FAILURE, bench.plannedSets[3].type)
+
+        val raises = push.exercises[1]
+        assertEquals(3, raises.targetSets)
+        assertEquals(12, raises.repsMin)
+        assertEquals(15, raises.repsMax)
+        assertTrue(raises.plannedSets.isEmpty())
+    }
+
+    @Test
+    fun parsesTopLevelArrayAndSingleRoutineObject() {
+        val arrayJson = """
+            [
+              { "name": "Day A", "exercises": [{ "exercise": "Squat", "sets": 3, "reps": 5 }] },
+              { "name": "Day B", "exercises": [{ "exercise": "Deadlift", "sets": 1, "reps": 5 }] }
+            ]
+        """.trimIndent()
+        val fromArray = RoutineImporter.parse(arrayJson, WeightUnit.KG)
+        assertEquals(listOf("Day A", "Day B"), fromArray.map { it.name })
+
+        val singleObj = """{ "title": "Arms", "items": [{ "name": "Barbell Curl", "sets": 4, "repsMin": 8, "repsMax": 12 }] }"""
+        val fromObj = RoutineImporter.parse(singleObj, WeightUnit.LB)
+        assertEquals(1, fromObj.size)
+        assertEquals("Arms", fromObj[0].name)
+        assertEquals(8, fromObj[0].exercises[0].repsMin)
+        assertEquals(12, fromObj[0].exercises[0].repsMax)
+    }
+
+    @Test(expected = ImportException::class)
+    fun rejectsInvalidJsonCleanly() {
+        RoutineImporter.parse("not json at all", WeightUnit.KG)
+    }
+}

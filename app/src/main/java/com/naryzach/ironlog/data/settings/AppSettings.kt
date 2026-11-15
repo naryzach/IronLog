@@ -71,6 +71,16 @@ data class AppSettings(
     val exerciseTab: Int = 0,
     /** Whether to show a confirmation dialog when finishing a workout. */
     val confirmFinishWorkout: Boolean = true,
+    /** Whether all exercises use the same timeframe for history and stats. */
+    val unifiedExerciseTimeframe: Boolean = false,
+    /** When true, secondary muscles count as 0.5 sets toward weekly volume landmarks; when false, only direct sets count. */
+    val countSecondaryMusclesHalf: Boolean = true,
+    /** IDs of preset training programs (Starting Strength, GZCLP, Texas Method, 5/3/1) enabled in Settings. */
+    val enabledPrograms: Set<String> = emptySet(),
+    /** Training Maxes in kilograms keyed by exerciseId (e.g. Squat, Bench, Deadlift, OHP for 5/3/1). */
+    val trainingMaxKg: Map<String, Double> = emptyMap(),
+    /** Current 5/3/1 cycle week (1 = 5s, 2 = 3s, 3 = 5/3/1, 4 = Deload). */
+    val fiveThreeOneWeek: Int = 1,
     val colors: Map<ColorSlot, Long> = emptyMap(),
     /** Plate colours the user changed, by plate weight in the CURRENT [unit] (ARGB). Plates not listed use the standard colours. */
     val plateColors: PlateColors = emptyMap(),

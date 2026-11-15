@@ -1,6 +1,8 @@
 package com.naryzach.ironlog.data
 
+import com.naryzach.ironlog.data.SetType
 import com.naryzach.ironlog.data.io.Csv
+import com.naryzach.ironlog.data.io.CsvImporter
 import com.naryzach.ironlog.data.io.ExerciseGuesser
 import com.naryzach.ironlog.data.io.ExerciseMatcher
 import com.naryzach.ironlog.ui.figure.FigureAnimations
@@ -76,5 +78,46 @@ class StrongImportTest {
             val key = ExerciseGuesser.guess(n).animationKey ?: continue
             assertTrue("'$n' guesses animation '$key' which doesn't exist", key in FigureAnimations.all)
         }
+    }
+
+    @Test fun csvImporterParsesSetTypesFromOrderAndTypeColumns() {
+        fun p(type: String, order: String) = CsvImporter.parseType(type, order)
+
+        // Warmup variants from Strong, Hevy, FitNotes
+        assertEquals(SetType.WARMUP, p("", "W"))
+        assertEquals(SetType.WARMUP, p("", "w"))
+        assertEquals(SetType.WARMUP, p("", "WU"))
+        assertEquals(SetType.WARMUP, p("", "1W"))
+        assertEquals(SetType.WARMUP, p("", "W1"))
+        assertEquals(SetType.WARMUP, p("", "2W"))
+        assertEquals(SetType.WARMUP, p("warmup", "1"))
+        assertEquals(SetType.WARMUP, p("Warm Up", ""))
+        assertEquals(SetType.WARMUP, p("warm-up", ""))
+        assertEquals(SetType.WARMUP, p("w", ""))
+
+        // Drop set variants
+        assertEquals(SetType.DROP, p("", "D"))
+        assertEquals(SetType.DROP, p("", "d"))
+        assertEquals(SetType.DROP, p("", "DS"))
+        assertEquals(SetType.DROP, p("", "1D"))
+        assertEquals(SetType.DROP, p("", "D1"))
+        assertEquals(SetType.DROP, p("drop_set", "3"))
+        assertEquals(SetType.DROP, p("Drop Set", ""))
+        assertEquals(SetType.DROP, p("drop", ""))
+
+        // Failure variants
+        assertEquals(SetType.FAILURE, p("", "F"))
+        assertEquals(SetType.FAILURE, p("", "f"))
+        assertEquals(SetType.FAILURE, p("", "FS"))
+        assertEquals(SetType.FAILURE, p("", "1F"))
+        assertEquals(SetType.FAILURE, p("", "F1"))
+        assertEquals(SetType.FAILURE, p("failure", "4"))
+        assertEquals(SetType.FAILURE, p("to failure", ""))
+
+        // Normal sets
+        assertEquals(SetType.NORMAL, p("", "1"))
+        assertEquals(SetType.NORMAL, p("", "2"))
+        assertEquals(SetType.NORMAL, p("normal", "1"))
+        assertEquals(SetType.NORMAL, p("", ""))
     }
 }

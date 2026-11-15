@@ -32,6 +32,7 @@ data class WearWorkoutState(
     val exerciseName: String = "",
     val equipmentLabel: String = "",
     val trackType: String = "weight_reps", // "weight_reps", "bodyweight_reps", "duration"
+    val setType: String = "normal", // "normal", "warmup", "drop", "failure"
     val setIndex: Int = 0,
     val totalSets: Int = 0,
     val weightKg: Double = 0.0,

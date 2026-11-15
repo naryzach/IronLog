@@ -179,6 +179,31 @@ interface WorkoutDao {
 
     @Query("SELECT * FROM workouts WHERE id = :id")
     suspend fun getWorkout(id: String): WorkoutEntity?
+
+    @Transaction
+    @Query(
+        """
+        SELECT * FROM workouts
+        WHERE finishedAt IS NOT NULL AND id != :excludeWorkoutId
+          AND EXISTS (
+              SELECT 1 FROM workout_exercises we
+              WHERE we.workoutId = workouts.id AND we.exerciseId = :exerciseId
+          )
+        ORDER BY startedAt DESC
+        LIMIT 25
+        """
+    )
+    suspend fun recentFinishedForExercise(exerciseId: String, excludeWorkoutId: String): List<WorkoutFull>
+
+    @Query(
+        """
+        SELECT s.* FROM sets s
+        JOIN workout_exercises we ON s.workoutExerciseId = we.id
+        JOIN workouts w ON we.workoutId = w.id
+        WHERE we.exerciseId = :exerciseId AND w.finishedAt IS NOT NULL AND s.completed = 1 AND s.type != 'WARMUP'
+        """
+    )
+    suspend fun allCompletedWorkingSetsFor(exerciseId: String): List<SetEntity>
 }
 
 @Dao

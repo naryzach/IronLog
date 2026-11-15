@@ -177,8 +177,12 @@ class DataManager(
                 importZip(input, mode)
             } else {
                 val text = input.readBytes().toString(Charsets.UTF_8).removePrefix(0xFEFF.toChar().toString())
-                if (text.trimStart().startsWith("{")) importJsonText(text, mode, emptyMap())
-                else csvImporter.import(text, csvUnit)
+                val trimmed = text.trimStart()
+                when {
+                    trimmed.startsWith("{") -> importJsonTextOrRoutines(text, mode, emptyMap(), csvUnit)
+                    trimmed.startsWith("[") || trimmed.startsWith("```") -> RoutineImporter(db).importText(text, csvUnit)
+                    else -> csvImporter.import(text, csvUnit)
+                }
             }
         }
     }
@@ -207,6 +211,23 @@ class DataManager(
             }
         }
         return importJsonText(json ?: throw ImportException("This zip is not an IronLog backup (no $DATA_ENTRY found)."), mode, extracted)
+    }
+
+    private suspend fun importJsonTextOrRoutines(
+        text: String,
+        mode: ImportMode,
+        media: Map<String, String>,
+        assumedUnit: WeightUnit,
+    ): ImportReport {
+        val decoded = runCatching { ExportJson.decodeFromString(ExportFile.serializer(), text) }.getOrNull()
+        if (decoded != null && decoded.format == ExportFile.FORMAT) {
+            return importJsonText(text, mode, media)
+        }
+        val routines = runCatching { RoutineImporter.parse(text, assumedUnit) }.getOrNull()
+        if (!routines.isNullOrEmpty()) {
+            return RoutineImporter(db).importText(text, assumedUnit)
+        }
+        return importJsonText(text, mode, media)
     }
 
     suspend fun importJsonText(text: String, mode: ImportMode, media: Map<String, String>): ImportReport {

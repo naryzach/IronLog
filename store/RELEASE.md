@@ -1,6 +1,6 @@
 # Releasing IronLog to Google Play closed testing
 
-Application id `com.naryzach.ironlog` (phone and watch) · phone 1.2.1 (versionCode 5), watch 1.2.1 (versionCode 7) · targets Android 16 (API 36) · min Android 8.0 (API 26) on the phone, Wear OS 3 (API 30) on the watch. The watch app is covered in section 8.
+Application id `com.naryzach.ironlog` (phone and watch) · phone 1.2.1 (versionCode 6), watch 1.2.1 (versionCode 7) · targets Android 16 (API 36) · min Android 8.0 (API 26) on the phone, Wear OS 3 (API 30) on the watch. The watch app is covered in section 8.
 
 What I could not do for you: anything that needs your Google Play developer account. Everything below is ready to paste or upload.
 
@@ -18,7 +18,7 @@ gradlew.bat :app:bundleRelease
 
 Upload `app/build/outputs/bundle/release/app-release.aab` (signed with the upload key). The R8 mapping file travels inside the bundle, so crash reports are readable in Play Console without extra steps.
 
-Every upload needs a higher `versionCode` in `app/build.gradle.kts` than the one before (versionName is only a label).
+Every upload needs a higher `versionCode` than the one before (versionName is only a label). Raise `buildNumber` at the top of `app/build.gradle.kts` by 1; the phone's version code is `2 * buildNumber`, always even. The watch uses odd codes, so the two can never collide (section 8).
 
 ## 2. Create the app
 
@@ -65,6 +65,20 @@ The service type is `specialUse` (property `workout_in_progress_notification`). 
 
 If Play asks for a demonstration video, record: start a workout from a routine, pull down the notification, tap Complete set, watch the rest countdown, finish the workout and see the notification disappear.
 
+### Health data permissions (Wear OS app)
+
+When the Wear OS bundle is added, Play Console shows App content > Health data permissions > Vitals with two fields, one for `android.permission.BODY_SENSORS` and one for `android.permission.health.READ_HEART_RATE` (10,000 characters each). Suggested answers, written from what the watch code does:
+
+**`android.permission.BODY_SENSORS`**
+
+> IronLog's Wear OS watch app uses BODY_SENSORS for one thing: to read the watch's heart-rate sensor and show the wearer's current heart rate, in beats per minute, on the watch screen while they log a workout. The sensor is read only while the IronLog watch app is open on screen. It starts when the app comes to the foreground and stops as soon as the app is closed or leaves the screen. Readings are held in memory just long enough to update the number on the screen and are then discarded. They are not saved on the watch, not sent to the phone, not uploaded to any server, not shared with any third party, and not used for advertising, analytics or any medical purpose. IronLog does not read or write Health Connect. The permission is requested on the watch when the app is opened. If the user declines, the app works the same and the heart-rate number is simply not shown.
+
+**`android.permission.health.READ_HEART_RATE`**
+
+> IronLog does not use Health Connect and does not read any stored health records. The watch app declares READ_HEART_RATE because newer versions of Wear OS require it, in place of BODY_SENSORS, before an app may read the watch's live heart-rate sensor; older versions use BODY_SENSORS (declared separately). The use is the same on both: while the IronLog watch app is open on screen, the live heart rate is read from the sensor and shown as a number on the watch screen during a workout. Readings are kept in memory only to update that number and are discarded. They are not saved, not sent to the phone, not uploaded, not shared with any third party, and not used for advertising, analytics or any medical purpose. The permission is requested on the watch when the app is opened. If the user declines, the app works the same without the heart-rate number.
+
+Both answers match `store/PRIVACY.md` and the Data safety answers above. The claim "newer Wear OS versions require READ_HEART_RATE" is what a Wear OS 7 emulator showed; I have not seen it on real watch hardware, so keep that sentence only if it matches what your watch needs. Play may route `READ_HEART_RATE` through its Health Connect review even though the app only uses the sensor; if it asks for more, answer from the text above.
+
 ## 5. Store listing
 
 Everything is in `store/listing.md`; graphics in `store/graphics/`, phone screenshots in `store/screenshots/`, watch screenshots in `store/screenshots/wear/`.
@@ -80,18 +94,18 @@ Everything is in `store/listing.md`; graphics in `store/graphics/`, phone screen
 
 ## 7. Updating later
 
-Raise `versionCode`, run `gradlew.bat :app:bundleRelease`, upload to the same track, add release notes.
+Raise `buildNumber` in `app/build.gradle.kts` (and `versionName` if you want a new label), run `gradlew.bat :app:bundleRelease`, upload to the same track, add release notes.
 
 ## 8. The Wear OS app
 
 The watch app is the `:wear` module. It uses the same application id as the phone app, so it belongs in the **same Play listing** as a separate Wear OS release (Google recommends this: it shares the reviews and ratings). Google's guide: https://developer.android.com/training/wearables/packaging. I could not click through the Play Console for you, so the menu names below follow that guide and may have moved.
 
 1. **Build:** `gradlew.bat :wear:bundleRelease` gives `wear/build/outputs/bundle/release/wear-release.aab`. It is signed with the same upload key as the phone bundle (same certificate SHA-256 as in section 3, checked), so Play re-signs both with the one app-signing key. In Android Studio: Gradle panel > IronLog > :wear > Tasks > build > bundleRelease.
-2. **Version code:** Play needs a watch version code that is unique across all form factors, so the watch can never reuse a number a phone upload has used. Today they are 7 (watch) and 5 (phone), which is fine, but a phone bump to 7 would collide with the watch. Keep the two ranges apart (Google suggests an independent scheme per form factor, for example starting with the target SDK) and never reuse a number across the two.
+2. **Version code:** Play needs version codes that are unique across all form factors of the listing, so the watch can never reuse a number a phone upload has used. The scheme: **phone = even, watch = odd.** Each module has a `buildNumber` at the top of its `build.gradle.kts`; the phone's code is `2 * buildNumber` and the watch's is `2 * buildNumber + 1`. Raise the watch's `buildNumber` by 1 for every watch upload (`wear/build.gradle.kts`), and the phone's for every phone upload; they move independently and cannot collide. Today: phone 6, watch 7. If you ever upload a bundle outside this scheme, make sure its code is not one the scheme will reach later.
 3. **Add the form factor:** Test and release > Advanced settings > Form factors > Add form factor > Wear OS.
 4. **Upload** `wear-release.aab` as a release for the Wear OS form factor on the same track as the phone app. Once a release is in closed testing, opt in to Wear OS and accept the Wear OS review policy in Advanced settings, then start the rollout. The phone and watch releases are uploaded and reviewed separately.
 5. **Store listing > Wear OS screenshots:** upload `store/screenshots/wear/1-set.png` to `6-idle.png` (454 x 454, 1:1, 24-bit PNG, no frame or added text, invented data). Play needs at least one and accepts up to eight. The text, icon and feature graphic are shared with the phone listing. The watch release notes are in `store/listing.md`.
-6. **Declarations:** the watch asks for the heart-rate permission (`BODY_SENSORS` on older Wear OS, `READ_HEART_RATE` on newer; whichever the watch uses). The Health apps row and the Data safety bullets in section 4 already cover it: shown on the watch only, never stored or sent. Play may ask about the permission when you add the Wear OS app.
+6. **Declarations:** the watch asks for the heart-rate permission (`BODY_SENSORS` on older Wear OS, `READ_HEART_RATE` on newer; whichever the watch uses). The Health apps row and the Data safety bullets in section 4 already cover it: shown on the watch only, never stored or sent. Play shows a Health data permissions form (App content > Health data permissions) when you add the Wear OS app; the text to paste, one answer per permission, is in section 4.
 7. **Who gets it:** the watch app declares itself non-standalone (it needs the phone app). Google's guide says such an app is still downloadable from Play but is not usable without its phone companion; people can install it from the watch's Play Store or remotely from the phone or desktop Play Store. The guide does not say whether installing the phone app also installs the watch app by itself, so check that with a tester's phone and watch before relying on it.
 8. **Tiles and complications:** the watch app has neither. Play recommends a Tiles screenshot only if you offer Tiles. A "next set" or "start workout" tile would be a natural addition later.
 9. **Regenerating the screenshots** after a watch UI change: boot the Wear OS emulator and run `powershell -File tools\wear-screenshots\make-screenshots.ps1` (see `tools/wear-screenshots/README.md`). Look at every frame before uploading; the README lists the mistakes to look for.

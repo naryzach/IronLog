@@ -5,6 +5,7 @@ import android.net.Uri
 import android.webkit.MimeTypeMap
 import com.naryzach.ironlog.data.ExerciseLibrary
 import com.naryzach.ironlog.data.ExerciseSeed
+import com.naryzach.ironlog.ui.figure.FigureAnimations
 import com.naryzach.ironlog.data.db.ExerciseDao
 import com.naryzach.ironlog.data.db.ExerciseEntity
 import com.naryzach.ironlog.data.io.AnimationMatcher
@@ -60,10 +61,13 @@ class ExerciseRepository(
                     updatedAt = now,
                 )
             } else {
+                val isStretch = seed.id == "stretching" || seed.name.contains("stretch", ignoreCase = true) || FigureAnimations.isStretchAnimation(seed.animationKey)
                 rows += seed.copy(
                     isFavorite = old?.isFavorite ?: false,
                     isArchived = old?.isArchived ?: false,
                     mediaUri = old?.mediaUri,
+                    primaryMuscles = if (isStretch) emptyList() else seed.primaryMuscles,
+                    secondaryMuscles = if (isStretch) emptyList() else seed.secondaryMuscles,
                     updatedAt = now,
                 )
             }
@@ -122,6 +126,13 @@ class ExerciseRepository(
             rows.clear()
             rows.addAll(rowsById.values)
             for (id in toDelete) dao.delete(id)
+        }
+
+                for (e in existing.values) {
+            val isStretch = e.id == "stretching" || e.name.contains("stretch", ignoreCase = true) || FigureAnimations.isStretchAnimation(e.animationKey)
+            if (isStretch && (e.primaryMuscles.isNotEmpty() || e.secondaryMuscles.isNotEmpty())) {
+                customUpdates[e.id] = (customUpdates[e.id] ?: e).copy(primaryMuscles = emptyList(), secondaryMuscles = emptyList(), updatedAt = now)
+            }
         }
 
         dao.upsertAll(rows + customUpdates.values)

@@ -15,6 +15,11 @@ val keystoreProps = Properties().apply {
 }
 val hasUploadKey = keystoreProps.getProperty("storeFile")?.let { rootProject.file(it).exists() } == true
 
+// Play wants version codes unique across the phone and watch bundles of one listing, so the phone always
+// uses even codes (2 * buildNumber) and the watch odd ones (2 * buildNumber + 1, see wear/build.gradle.kts).
+// Bump buildNumber by 1 for every phone upload; the two modules never need to move together.
+val buildNumber = 4
+
 android {
     namespace = "com.naryzach.ironlog"
     compileSdk = 36
@@ -24,7 +29,7 @@ android {
         minSdk = 26
         // Google Play requires new apps and updates to target Android 16 (API 36) from 31 Aug 2026.
         targetSdk = 36
-        versionCode = 5
+        versionCode = 2 * buildNumber
         versionName = "1.2.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

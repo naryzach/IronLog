@@ -31,8 +31,9 @@ class AppContainer(context: Context) {
     val settings = SettingsRepository(context)
     val secrets = SecretStore(context)
     val exercises = ExerciseRepository(context, db.exerciseDao(), settings)
-    val workouts = WorkoutRepository(db) { settings.current().previousFromSameWorkout }
+    val workouts = WorkoutRepository(db, { settings.current().previousFromSameWorkout }, { settings.current() })
     val routines = RoutineRepository(db)
+    val routineImporter = com.naryzach.ironlog.data.io.RoutineImporter(db)
     val dataManager = DataManager(
         context, db, settings,
         appVersion = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty(),

@@ -87,11 +87,22 @@ fun WearFocusScreen(
                             textAlign = TextAlign.Center,
                         )
                     }
+                    val label = when (state.setType) {
+                        "warmup" -> "Warm-up set"
+                        "drop" -> "Drop set"
+                        "failure" -> "To failure"
+                        else -> "Set ${state.setIndex + 1} of ${state.totalSets}"
+                    }
                     Text(
-                        text = "Set ${state.setIndex + 1} of ${state.totalSets}",
+                        text = label,
                         style = MaterialTheme.typography.caption1,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colors.onSurface,
+                        color = when (state.setType) {
+                            "warmup" -> Color(0xFFFFB74D)
+                            "drop" -> Color(0xFF64B5F6)
+                            "failure" -> Color(0xFFE57373)
+                            else -> MaterialTheme.colors.onSurface
+                        },
                         modifier = Modifier.padding(top = 2.dp),
                     )
                     if (state.previousSummary != null) {

@@ -21,4 +21,7 @@ object FigureAnimations {
     /** The views this movement can be shown from, side first. */
     fun views(key: String?): List<FigureView> =
         key?.let { byKey[it]?.keys?.sortedBy { v -> v.ordinal } }.orEmpty()
+
+    fun isStretchAnimation(key: String?): Boolean =
+        key != null && StretchAnims.keys.contains(key)
 }
