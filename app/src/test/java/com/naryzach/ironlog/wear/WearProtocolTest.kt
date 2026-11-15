@@ -17,6 +17,12 @@ class WearProtocolTest {
             workoutId = "w1",
             exerciseName = "Back Squat",
             equipmentLabel = "Barbell",
+            setType = "warmup",
+            setLabel = "Warm-up 1 of 2",
+            supersetLabel = "Superset 1 of 2",
+            notes = "5/3/1 PR set",
+            completedSets = 3,
+            workoutTotalSets = 12,
             weightKg = 102.5,
             weightDisplay = "225",
             reps = 5,
@@ -44,6 +50,9 @@ class WearProtocolTest {
         val decoded = WearJson.decodeFromString<WearWorkoutState>("""{"hasActiveWorkout":true}""")
         assertFalse(decoded.isResting)
         assertEquals("weight_reps", decoded.trackType)
+        assertEquals("", decoded.setLabel)
+        assertEquals("", decoded.notes)
+        assertNull(decoded.supersetLabel)
         assertNull(decoded.previousSummary)
     }
 }

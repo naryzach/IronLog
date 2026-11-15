@@ -84,6 +84,8 @@ class WorkoutRepository(
                         exerciseId = item.exerciseId,
                         targetSets = item.targetSets,
                         repsMin = item.repsMin,
+                        repsMax = item.repsMax,
+                        currentRoutineId = routineId,
                         settings = settingsSnapshot,
                         exerciseHistory = history,
                         previousFallback = prevSnap,

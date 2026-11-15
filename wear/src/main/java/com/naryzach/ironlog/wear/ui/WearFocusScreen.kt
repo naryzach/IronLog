@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,7 +33,9 @@ import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material.Button
 import androidx.wear.compose.material.ButtonDefaults
+import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.CompactButton
+import androidx.wear.compose.material.CompactChip
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.PositionIndicator
@@ -49,6 +52,8 @@ fun WearFocusScreen(
     heartRate: Int?,
     onAdjustWeight: (Double) -> Unit,
     onAdjustReps: (Int) -> Unit,
+    onCycleSetType: () -> Unit,
+    onAddSet: () -> Unit,
     onCompleteSet: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -70,6 +75,16 @@ fun WearFocusScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
                 ) {
+                    if (!state.supersetLabel.isNullOrBlank()) {
+                        Text(
+                            text = state.supersetLabel.uppercase(),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = WearPrimary,
+                            letterSpacing = 0.6.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                     Text(
                         text = state.exerciseName,
                         style = MaterialTheme.typography.title3,
@@ -87,11 +102,25 @@ fun WearFocusScreen(
                             textAlign = TextAlign.Center,
                         )
                     }
-                    val label = when (state.setType) {
-                        "warmup" -> "Warm-up set"
-                        "drop" -> "Drop set"
-                        "failure" -> "To failure"
-                        else -> "Set ${state.setIndex + 1} of ${state.totalSets}"
+                    if (state.notes.isNotBlank()) {
+                        Text(
+                            text = state.notes,
+                            style = MaterialTheme.typography.caption2,
+                            fontStyle = FontStyle.Italic,
+                            color = MaterialTheme.colors.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp, start = 8.dp, end = 8.dp),
+                        )
+                    }
+                    val label = state.setLabel.ifBlank {
+                        when (state.setType) {
+                            "warmup" -> "Warm-up set"
+                            "drop" -> "Drop set"
+                            "failure" -> "To failure"
+                            else -> "Set ${state.setIndex + 1} of ${state.totalSets}"
+                        }
                     }
                     Text(
                         text = label,
@@ -179,9 +208,9 @@ fun WearFocusScreen(
                         contentColor = Color.White,
                     ),
                     modifier = Modifier
+                        .padding(top = 4.dp)
                         .fillMaxWidth(0.88f)
-                        .height(48.dp)
-                        .padding(top = 4.dp, bottom = 16.dp),
+                        .height(48.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
@@ -194,6 +223,44 @@ fun WearFocusScreen(
                             text = "Done",
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+
+            // Secondary actions: cycle set type & add extra set
+            item {
+                val typeLabel = when (state.setType) {
+                    "warmup" -> "Warm-up"
+                    "drop" -> "Drop set"
+                    "failure" -> "Failure"
+                    else -> "Normal"
+                }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CompactChip(
+                            onClick = onCycleSetType,
+                            label = { Text("Type: $typeLabel", fontSize = 11.sp, maxLines = 1) },
+                            colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF1C1D22)),
+                        )
+                        CompactChip(
+                            onClick = onAddSet,
+                            label = { Text("+ Set", fontSize = 11.sp, maxLines = 1) },
+                            colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF1C1D22)),
+                        )
+                    }
+                    if (state.workoutTotalSets > 0) {
+                        Text(
+                            text = "${state.completedSets}/${state.workoutTotalSets} sets done",
+                            style = MaterialTheme.typography.caption2,
+                            color = MaterialTheme.colors.onSurfaceVariant,
                         )
                     }
                 }

@@ -15,6 +15,7 @@ import com.naryzach.ironlog.data.displayName
 import com.naryzach.ironlog.data.equipmentLabel
 import com.naryzach.ironlog.data.formatWeight
 import com.naryzach.ironlog.domain.SetFill
+import com.naryzach.ironlog.domain.Supersets
 import com.naryzach.ironlog.domain.WorkoutProgress
 import com.naryzach.ironlog.notify.QuickLog
 import com.naryzach.ironlog.wear.protocol.AdjustRepsRequest
@@ -63,6 +64,8 @@ class WearSyncManager(
     private val dataClient by lazy { Wearable.getDataClient(context) }
     private val _latestHeartRate = MutableStateFlow<HeartRateReading?>(null)
     val latestHeartRate: StateFlow<HeartRateReading?> = _latestHeartRate.asStateFlow()
+    private val _latestHeartRateReceivedAt = MutableStateFlow(0L)
+    val latestHeartRateReceivedAt: StateFlow<Long> = _latestHeartRateReceivedAt.asStateFlow()
 
     private val gate = WearPublishGate()
     private val started = AtomicBoolean(false)
@@ -123,6 +126,9 @@ class WearSyncManager(
         val state = if (workout == null || workout.workout.finishedAt != null) {
             WearWorkoutState(hasActiveWorkout = false)
         } else {
+            val allSets = workout.orderedEntries.flatMap { it.sets }
+            val completedCount = allSets.count { it.completed }
+            val workoutTotalCount = allSets.size
             val next = WorkoutProgress.next(workout.orderedEntries)
             if (next == null) {
                 // All sets completed
@@ -130,6 +136,8 @@ class WearSyncManager(
                     hasActiveWorkout = true,
                     workoutId = workout.workout.id,
                     workoutName = workout.workout.name,
+                    completedSets = completedCount,
+                    workoutTotalSets = workoutTotalCount,
                     isAllDone = true,
                     unitLabel = unit.label,
                 )
@@ -146,12 +154,31 @@ class WearSyncManager(
                     else "${formatWeight(unit.fromKg(it.weightKg))} ${unit.label} × ${it.reps}"
                 }
 
+                val setLabel = when (next.set.type) {
+                    SetType.WARMUP -> {
+                        val wIdx = ordered.take(next.index + 1).count { it.type == SetType.WARMUP }
+                        val wTotal = ordered.count { it.type == SetType.WARMUP }
+                        "Warm-up $wIdx of $wTotal"
+                    }
+                    SetType.DROP -> "Drop set"
+                    SetType.FAILURE -> "To failure"
+                    SetType.NORMAL -> {
+                        val workIdx = ordered.take(next.index + 1).count { it.type != SetType.WARMUP }
+                        val totalWork = ordered.count { it.type != SetType.WARMUP }
+                        "Set $workIdx of $totalWork"
+                    }
+                }
+                val run = Supersets.runOf(workout.orderedEntries, next.entry.entry.id)
+                val supersetLabel = run?.let {
+                    "Superset ${it.indexOfFirst { e -> e.entry.id == next.entry.entry.id } + 1} of ${it.size}"
+                }
+
                 val upNextSummary = if (rest != null) {
                     val exName = exercise?.displayName ?: "Exercise"
                     val desc = if (track == TrackType.DURATION) "${suggestion.durationSec}s"
                     else if (track == TrackType.BODYWEIGHT_REPS && suggestion.weightKg == 0.0) "BW × ${suggestion.reps}"
                     else "${formatWeight(unit.fromKg(suggestion.weightKg))} ${unit.label} × ${suggestion.reps}"
-                    "Set ${next.index + 1}/${next.setCount} · $exName · $desc"
+                    "$setLabel · $exName · $desc"
                 } else null
 
                 val step = if (unit == WeightUnit.LB) 5.0 else 2.5
@@ -175,8 +202,13 @@ class WearSyncManager(
                         SetType.FAILURE -> "failure"
                         else -> "normal"
                     },
+                    setLabel = setLabel,
+                    supersetLabel = supersetLabel,
+                    notes = next.entry.entry.notes.trim(),
                     setIndex = next.index,
                     totalSets = next.setCount,
+                    completedSets = completedCount,
+                    workoutTotalSets = workoutTotalCount,
                     weightKg = suggestion.weightKg,
                     weightDisplay = if (track == TrackType.BODYWEIGHT_REPS && suggestion.weightKg == 0.0) "BW" else formatWeight(unit.fromKg(suggestion.weightKg)),
                     weightStep = step,
@@ -241,13 +273,49 @@ class WearSyncManager(
                     adjustCurrentSetReps(req.delta)
                 }
             }
+            WearPaths.ACTION_CYCLE_SET_TYPE -> {
+                cycleCurrentSetType()
+            }
+            WearPaths.ACTION_ADD_SET -> {
+                addSetFromWatch()
+            }
+            WearPaths.ACTION_FINISH_WORKOUT -> {
+                finishWorkoutFromWatch()
+            }
             WearPaths.SENSOR_HEART_RATE -> {
                 val reading = runCatching { WearJson.decodeFromString<HeartRateReading>(data.decodeToString()) }.getOrNull()
-                if (reading != null) {
+                if (reading != null && reading.bpm in 31..239) {
                     _latestHeartRate.value = reading
+                    _latestHeartRateReceivedAt.value = System.currentTimeMillis()
                 }
             }
         }
+    }
+
+    private suspend fun cycleCurrentSetType() {
+        val workoutId = container.workouts.activeId() ?: return
+        val full = container.workouts.get(workoutId) ?: return
+        val next = WorkoutProgress.next(full.orderedEntries) ?: return
+        val nextType = when (next.set.type) {
+            SetType.NORMAL -> SetType.WARMUP
+            SetType.WARMUP -> SetType.DROP
+            SetType.DROP -> SetType.FAILURE
+            SetType.FAILURE -> SetType.NORMAL
+        }
+        container.workouts.updateSet(next.set.copy(type = nextType))
+    }
+
+    private suspend fun addSetFromWatch() {
+        val workoutId = container.workouts.activeId() ?: return
+        val full = container.workouts.get(workoutId) ?: return
+        val targetEntry = WorkoutProgress.next(full.orderedEntries)?.entry ?: full.orderedEntries.lastOrNull() ?: return
+        container.workouts.addSet(targetEntry.entry.id)
+    }
+
+    private suspend fun finishWorkoutFromWatch() {
+        val workoutId = container.workouts.activeId() ?: return
+        container.restTimer.stop()
+        container.workouts.finish(workoutId, completeAll = false)
     }
 
     private suspend fun adjustCurrentSetWeight(deltaUnits: Double) {

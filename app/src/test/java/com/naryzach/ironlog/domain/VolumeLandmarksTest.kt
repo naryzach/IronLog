@@ -3,6 +3,7 @@ package com.naryzach.ironlog.domain
 import com.naryzach.ironlog.data.Equipment
 import com.naryzach.ironlog.data.Muscle
 import com.naryzach.ironlog.data.SetType
+import com.naryzach.ironlog.data.settings.VolumeSortOrder
 import com.naryzach.ironlog.data.db.ExerciseEntity
 import com.naryzach.ironlog.data.db.SetRecord
 import org.junit.Assert.assertEquals
@@ -66,5 +67,47 @@ class VolumeLandmarksTest {
         assertEquals(2.0, directOnly[Muscle.CHEST]!!, 1e-9)
         assertNull(directOnly[Muscle.TRICEPS])
         assertNull(directOnly[Muscle.FRONT_DELTS])
+
+        val tricepsExcluded = Analytics.currentWeekMuscleSets(
+            records, exMap, now, DayOfWeek.MONDAY, zone,
+            secondaryWeight = 0.5,
+            excludedSecondary = setOf(Muscle.TRICEPS),
+        )
+        assertEquals(2.0, tricepsExcluded[Muscle.CHEST]!!, 1e-9)
+        assertNull(tricepsExcluded[Muscle.TRICEPS])
+        assertEquals(1.0, tricepsExcluded[Muscle.FRONT_DELTS]!!, 1e-9)
+    }
+
+    @Test
+    fun sortMusclesBySetsGroupAndZone() {
+        val sets = mapOf(
+            Muscle.CALVES to 21.0,      // OVER_MRV (> 20), LEGS, classic tier 3
+            Muscle.LOWER_BACK to 9.0,   // HIGH_MAV (8..12), BACK, classic tier 2
+            Muscle.CHEST to 14.0,       // MAV_OPTIMAL (12..20), CHEST, classic tier 3
+            Muscle.QUADS to 8.0,        // MEV_TO_MAV (8..12), LEGS, classic tier 2
+            Muscle.TRICEPS to 2.0,      // BELOW_MEV (< 6), ARMS, classic tier 1
+        )
+
+        val bySets = VolumeLandmarks.sortMuscles(sets, VolumeSortOrder.SETS, useLandmarks = true)
+        assertEquals(
+            listOf(Muscle.CALVES, Muscle.CHEST, Muscle.LOWER_BACK, Muscle.QUADS, Muscle.TRICEPS),
+            bySets.take(5).map { it.first },
+        )
+
+        val byGroup = VolumeLandmarks.sortMuscles(sets, VolumeSortOrder.GROUP, useLandmarks = true)
+        assertEquals(Muscle.entries.toList(), byGroup.map { it.first })
+
+        val byZone = VolumeLandmarks.sortMuscles(sets, VolumeSortOrder.ZONE, useLandmarks = true)
+        assertEquals(
+            listOf(Muscle.CALVES, Muscle.LOWER_BACK, Muscle.CHEST, Muscle.QUADS, Muscle.TRICEPS),
+            byZone.take(5).map { it.first },
+        )
+
+        // Classic mode sorting by status tier (target = 10.0)
+        val classicZone = VolumeLandmarks.sortMuscles(sets, VolumeSortOrder.ZONE, useLandmarks = false, classicTarget = 10.0)
+        assertEquals(
+            listOf(Muscle.CALVES, Muscle.CHEST, Muscle.LOWER_BACK, Muscle.QUADS, Muscle.TRICEPS),
+            classicZone.take(5).map { it.first },
+        )
     }
 }

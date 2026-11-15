@@ -123,9 +123,9 @@ fun WearRestScreen(
                         fontSize = 11.sp,
                         color = MaterialTheme.colors.onSurfaceVariant,
                         textAlign = TextAlign.Center,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
+                        modifier = Modifier.padding(top = 2.dp, bottom = 4.dp, start = 10.dp, end = 10.dp),
                     )
                 }
 

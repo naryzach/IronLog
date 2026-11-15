@@ -1,10 +1,26 @@
 package com.naryzach.ironlog.data.settings
 
 import com.naryzach.ironlog.data.Equipment
+import com.naryzach.ironlog.data.Muscle
 import com.naryzach.ironlog.data.WeightUnit
 import com.naryzach.ironlog.domain.OneRmFormula
+import com.naryzach.ironlog.domain.PresetProgram
+import java.time.DayOfWeek
+import java.time.temporal.WeekFields
+import java.util.Locale
 
 enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
+
+enum class WeekStartPref(val label: String) { SYSTEM("System"), MONDAY("Monday"), SUNDAY("Sunday") }
+
+enum class VolumeSortOrder(val label: String) { SETS("Sets"), GROUP("Group"), ZONE("Zone") }
+
+enum class ProgramStartMode(val label: String) {
+    /** Carry over current strength/TMs/week from recent workouts into the equivalent point of the new program. */
+    EQUIVALENT("Continue at equivalent weights"),
+    /** Ignore pre-switch stall/stage history and start Week 1 / Stage 1 from your 1RMs. */
+    FRESH_1RM("Start fresh from 1RMs"),
+}
 
 /** CLEAN: white / near-black with hairline-outlined cards. WARM and NEUTRAL tint the surfaces; PURE is white in light mode and true black (OLED) in dark mode. */
 enum class BackgroundStyle(val label: String) { CLEAN("Clean"), WARM("Warm"), NEUTRAL("Neutral"), PURE("Pure") }
@@ -73,19 +89,59 @@ data class AppSettings(
     val confirmFinishWorkout: Boolean = true,
     /** Whether all exercises use the same timeframe for history and stats. */
     val unifiedExerciseTimeframe: Boolean = false,
+    /** When true, Stats tracks weekly MEV / MAV / MRV volume landmarks; when false, uses the classic set tracker. */
+    val volumeLandmarksEnabled: Boolean = false,
     /** When true, secondary muscles count as 0.5 sets toward weekly volume landmarks; when false, only direct sets count. */
     val countSecondaryMusclesHalf: Boolean = true,
-    /** IDs of preset training programs (Starting Strength, GZCLP, Texas Method, 5/3/1) enabled in Settings. */
-    val enabledPrograms: Set<String> = emptySet(),
+    /** Names of [Muscle] entries excluded from counting as 0.5 secondary sets (even when secondary counting is on). */
+    val excludedSecondaryMuscles: Set<String> = emptySet(),
+    /** Which day calendar-week stats ("This week") reset on. */
+    val weekStart: WeekStartPref = WeekStartPref.SYSTEM,
+    /** How muscles are ordered in the Stats muscle volume breakdown. */
+    val volumeSortOrder: VolumeSortOrder = VolumeSortOrder.SETS,
+    /** ID of the single currently active preset program, or null when no preset program is active. */
+    val activeProgramId: String? = null,
+    /** Epoch ms when the current preset program run started (0 = no cutoff). */
+    val programStartedAt: Long = 0L,
+    /** How the active program was initialized when selected or switched. */
+    val programStartMode: ProgramStartMode = ProgramStartMode.EQUIVALENT,
+    /** Baseline 1RMs in kg saved when starting or switching a program, keyed by core exerciseId. */
+    val programOneRmKg: Map<String, Double> = emptyMap(),
     /** Training Maxes in kilograms keyed by exerciseId (e.g. Squat, Bench, Deadlift, OHP for 5/3/1). */
     val trainingMaxKg: Map<String, Double> = emptyMap(),
     /** Current 5/3/1 cycle week (1 = 5s, 2 = 3s, 3 = 5/3/1, 4 = Deload). */
     val fiveThreeOneWeek: Int = 1,
+    /** Use half-sized barbell jumps (e.g. +2.5/5 lb or +1.25/2.5 kg) for linear/GZCLP/weekly progressions. */
+    val progressionMicroStep: Boolean = false,
+    /** Consecutive misses before a 10% deload in Starting Strength / StrongLifts 5x5 (0 = disabled). */
+    val lpMissDeloadThreshold: Int = 3,
+    /** Percentage of failed 10x1+ weight to reset to in GZCLP T1. */
+    val gzclT1ResetPercent: Int = 85,
+    /** Initial GZCLP T1 stage when starting/switching with no logged sessions yet (0 = 5x3+, 1 = 6x2+, 2 = 10x1+). */
+    val gzclStartT1Stage: Int = 0,
+    /** Initial GZCLP T2 stage when starting/switching with no logged sessions yet (0 = 3x10, 1 = 3x8, 2 = 3x6). */
+    val gzclStartT2Stage: Int = 0,
+    /** Monday 5x5 volume intensity as % of Friday 5RM in Texas Method. */
+    val texasVolumePercent: Int = 90,
+    /** Double Progression rule: true = all sets must hit repsMax; false = first working set hitting repsMax advances weight. */
+    val doubleProgressionStrict: Boolean = true,
     val colors: Map<ColorSlot, Long> = emptyMap(),
     /** Plate colours the user changed, by plate weight in the CURRENT [unit] (ARGB). Plates not listed use the standard colours. */
     val plateColors: PlateColors = emptyMap(),
 ) {
+    val activeProgram: PresetProgram?
+        get() = PresetProgram.entries.firstOrNull { it.id == activeProgramId }
+
     fun color(slot: ColorSlot): Long = colors[slot] ?: slot.default
+
+    fun isSecondaryIncluded(muscle: Muscle): Boolean =
+        countSecondaryMusclesHalf && muscle.name !in excludedSecondaryMuscles
+
+    fun effectiveFirstDayOfWeek(locale: Locale = Locale.getDefault()): DayOfWeek = when (weekStart) {
+        WeekStartPref.SYSTEM -> WeekFields.of(locale).firstDayOfWeek
+        WeekStartPref.MONDAY -> DayOfWeek.MONDAY
+        WeekStartPref.SUNDAY -> DayOfWeek.SUNDAY
+    }
 
     fun barWeightFor(equipment: Equipment): Double = when (equipment) {
         Equipment.EZ_BAR -> ezBarWeight

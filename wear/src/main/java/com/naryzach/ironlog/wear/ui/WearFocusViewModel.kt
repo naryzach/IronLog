@@ -17,6 +17,7 @@ import com.google.android.gms.wearable.Wearable
 import com.naryzach.ironlog.wear.protocol.AdjustRepsRequest
 import com.naryzach.ironlog.wear.protocol.AdjustRestRequest
 import com.naryzach.ironlog.wear.protocol.AdjustWeightRequest
+import com.naryzach.ironlog.wear.protocol.HeartRateReading
 import com.naryzach.ironlog.wear.protocol.WearJson
 import com.naryzach.ironlog.wear.protocol.WearPaths
 import com.naryzach.ironlog.wear.protocol.WearWorkoutState
@@ -34,7 +35,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.roundToLong
 
 private suspend fun <T> Task<T>.awaitTask(): T = suspendCancellableCoroutine { cont ->
     addOnSuccessListener { if (cont.isActive) cont.resume(it) }
@@ -58,10 +61,27 @@ class WearFocusViewModel(application: Application) : AndroidViewModel(applicatio
     private var restJob: Job? = null
     private var lastVibratedRestEndWall: Long = 0L
     private var inForeground = false
+    private var lastSentHrWall: Long = 0L
+    private var lastSentHrBpm: Int = 0
 
     init {
         dataClient.addListener(this)
         loadInitialState()
+        viewModelScope.launch {
+            heartRateManager.heartRate.collect { bpm ->
+                val active = _workoutState.value.let { it.hasActiveWorkout && !it.isAllDone }
+                if (active && bpm != null && bpm > 0) {
+                    val now = System.currentTimeMillis()
+                    val elapsed = now - lastSentHrWall
+                    if (elapsed >= 3_000L || (elapsed >= 1_000L && abs(bpm - lastSentHrBpm) >= 4)) {
+                        lastSentHrWall = now
+                        lastSentHrBpm = bpm
+                        val payload = WearJson.encodeToString(HeartRateReading(bpm, now)).toByteArray()
+                        sendMessage(WearPaths.SENSOR_HEART_RATE, payload)
+                    }
+                }
+            }
+        }
     }
 
     private fun loadInitialState() {
@@ -160,12 +180,46 @@ class WearFocusViewModel(application: Application) : AndroidViewModel(applicatio
         vibrateClick()
         val current = _workoutState.value
         val parsed = current.weightDisplay.toDoubleOrNull() ?: 0.0
-        val newDisplay = ((parsed + deltaUnits).coerceAtLeast(0.0) * 10.0).toLong() / 10.0
-        val displayStr = if (newDisplay % 1.0 == 0.0) newDisplay.toLong().toString() else newDisplay.toString()
+        val newDisplay = ((parsed + deltaUnits).coerceAtLeast(0.0) * 10.0).roundToLong() / 10.0
+        val displayStr = when {
+            current.trackType == "bodyweight_reps" && newDisplay == 0.0 -> "BW"
+            newDisplay % 1.0 == 0.0 -> newDisplay.toLong().toString()
+            else -> newDisplay.toString()
+        }
         _workoutState.value = current.copy(weightDisplay = displayStr, isWeightSuggested = false)
 
         val req = WearJson.encodeToString(AdjustWeightRequest(deltaUnits)).toByteArray()
         sendMessage(WearPaths.ACTION_ADJUST_WEIGHT, req)
+    }
+
+    fun cycleSetType() {
+        vibrateClick()
+        val current = _workoutState.value
+        val nextType = when (current.setType) {
+            "normal" -> "warmup"
+            "warmup" -> "drop"
+            "drop" -> "failure"
+            else -> "normal"
+        }
+        val nextLabel = when (nextType) {
+            "warmup" -> "Warm-up set"
+            "drop" -> "Drop set"
+            "failure" -> "To failure"
+            else -> "Working set"
+        }
+        _workoutState.value = current.copy(setType = nextType, setLabel = nextLabel)
+        sendMessage(WearPaths.ACTION_CYCLE_SET_TYPE, ByteArray(0))
+    }
+
+    fun addSet() {
+        vibrateClick()
+        sendMessage(WearPaths.ACTION_ADD_SET, ByteArray(0))
+    }
+
+    fun finishWorkout() {
+        vibrateClick()
+        restJob?.cancel()
+        sendMessage(WearPaths.ACTION_FINISH_WORKOUT, ByteArray(0))
     }
 
     fun adjustReps(delta: Int) {

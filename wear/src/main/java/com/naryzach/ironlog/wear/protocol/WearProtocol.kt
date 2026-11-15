@@ -20,6 +20,9 @@ object WearPaths {
     const val ACTION_ADJUST_REPS = "/ironlog/action/adjust_reps"
     const val ACTION_SKIP_REST = "/ironlog/action/skip_rest"
     const val ACTION_ADJUST_REST = "/ironlog/action/adjust_rest"
+    const val ACTION_CYCLE_SET_TYPE = "/ironlog/action/cycle_set_type"
+    const val ACTION_ADD_SET = "/ironlog/action/add_set"
+    const val ACTION_FINISH_WORKOUT = "/ironlog/action/finish_workout"
     const val SENSOR_HEART_RATE = "/ironlog/sensor/heart_rate"
 }
 
@@ -33,8 +36,13 @@ data class WearWorkoutState(
     val equipmentLabel: String = "",
     val trackType: String = "weight_reps", // "weight_reps", "bodyweight_reps", "duration"
     val setType: String = "normal", // "normal", "warmup", "drop", "failure"
+    val setLabel: String = "",
+    val supersetLabel: String? = null,
+    val notes: String = "",
     val setIndex: Int = 0,
     val totalSets: Int = 0,
+    val completedSets: Int = 0,
+    val workoutTotalSets: Int = 0,
     val weightKg: Double = 0.0,
     val weightDisplay: String = "0",
     val weightStep: Double = 5.0,

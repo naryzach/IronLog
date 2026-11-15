@@ -192,7 +192,7 @@ object Analytics {
 
     /**
      * Hard sets per muscle in the last [days] days. Primary muscles earn 1.0 set; secondary muscles
-     * earn [secondaryWeight] (typically 0.5 for fractional hypertrophy volume, or 0.0 for direct-only).
+     * not in [excludedSecondary] earn [secondaryWeight] (typically 0.5, or 0.0 for direct-only).
      */
     fun muscleSets(
         records: List<SetRecord>,
@@ -201,8 +201,9 @@ object Analytics {
         days: Int,
         zone: ZoneId = ZoneId.systemDefault(),
         secondaryWeight: Double = 0.5,
+        excludedSecondary: Set<Muscle> = emptySet(),
     ): Map<Muscle, Double> =
-        muscleSetsSince(records, exercises, toDate(now, zone).minusDays((days - 1).toLong()), zone, secondaryWeight)
+        muscleSetsSince(records, exercises, toDate(now, zone).minusDays((days - 1).toLong()), zone, secondaryWeight, excludedSecondary)
 
     /** Hard sets per muscle since the start of the current calendar week ([firstDayOfWeek]). */
     fun currentWeekMuscleSets(
@@ -212,8 +213,9 @@ object Analytics {
         firstDayOfWeek: DayOfWeek = DayOfWeek.MONDAY,
         zone: ZoneId = ZoneId.systemDefault(),
         secondaryWeight: Double = 0.5,
+        excludedSecondary: Set<Muscle> = emptySet(),
     ): Map<Muscle, Double> =
-        muscleSetsSince(records, exercises, weekStart(toDate(now, zone), firstDayOfWeek), zone, secondaryWeight)
+        muscleSetsSince(records, exercises, weekStart(toDate(now, zone), firstDayOfWeek), zone, secondaryWeight, excludedSecondary)
 
     fun muscleSetsSince(
         records: List<SetRecord>,
@@ -221,6 +223,7 @@ object Analytics {
         cutoffDate: LocalDate,
         zone: ZoneId = ZoneId.systemDefault(),
         secondaryWeight: Double = 0.5,
+        excludedSecondary: Set<Muscle> = emptySet(),
     ): Map<Muscle, Double> {
         val out = HashMap<Muscle, Double>()
         for (r in records) {
@@ -228,7 +231,9 @@ object Analytics {
             val ex = exercises[r.exerciseId] ?: continue
             ex.primaryMuscles.forEach { out.merge(it, 1.0, Double::plus) }
             if (secondaryWeight > 0.0) {
-                ex.secondaryMuscles.forEach { out.merge(it, secondaryWeight, Double::plus) }
+                ex.secondaryMuscles.forEach { m ->
+                    if (m !in excludedSecondary) out.merge(m, secondaryWeight, Double::plus)
+                }
             }
         }
         return out

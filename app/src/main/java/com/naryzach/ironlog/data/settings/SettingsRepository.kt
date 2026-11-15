@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.naryzach.ironlog.data.Muscle
 import com.naryzach.ironlog.data.WeightUnit
 import com.naryzach.ironlog.domain.OneRepMax
 import com.naryzach.ironlog.domain.OneRmFormula
@@ -41,10 +42,25 @@ class SettingsRepository(private val context: Context) {
         val exerciseTab = intPreferencesKey("exercise_tab")
         val confirmFinish = booleanPreferencesKey("confirm_finish_workout")
         val unifiedTimeframe = booleanPreferencesKey("unified_exercise_timeframe")
+        val volumeLandmarks = booleanPreferencesKey("volume_landmarks_enabled")
         val countSecondaryHalf = booleanPreferencesKey("count_secondary_muscles_half")
+        val excludedSecondary = stringPreferencesKey("excluded_secondary_muscles")
+        val weekStart = stringPreferencesKey("week_start_day")
+        val volumeSortOrder = stringPreferencesKey("volume_sort_order")
         val enabledPrograms = stringPreferencesKey("enabled_programs")
+        val activeProgram = stringPreferencesKey("active_program")
+        val programStartedAt = longPreferencesKey("program_started_at")
+        val programStartMode = stringPreferencesKey("program_start_mode")
+        val programOneRmKg = stringPreferencesKey("program_one_rm_kg")
         val trainingMaxes = stringPreferencesKey("training_max_kg")
         val fiveThreeOneWeek = intPreferencesKey("five_three_one_week")
+        val progressionMicroStep = booleanPreferencesKey("prog_micro_step")
+        val lpMissDeloadThreshold = intPreferencesKey("lp_miss_deload_threshold")
+        val gzclT1ResetPercent = intPreferencesKey("gzcl_t1_reset_pct")
+        val gzclStartT1Stage = intPreferencesKey("gzcl_start_t1_stage")
+        val gzclStartT2Stage = intPreferencesKey("gzcl_start_t2_stage")
+        val texasVolumePercent = intPreferencesKey("texas_volume_pct")
+        val doubleProgressionStrict = booleanPreferencesKey("double_prog_strict")
         fun color(slot: ColorSlot) = longPreferencesKey("color_${slot.name.lowercase()}")
 
         fun bar(u: WeightUnit, kind: String) = doublePreferencesKey("bar_${kind}_${u.name}")
@@ -101,10 +117,26 @@ class SettingsRepository(private val context: Context) {
             exerciseTab = (this[K.exerciseTab] ?: 0).coerceIn(0, 2),
             confirmFinishWorkout = this[K.confirmFinish] ?: true,
             unifiedExerciseTimeframe = this[K.unifiedTimeframe] ?: false,
+            volumeLandmarksEnabled = this[K.volumeLandmarks] ?: false,
             countSecondaryMusclesHalf = this[K.countSecondaryHalf] ?: true,
-            enabledPrograms = this[K.enabledPrograms]?.split(',')?.filter { it.isNotBlank() }?.toSet() ?: emptySet(),
+            excludedSecondaryMuscles = this[K.excludedSecondary]?.split(',')?.filter { it.isNotBlank() }?.toSet() ?: emptySet(),
+            weekStart = this[K.weekStart]?.let { n -> WeekStartPref.entries.firstOrNull { it.name == n } } ?: WeekStartPref.SYSTEM,
+            volumeSortOrder = this[K.volumeSortOrder]?.let { n -> VolumeSortOrder.entries.firstOrNull { it.name == n } } ?: VolumeSortOrder.SETS,
+            activeProgramId = this[K.activeProgram]?.ifBlank { null }
+                ?: if (K.activeProgram !in this) this[K.enabledPrograms]?.split(',')?.firstOrNull { it.isNotBlank() } else null,
+            programStartedAt = this[K.programStartedAt] ?: 0L,
+            programStartMode = this[K.programStartMode]?.let { n -> ProgramStartMode.entries.firstOrNull { it.name == n } }
+                ?: ProgramStartMode.EQUIVALENT,
+            programOneRmKg = this[K.programOneRmKg]?.let(::decodeTrainingMaxes) ?: emptyMap(),
             trainingMaxKg = this[K.trainingMaxes]?.let(::decodeTrainingMaxes) ?: emptyMap(),
             fiveThreeOneWeek = (this[K.fiveThreeOneWeek] ?: 1).coerceIn(1, 4),
+            progressionMicroStep = this[K.progressionMicroStep] ?: false,
+            lpMissDeloadThreshold = (this[K.lpMissDeloadThreshold] ?: 3).coerceIn(0, 5),
+            gzclT1ResetPercent = (this[K.gzclT1ResetPercent] ?: 85).coerceIn(75, 95),
+            gzclStartT1Stage = (this[K.gzclStartT1Stage] ?: 0).coerceIn(0, 2),
+            gzclStartT2Stage = (this[K.gzclStartT2Stage] ?: 0).coerceIn(0, 2),
+            texasVolumePercent = (this[K.texasVolumePercent] ?: 90).coerceIn(75, 95),
+            doubleProgressionStrict = this[K.doubleProgressionStrict] ?: true,
             background = this[K.background]?.let { n -> BackgroundStyle.entries.firstOrNull { it.name == n } } ?: BackgroundStyle.CLEAN,
             colors = ColorSlot.entries.mapNotNull { slot -> this[K.color(slot)]?.let { slot to it } }.toMap(),
             plateColors = this[K.plateColors(unit)]?.let(::decodePlateColors) ?: emptyMap(),
@@ -148,8 +180,43 @@ class SettingsRepository(private val context: Context) {
     suspend fun setExerciseTab(tab: Int) = store.edit { it[K.exerciseTab] = tab.coerceIn(0, 2) }
     suspend fun setConfirmFinishWorkout(on: Boolean) = store.edit { it[K.confirmFinish] = on }
     suspend fun setUnifiedExerciseTimeframe(on: Boolean) = store.edit { it[K.unifiedTimeframe] = on }
+    suspend fun setVolumeLandmarksEnabled(on: Boolean) = store.edit { it[K.volumeLandmarks] = on }
     suspend fun setCountSecondaryMusclesHalf(on: Boolean) = store.edit { it[K.countSecondaryHalf] = on }
-    suspend fun setEnabledPrograms(ids: Set<String>) = store.edit { it[K.enabledPrograms] = ids.sorted().joinToString(",") }
+    suspend fun setMuscleSecondaryIncluded(muscle: Muscle, included: Boolean) = store.edit { prefs ->
+        val excluded = prefs[K.excludedSecondary]?.split(',')?.filter { it.isNotBlank() }?.toMutableSet() ?: mutableSetOf()
+        if (included) excluded.remove(muscle.name) else excluded.add(muscle.name)
+        prefs[K.excludedSecondary] = excluded.sorted().joinToString(",")
+    }
+    suspend fun setWeekStart(pref: WeekStartPref) = store.edit { it[K.weekStart] = pref.name }
+    suspend fun setVolumeSortOrder(order: VolumeSortOrder) = store.edit { it[K.volumeSortOrder] = order.name }
+    suspend fun switchProgram(
+        programId: String?,
+        startedAt: Long = System.currentTimeMillis(),
+        startMode: ProgramStartMode = ProgramStartMode.EQUIVALENT,
+        oneRmKg: Map<String, Double> = emptyMap(),
+        trainingMaxKg: Map<String, Double>? = null,
+        fiveThreeOneWeek: Int? = null,
+        gzclStartT1Stage: Int? = null,
+        gzclStartT2Stage: Int? = null,
+    ) = store.edit { prefs ->
+        prefs[K.activeProgram] = programId.orEmpty()
+        prefs.remove(K.enabledPrograms)
+        prefs[K.programStartedAt] = if (programId == null) 0L else startedAt
+        prefs[K.programStartMode] = startMode.name
+        prefs[K.programOneRmKg] = encodeTrainingMaxes(oneRmKg.filterValues { it > 0.0 })
+        if (trainingMaxKg != null) {
+            prefs[K.trainingMaxes] = encodeTrainingMaxes(trainingMaxKg.filterValues { it > 0.0 })
+        }
+        if (fiveThreeOneWeek != null) {
+            prefs[K.fiveThreeOneWeek] = fiveThreeOneWeek.coerceIn(1, 4)
+        }
+        if (gzclStartT1Stage != null) {
+            prefs[K.gzclStartT1Stage] = gzclStartT1Stage.coerceIn(0, 2)
+        }
+        if (gzclStartT2Stage != null) {
+            prefs[K.gzclStartT2Stage] = gzclStartT2Stage.coerceIn(0, 2)
+        }
+    }
     suspend fun setTrainingMaxKg(exerciseId: String, kg: Double) = store.edit { prefs ->
         val current = prefs[K.trainingMaxes]?.let(::decodeTrainingMaxes).orEmpty().toMutableMap()
         if (kg > 0.0) current[exerciseId] = kg else current.remove(exerciseId)
@@ -159,6 +226,11 @@ class SettingsRepository(private val context: Context) {
         it[K.trainingMaxes] = encodeTrainingMaxes(maxes.filterValues { v -> v > 0.0 })
     }
     suspend fun setFiveThreeOneWeek(week: Int) = store.edit { it[K.fiveThreeOneWeek] = week.coerceIn(1, 4) }
+    suspend fun setProgressionMicroStep(micro: Boolean) = store.edit { it[K.progressionMicroStep] = micro }
+    suspend fun setLpMissDeloadThreshold(misses: Int) = store.edit { it[K.lpMissDeloadThreshold] = misses.coerceIn(0, 5) }
+    suspend fun setGzclT1ResetPercent(pct: Int) = store.edit { it[K.gzclT1ResetPercent] = pct.coerceIn(75, 95) }
+    suspend fun setTexasVolumePercent(pct: Int) = store.edit { it[K.texasVolumePercent] = pct.coerceIn(75, 95) }
+    suspend fun setDoubleProgressionStrict(strict: Boolean) = store.edit { it[K.doubleProgressionStrict] = strict }
     suspend fun setBackground(style: BackgroundStyle) = store.edit { it[K.background] = style.name }
     suspend fun setColor(slot: ColorSlot, argb: Long) = store.edit { it[K.color(slot)] = argb }
     suspend fun resetColors() = store.edit { prefs -> ColorSlot.entries.forEach { prefs.remove(K.color(it)) } }

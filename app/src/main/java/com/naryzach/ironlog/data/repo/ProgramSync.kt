@@ -11,28 +11,30 @@ import com.naryzach.ironlog.domain.PresetProgram
 import com.naryzach.ironlog.domain.Programs
 
 /**
- * Keeps enabled built-in preset program routines synchronized inside the `routines` table
+ * Keeps the single active built-in preset program's routines synchronized inside the `routines` table
  * without disturbing any custom or imported routines.
  */
 object ProgramSync {
-    suspend fun sync(db: AppDatabase, enabledProgramIds: Set<String>) {
+    private const val RECENT_WINDOW_MS = 90L * 24L * 60L * 60L * 1000L
+
+    suspend fun sync(db: AppDatabase, activeProgramId: String?) {
         db.withTransaction {
             val routineDao = db.routineDao()
             val existing = routineDao.getAll()
             val existingById = existing.associateBy { it.routine.id }
 
-            val enabledPrograms = PresetProgram.entries.filter { it.id in enabledProgramIds }
+            val activeProgram = PresetProgram.entries.firstOrNull { it.id == activeProgramId }
             val desiredIds = HashSet<String>()
             val desiredEntries = ArrayList<Triple<PresetProgram, com.naryzach.ironlog.domain.PresetDay, String>>()
-            for (prog in enabledPrograms) {
-                for (day in Programs.daysFor(prog)) {
-                    val rId = Programs.routineId(prog, day.id)
+            if (activeProgram != null) {
+                for (day in Programs.daysFor(activeProgram)) {
+                    val rId = Programs.routineId(activeProgram, day.id)
                     desiredIds.add(rId)
-                    desiredEntries.add(Triple(prog, day, rId))
+                    desiredEntries.add(Triple(activeProgram, day, rId))
                 }
             }
 
-            // Remove preset routines belonging to programs that were unchecked
+            // Remove preset routines belonging to programs that are no longer active
             for (r in existing) {
                 if (Programs.isPresetRoutine(r.routine.id) && r.routine.id !in desiredIds) {
                     routineDao.deleteRoutine(r.routine.id)
@@ -70,24 +72,40 @@ object ProgramSync {
         }
     }
 
+    /**
+     * Estimates current 1RMs (in kg) for Squat, Bench, Deadlift, and OHP from workout history,
+     * preferring the last 90 days when available so program transitions reflect current strength.
+     */
+    suspend fun estimateRecentOneRepMaxesKg(
+        db: AppDatabase,
+        settings: AppSettings,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Map<String, Double> {
+        val workoutDao = db.workoutDao()
+        val cutoff = nowMs - RECENT_WINDOW_MS
+        val out = LinkedHashMap<String, Double>()
+        for ((exerciseId, _) in Programs.CORE_LIFTS) {
+            val workouts = workoutDao.recentFinishedForExercise(exerciseId, excludeWorkoutId = "")
+            if (workouts.isEmpty()) continue
+            val sessions = workouts.map { wf ->
+                val exSets = wf.orderedEntries
+                    .filter { it.entry.exerciseId == exerciseId }
+                    .flatMap { it.orderedSets }
+                    .map { LoggedSetSnapshot(it.type, it.weightKg, it.reps, it.completed) }
+                LoggedLiftSession(wf.workout.routineId, wf.workout.startedAt, exSets)
+            }
+            val recent = sessions.filter { it.startedAt >= cutoff }
+            val pool = recent.ifEmpty { sessions }
+            val oneRm = Programs.estimateOneRepMaxKg(pool, settings.oneRmFormula)
+            if (oneRm != null && oneRm > 0.0) out[exerciseId] = oneRm
+        }
+        return out
+    }
+
     /** Estimates 90% Training Maxes (in kg) for Squat, Bench, Deadlift, and OHP from workout history. */
     suspend fun estimateTrainingMaxesFromHistory(
         db: AppDatabase,
         settings: AppSettings,
-    ): Map<String, Double> {
-        val workoutDao = db.workoutDao()
-        val out = LinkedHashMap<String, Double>()
-        for ((exerciseId, _) in Programs.CORE_LIFTS) {
-            val sets = workoutDao.allCompletedWorkingSetsFor(exerciseId)
-            if (sets.isEmpty()) continue
-            val session = LoggedLiftSession(
-                routineId = null,
-                startedAt = 0L,
-                sets = sets.map { LoggedSetSnapshot(it.type, it.weightKg, it.reps, it.completed) },
-            )
-            val tm = Programs.estimateTrainingMaxKg(listOf(session), settings.oneRmFormula)
-            if (tm != null && tm > 0.0) out[exerciseId] = tm
-        }
-        return out
-    }
+    ): Map<String, Double> =
+        estimateRecentOneRepMaxesKg(db, settings).mapValues { (_, oneRm) -> oneRm * 0.90 }
 }

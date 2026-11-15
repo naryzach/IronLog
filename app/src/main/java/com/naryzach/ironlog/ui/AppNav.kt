@@ -86,6 +86,8 @@ import com.naryzach.ironlog.ui.settings.DataScreen
 import com.naryzach.ironlog.ui.settings.EquipmentScreen
 import com.naryzach.ironlog.ui.settings.ProgramsScreen
 import com.naryzach.ironlog.ui.settings.SettingsScreen
+import com.naryzach.ironlog.ui.settings.StatsSettingsScreen
+import com.naryzach.ironlog.ui.settings.WorkoutSettingsScreen
 import com.naryzach.ironlog.ui.stats.ExerciseSessionsScreen
 import com.naryzach.ironlog.ui.stats.ExerciseStatsScreen
 import com.naryzach.ironlog.ui.stats.StatsScreen
@@ -107,6 +109,8 @@ object Routes {
     const val ROUTINE_EDIT = "routine_edit?id={id}"
     const val EQUIPMENT = "equipment"
     const val PROGRAMS = "programs"
+    const val WORKOUT_SETTINGS = "workout_settings"
+    const val STATS_SETTINGS = "stats_settings"
     const val DATA = "data"
     const val BACKUP = "backup"
     const val APPEARANCE = "appearance"
@@ -309,6 +313,8 @@ fun AppNav(openWorkout: StateFlow<String?>, onOpenHandled: () -> Unit) {
                 SettingsScreen(
                     onExercises = { nav.navigate(Routes.EXERCISES) },
                     onPrograms = { nav.navigate(Routes.PROGRAMS) },
+                    onWorkoutSettings = { nav.navigate(Routes.WORKOUT_SETTINGS) },
+                    onStatsSettings = { nav.navigate(Routes.STATS_SETTINGS) },
                     onEquipment = { nav.navigate(Routes.EQUIPMENT) },
                     onData = { nav.navigate(Routes.DATA) },
                     onBackup = { nav.navigate(Routes.BACKUP) },
@@ -369,6 +375,8 @@ fun AppNav(openWorkout: StateFlow<String?>, onOpenHandled: () -> Unit) {
             }
             composable(Routes.EQUIPMENT) { EquipmentScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.PROGRAMS) { ProgramsScreen(onBack = { nav.popBackStack() }) }
+            composable(Routes.WORKOUT_SETTINGS) { WorkoutSettingsScreen(onBack = { nav.popBackStack() }) }
+            composable(Routes.STATS_SETTINGS) { StatsSettingsScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.DATA) { DataScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.BACKUP) { BackupScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.APPEARANCE) { AppearanceScreen(onBack = { nav.popBackStack() }) }

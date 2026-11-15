@@ -19,7 +19,10 @@ fun WearFocusApp(
             !state.hasActiveWorkout || state.isAllDone -> {
                 WearIdleScreen(
                     isAllDone = state.isAllDone,
+                    workoutName = state.workoutName,
                     heartRate = heartRate,
+                    onAddSet = { viewModel.addSet() },
+                    onFinishWorkout = { viewModel.finishWorkout() },
                 )
             }
             state.isResting -> {
@@ -37,6 +40,8 @@ fun WearFocusApp(
                     heartRate = heartRate,
                     onAdjustWeight = { viewModel.adjustWeight(it) },
                     onAdjustReps = { viewModel.adjustReps(it) },
+                    onCycleSetType = { viewModel.cycleSetType() },
+                    onAddSet = { viewModel.addSet() },
                     onCompleteSet = { viewModel.completeSet() },
                 )
             }

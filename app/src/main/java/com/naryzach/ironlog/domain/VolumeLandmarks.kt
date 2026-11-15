@@ -1,6 +1,7 @@
 package com.naryzach.ironlog.domain
 
 import com.naryzach.ironlog.data.Muscle
+import com.naryzach.ironlog.data.settings.VolumeSortOrder
 
 /**
  * Evidence-based weekly set volume landmarks per muscle group:
@@ -60,5 +61,29 @@ object VolumeLandmarks {
         weeklySets <= landmark.mavHigh + 1e-6 -> VolumeZone.MAV_OPTIMAL
         weeklySets <= landmark.mrv + 1e-6 -> VolumeZone.HIGH_MAV
         else -> VolumeZone.OVER_MRV
+    }
+
+    private fun classicTier(sets: Double, target: Double): Int = when {
+        sets <= 1e-6 -> 0
+        sets < target * 0.4 - 1e-6 -> 1
+        sets < target - 1e-6 -> 2
+        else -> 3
+    }
+
+    fun sortMuscles(
+        muscleSets: Map<Muscle, Double>,
+        order: VolumeSortOrder,
+        useLandmarks: Boolean,
+        classicTarget: Double = 10.0,
+    ): List<Pair<Muscle, Double>> {
+        val entries = Muscle.entries.map { m -> m to (muscleSets[m] ?: 0.0) }
+        val comparator = when (order) {
+            VolumeSortOrder.SETS -> compareByDescending<Pair<Muscle, Double>> { it.second }.thenBy { it.first.label }
+            VolumeSortOrder.GROUP -> compareBy<Pair<Muscle, Double>> { it.first.group.ordinal }.thenBy { it.first.ordinal }
+            VolumeSortOrder.ZONE -> compareByDescending<Pair<Muscle, Double>> { (m, sets) ->
+                if (useLandmarks) zoneFor(sets, of(m)).ordinal else classicTier(sets, classicTarget)
+            }.thenByDescending { it.second }.thenBy { it.first.label }
+        }
+        return entries.sortedWith(comparator)
     }
 }

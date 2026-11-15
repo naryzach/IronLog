@@ -34,6 +34,8 @@ class WearPublishGateTest {
         gate.sent(resting)
         assertTrue("weight", gate.hasChanged(resting.copy(weightDisplay = "140")))
         assertTrue("reps", gate.hasChanged(resting.copy(reps = 9)))
+        assertTrue("setType", gate.hasChanged(resting.copy(setType = "drop", setLabel = "Drop set")))
+        assertTrue("notes", gate.hasChanged(resting.copy(notes = "AMRAP")))
         assertTrue("rest adjusted", gate.hasChanged(resting.copy(restEndsAtWall = 1_015_000L, restTotalSec = 105)))
         assertTrue("rest finished", gate.hasChanged(resting.copy(isResting = false, restEndsAtWall = 0L, restTotalSec = 0)))
         assertTrue("workout finished", gate.hasChanged(WearWorkoutState(hasActiveWorkout = false)))

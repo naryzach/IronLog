@@ -275,6 +275,10 @@ fun WorkoutScreen(
     val doneSets = workout.entries.flatMap { it.sets }.filter { it.completed }
     val volumeKg = doneSets.filter { it.type != SetType.WARMUP }.sumOf { it.weightKg * it.reps }
 
+    val hr by container().wearSync.latestHeartRate.collectAsStateWithLifecycle()
+    val hrReceivedAt by container().wearSync.latestHeartRateReceivedAt.collectAsStateWithLifecycle()
+    val liveBpm = if (isActive && hr != null && (now - hrReceivedAt) in 0L..30_000L) hr?.bpm else null
+
     fun finishNow(completeAll: Boolean) = vm.finish(completeAll) { result ->
         if (result == null) onBack() else onFinished(result.workout.id)
     }
@@ -394,7 +398,8 @@ fun WorkoutScreen(
         ) {
             val stats: @Composable () -> Unit = {
                 WorkoutStats(
-                    duration = Fmt.durationShort(elapsed), volume = Fmt.volume(volumeKg, settings.unit), sets = doneSets.size, pinned = settings.pinWorkoutStats,
+                    duration = Fmt.durationShort(elapsed), volume = Fmt.volume(volumeKg, settings.unit), sets = doneSets.size,
+                    heartRateBpm = liveBpm, pinned = settings.pinWorkoutStats,
                     onTogglePin = {
                         vm.setPinStats(!settings.pinWorkoutStats)
                         scope.launch {
@@ -821,7 +826,14 @@ private fun SwipeToDeleteSet(onDelete: () -> Unit, content: @Composable () -> Un
 /** Duration, volume and sets. Long press to pin them to the top of the workout or let them scroll away. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun WorkoutStats(duration: String, volume: String, sets: Int, pinned: Boolean, onTogglePin: () -> Unit) {
+private fun WorkoutStats(
+    duration: String,
+    volume: String,
+    sets: Int,
+    heartRateBpm: Int?,
+    pinned: Boolean,
+    onTogglePin: () -> Unit,
+) {
     val haptics = LocalHapticFeedback.current
     Box(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(bottom = 4.dp)
@@ -835,6 +847,7 @@ private fun WorkoutStats(duration: String, volume: String, sets: Int, pinned: Bo
             StatTile("Duration", duration, Modifier.weight(1f))
             StatTile("Volume", volume, Modifier.weight(1f))
             StatTile("Sets", "$sets", Modifier.weight(1f))
+            if (heartRateBpm != null) StatTile("HR", "$heartRateBpm bpm", Modifier.weight(1f))
         }
         if (pinned) Icon(
             Icons.Filled.PushPin, "Pinned", Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 5.dp).size(12.dp),
