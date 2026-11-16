@@ -17,7 +17,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -59,8 +63,11 @@ import com.naryzach.ironlog.data.repo.ProgramSync
 import com.naryzach.ironlog.data.settings.AppSettings
 import com.naryzach.ironlog.data.settings.Defaults
 import com.naryzach.ironlog.data.settings.ProgramStartMode
+import com.naryzach.ironlog.domain.ExerciseScheme
 import com.naryzach.ironlog.domain.PresetProgram
+import com.naryzach.ironlog.domain.ProgramInfo
 import com.naryzach.ironlog.domain.Programs
+import com.naryzach.ironlog.ui.components.ConfirmDialog
 import com.naryzach.ironlog.ui.components.Fmt
 import com.naryzach.ironlog.ui.components.SectionTitle
 import com.naryzach.ironlog.ui.components.container
@@ -68,9 +75,19 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ProgramsScreen(onBack: () -> Unit) {
+fun ProgramsScreen(
+    onBack: () -> Unit,
+    onNewProgram: () -> Unit = {},
+    onEditProgram: (String) -> Unit = {},
+) {
     val c = container()
     val settings by c.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
+    val overrides by c.programs.overrides.collectAsStateWithLifecycle(initialValue = emptyList())
+    val catalog = remember(overrides) { Programs.catalog(overrides) }
+    val removedBuiltIns = remember(overrides) { Programs.catalog(overrides, includeRemoved = true).filter { it.isRemoved } }
+    val activeProg = remember(settings.activeProgramId, overrides) {
+        Programs.findProgram(settings.activeProgramId, overrides)
+    }
     val scope = rememberCoroutineScope()
     val unit = settings.unit
     val unitLabel = if (unit == WeightUnit.KG) "kg" else "lb"
@@ -83,11 +100,15 @@ fun ProgramsScreen(onBack: () -> Unit) {
         }
     }
     var statusText by remember { mutableStateOf<String?>(null) }
-    var dialogTarget by remember { mutableStateOf<PresetProgram?>(null) }
+    var dialogTarget by remember { mutableStateOf<ProgramInfo?>(null) }
     val dialogWeights = remember { mutableStateMapOf<String, String>() }
     var dialogNotice by remember { mutableStateOf<String?>(null) }
+    var modifyPickerOpen by remember { mutableStateOf(false) }
+    var removePickerOpen by remember { mutableStateOf(false) }
+    var restorePickerOpen by remember { mutableStateOf(false) }
+    var confirmRemoveTarget by remember { mutableStateOf<ProgramInfo?>(null) }
 
-    fun openProgramDialog(program: PresetProgram) {
+    fun openProgramDialog(program: ProgramInfo) {
         scope.launch {
             val estimated1Rms = ProgramSync.estimateRecentOneRepMaxesKg(c.db, settings)
             for ((id, _) in Programs.CORE_LIFTS) {
@@ -109,7 +130,7 @@ fun ProgramsScreen(onBack: () -> Unit) {
 
     fun deactivateProgram() {
         scope.launch {
-            val prevLabel = settings.activeProgram?.fullLabel ?: "Program"
+            val prevLabel = activeProg?.fullLabel ?: "Program"
             c.settings.switchProgram(programId = null)
             ProgramSync.sync(c.db, null)
             statusText = "$prevLabel turned off and removed from your routine list."
@@ -138,10 +159,10 @@ fun ProgramsScreen(onBack: () -> Unit) {
             )
 
             ActiveProgramCard(
-                activeProgram = settings.activeProgram,
+                activeProgram = activeProg,
                 startedAt = settings.programStartedAt,
                 startMode = settings.programStartMode,
-                onRestart = { settings.activeProgram?.let(::openProgramDialog) },
+                onRestart = { activeProg?.let(::openProgramDialog) },
                 onTurnOff = ::deactivateProgram,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             )
@@ -155,9 +176,9 @@ fun ProgramsScreen(onBack: () -> Unit) {
                 )
             }
 
-            settings.activeProgram?.let { activeProg ->
+            activeProg?.let { active ->
                 ActiveProgramSettingsSection(
-                    program = activeProg,
+                    program = active,
                     settings = settings,
                     unit = unit,
                     unitLabel = unitLabel,
@@ -195,14 +216,19 @@ fun ProgramsScreen(onBack: () -> Unit) {
                 )
             }
 
-            val groups = PresetProgram.entries.groupBy { it.group }
+            val groups = catalog.groupBy { it.group }
             for ((groupName, programs) in groups) {
                 SectionTitle(groupName, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                 programs.forEach { program ->
                     val selected = program.id == settings.activeProgramId
+                    val badge = when {
+                        !program.isBuiltIn -> " · Custom"
+                        program.isModified -> " · Modified"
+                        else -> ""
+                    }
                     ListItem(
-                        headlineContent = { Text(program.label, fontWeight = FontWeight.Medium) },
-                        supportingContent = { Text(program.summary) },
+                        headlineContent = { Text(program.label + badge, fontWeight = FontWeight.Medium) },
+                        supportingContent = { Text(program.summary.ifBlank { "${program.days.size} training day(s)" }) },
                         trailingContent = {
                             RadioButton(selected = selected, onClick = { openProgramDialog(program) })
                         },
@@ -215,6 +241,41 @@ fun ProgramsScreen(onBack: () -> Unit) {
                 }
             }
 
+            // Manage programs section at the bottom of the page
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Manage programs", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Create your own multi-day program, customize any existing program's days & progression rules, or remove programs you don't use.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(onClick = onNewProgram, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.Add, null)
+                        Text("Add program", Modifier.padding(start = 6.dp), maxLines = 1, softWrap = false)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { modifyPickerOpen = true }, enabled = catalog.isNotEmpty(), modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Filled.Edit, null)
+                            Text("Modify", Modifier.padding(start = 6.dp), maxLines = 1, softWrap = false)
+                        }
+                        OutlinedButton(onClick = { removePickerOpen = true }, enabled = catalog.isNotEmpty(), modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Filled.Delete, null)
+                            Text("Remove", Modifier.padding(start = 6.dp), maxLines = 1, softWrap = false)
+                        }
+                    }
+                    if (removedBuiltIns.isNotEmpty()) {
+                        TextButton(onClick = { restorePickerOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Filled.Restore, null)
+                            Text("Restore removed built-in programs (${removedBuiltIns.size})", Modifier.padding(start = 6.dp))
+                        }
+                    }
+                }
+            }
+
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -223,10 +284,10 @@ fun ProgramsScreen(onBack: () -> Unit) {
                     Text("How auto-calculation works", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                     Text(
                         "• GZCLP: T1 steps 5x3+ → 6x2+ → 10x1+ on misses before resetting to your T1 reset % (5x3+); T2 steps 3x10 → 3x8 → 3x6 before resetting slightly heavier than your best 3x10.\n" +
-                            "• Starting Strength / StrongLifts / Greyskull LP: Adds weight on completion; SS & StrongLifts deload 10% after consecutive misses, Greyskull deloads immediately on <5 AMRAP reps and double-jumps at 10+.\n" +
+                            "• Starting Strength / StrongLifts / Greyskull LP: Adds weight on completion; StrongLifts automatically steps 5x5 → 3x5 → 3x3 (-10%) on stalls, SS deloads 10% after consecutive misses, Greyskull deloads immediately on <5 AMRAP reps and double-jumps at 10+.\n" +
                             "• Texas Method & Madcow 5x5: Computes Monday volume/ramped sets, Wednesday light recovery, and Friday heavy PR sets from prior weeks.\n" +
-                            "• 5/3/1 & nSuns: Computes warm-ups, main sets, FSL/BBB/nSuns pyramids, and opposing 5x5/T2 lifts from your Training Maxes.\n" +
-                            "• Double Progression: Holds weight while pushing reps from bottom to top of the range, then adds weight once sets hit the top target.",
+                            "• 5/3/1 & nSuns: Computes warm-ups, main sets, FSL/BBB/nSuns pyramids, auto-rotates weekly waves + bumps TMs on cycle completion (and adjusts nSuns TM from 1+ AMRAPs).\n" +
+                            "• Double Progression & Custom Subroutines: Holds weight while pushing reps, or define your own % 1RM / % TM / % Train Wt sets & auto-switching subroutines in the Program Builder.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -238,7 +299,7 @@ fun ProgramsScreen(onBack: () -> Unit) {
     dialogTarget?.let { target ->
         SwitchProgramDialog(
             target = target,
-            currentActive = settings.activeProgram,
+            currentActive = activeProg,
             settings = settings,
             unit = unit,
             unitLabel = unitLabel,
@@ -317,11 +378,94 @@ fun ProgramsScreen(onBack: () -> Unit) {
             },
         )
     }
+
+    if (modifyPickerOpen) {
+        ProgramPickerDialog(
+            title = "Modify which program?",
+            programs = catalog,
+            onPick = { chosen ->
+                modifyPickerOpen = false
+                onEditProgram(chosen.id)
+            },
+            onDismiss = { modifyPickerOpen = false },
+        )
+    }
+
+    if (removePickerOpen) {
+        ProgramPickerDialog(
+            title = "Remove which program?",
+            programs = catalog,
+            onPick = { chosen ->
+                removePickerOpen = false
+                confirmRemoveTarget = chosen
+            },
+            onDismiss = { removePickerOpen = false },
+        )
+    }
+
+    if (restorePickerOpen) {
+        ProgramPickerDialog(
+            title = "Restore built-in program",
+            programs = removedBuiltIns,
+            onPick = { chosen ->
+                restorePickerOpen = false
+                scope.launch {
+                    c.programs.restoreBuiltIn(chosen.id)
+                    statusText = "${chosen.label} restored to your program list."
+                }
+            },
+            onDismiss = { restorePickerOpen = false },
+        )
+    }
+
+    confirmRemoveTarget?.let { target ->
+        ConfirmDialog(
+            title = if (target.isBuiltIn) "Remove \"${target.label}\"?" else "Delete \"${target.label}\"?",
+            message = if (target.isBuiltIn) "It will be hidden from your programs list (and turned off if active). You can restore it anytime."
+            else "It will be removed (and turned off if active). Your logged workouts stay intact.",
+            confirmLabel = if (target.isBuiltIn) "Remove" else "Delete",
+            destructive = true,
+            onConfirm = {
+                scope.launch {
+                    c.programs.remove(target.id)
+                    statusText = "${target.label} removed."
+                }
+            },
+            onDismiss = { confirmRemoveTarget = null },
+        )
+    }
+}
+
+@Composable
+private fun ProgramPickerDialog(
+    title: String,
+    programs: List<ProgramInfo>,
+    onPick: (ProgramInfo) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                programs.forEach { prog ->
+                    ListItem(
+                        headlineContent = { Text(prog.fullLabel, fontWeight = FontWeight.Medium) },
+                        supportingContent = { Text("${prog.group} · ${prog.days.size} day(s)") },
+                        modifier = Modifier.clickable { onPick(prog) },
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable
 private fun ActiveProgramCard(
-    activeProgram: PresetProgram?,
+    activeProgram: ProgramInfo?,
     startedAt: Long,
     startMode: ProgramStartMode,
     onRestart: () -> Unit,
@@ -394,7 +538,7 @@ private fun ActiveProgramCard(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActiveProgramSettingsSection(
-    program: PresetProgram,
+    program: ProgramInfo,
     settings: AppSettings,
     unit: WeightUnit,
     unitLabel: String,
@@ -477,7 +621,7 @@ private fun ActiveProgramSettingsSection(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProgramSubSettingsContent(
-    program: PresetProgram,
+    program: ProgramInfo,
     unit: WeightUnit,
     fiveThreeOneWeek: Int,
     onFiveThreeOneWeekChange: (Int) -> Unit,
@@ -492,6 +636,9 @@ private fun ProgramSubSettingsContent(
     doubleProgStrict: Boolean,
     onDoubleProgStrictChange: (Boolean) -> Unit,
 ) {
+    val schemes = remember(program.days) {
+        program.days.flatMapTo(HashSet()) { d -> d.exercises.map { it.scheme } }
+    }
     if (program.usesFiveThreeOneCycle) {
         Text("Cycle week", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -520,63 +667,56 @@ private fun ProgramSubSettingsContent(
         }
     }
 
-    when (program) {
-        PresetProgram.STARTING_STRENGTH, PresetProgram.STRONGLIFTS_5X5 -> {
-            Text("Stall deload (-10%)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf(2 to "After 2 misses", 3 to "After 3 misses", 0 to "Off").forEach { (n, label) ->
-                    FilterChip(
-                        selected = lpMissThreshold == n,
-                        onClick = { onLpMissThresholdChange(n) },
-                        label = { Text(label) },
-                    )
-                }
+    if (ExerciseScheme.LP_3X5 in schemes || ExerciseScheme.LP_5X5 in schemes) {
+        Text("Stall deload (-10%)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf(2 to "After 2 misses", 3 to "After 3 misses", 0 to "Off").forEach { (n, label) ->
+                FilterChip(
+                    selected = lpMissThreshold == n,
+                    onClick = { onLpMissThresholdChange(n) },
+                    label = { Text(label) },
+                )
             }
         }
-
-        PresetProgram.GZCLP -> {
-            Text("T1 reset % after missing 10×1+", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf(80, 85, 90).forEach { pct ->
-                    FilterChip(
-                        selected = gzclResetPct == pct,
-                        onClick = { onGzclResetPctChange(pct) },
-                        label = { Text("$pct%") },
-                    )
-                }
+    }
+    if (ExerciseScheme.GZCL_T1 in schemes) {
+        Text("T1 reset % after missing 10×1+", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf(80, 85, 90).forEach { pct ->
+                FilterChip(
+                    selected = gzclResetPct == pct,
+                    onClick = { onGzclResetPctChange(pct) },
+                    label = { Text("$pct%") },
+                )
             }
         }
-
-        PresetProgram.TEXAS_METHOD -> {
-            Text("Monday 5×5 volume (% of Fri 5RM)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf(80, 85, 90).forEach { pct ->
-                    FilterChip(
-                        selected = texasVolumePct == pct,
-                        onClick = { onTexasVolumePctChange(pct) },
-                        label = { Text("$pct%") },
-                    )
-                }
+    }
+    if (ExerciseScheme.TM_MON_VOLUME in schemes) {
+        Text("Monday 5×5 volume (% of Fri 5RM)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf(80, 85, 90).forEach { pct ->
+                FilterChip(
+                    selected = texasVolumePct == pct,
+                    onClick = { onTexasVolumePctChange(pct) },
+                    label = { Text("$pct%") },
+                )
             }
         }
-
-        PresetProgram.DOUBLE_PROGRESSION_UL -> {
-            Text("Add weight when", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilterChip(selected = doubleProgStrict, onClick = { onDoubleProgStrictChange(true) }, label = { Text("All sets hit max reps") })
-                FilterChip(selected = !doubleProgStrict, onClick = { onDoubleProgStrictChange(false) }, label = { Text("First set hits max reps") })
-            }
+    }
+    if (ExerciseScheme.DOUBLE_PROGRESSION in schemes) {
+        Text("Add weight when", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FilterChip(selected = doubleProgStrict, onClick = { onDoubleProgStrictChange(true) }, label = { Text("All sets hit max reps") })
+            FilterChip(selected = !doubleProgStrict, onClick = { onDoubleProgStrictChange(false) }, label = { Text("First set hits max reps") })
         }
-
-        else -> Unit
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SwitchProgramDialog(
-    target: PresetProgram,
-    currentActive: PresetProgram?,
+    target: ProgramInfo,
+    currentActive: ProgramInfo?,
     settings: AppSettings,
     unit: WeightUnit,
     unitLabel: String,
@@ -685,7 +825,7 @@ private fun SwitchProgramDialog(
                     onDoubleProgStrictChange = { doubleProgStrict = it },
                 )
 
-                if (target == PresetProgram.GZCLP && mode == ProgramStartMode.EQUIVALENT) {
+                if (target.id == PresetProgram.GZCLP.id && mode == ProgramStartMode.EQUIVALENT) {
                     Text("Starting stages", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf(0 to "T1 5×3+", 1 to "T1 6×2+", 2 to "T1 10×1+").forEach { (idx, lbl) ->

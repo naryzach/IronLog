@@ -1,5 +1,7 @@
 package com.naryzach.ironlog.ui.figure
 
+import com.naryzach.ironlog.data.Muscle
+
 /**
  * One looping movement as a list of key poses. The loop holds the first pose, moves through the poses to the last,
  * holds, and comes back. [view] says whether it is drawn from the side or from the front.
@@ -65,7 +67,26 @@ object FigureRenderer {
         return (0 until n).map { k -> if (k == 0) 0f else HOLD + forward * k / (n - 1) }
     }
 
-    fun frame(anim: FigureAnim, t: Float): List<Prim> {
+    /** Converts selected primary and secondary muscles into figure body parts. */
+    fun partsForMuscles(
+        primary: Collection<Muscle>?,
+        secondary: Collection<Muscle>?,
+        fallback: Set<Part> = emptySet(),
+        isStretch: Boolean = false,
+    ): Pair<Set<Part>, Set<Part>> {
+        if (isStretch && primary.isNullOrEmpty() && secondary.isNullOrEmpty()) return emptySet<Part>() to emptySet()
+        if (primary == null && secondary == null) return fallback to emptySet()
+        val p = primary.orEmpty().flatMapTo(HashSet()) { it.figureParts }
+        val s = secondary.orEmpty().flatMapTo(HashSet()) { it.figureParts } - p
+        return if (p.isEmpty() && s.isEmpty() && !isStretch) fallback to emptySet() else p to s
+    }
+
+    fun frame(
+        anim: FigureAnim,
+        t: Float,
+        primaryParts: Set<Part> = anim.accent,
+        secondaryParts: Set<Part> = emptySet(),
+    ): List<Prim> {
         val pose = poseAt(anim, t)
         val j = Skeleton.solve(pose, anim.view, anim.kneeSide, anim.elbowSide, anim.seatedFront)
         val front = anim.view == FigureView.FRONT
@@ -77,10 +98,11 @@ object FigureRenderer {
         scenery.forEach { it.draw(j, out) }
 
         fun role(part: Part, far: Boolean): Role {
-            val accent = part in anim.accent
             return when {
-                accent && far -> Role.ACCENT_FAR
-                accent -> Role.ACCENT
+                part in primaryParts && far -> Role.ACCENT_FAR
+                part in primaryParts -> Role.ACCENT
+                part in secondaryParts && far -> Role.SECONDARY_FAR
+                part in secondaryParts -> Role.SECONDARY
                 far -> Role.BODY_FAR
                 else -> Role.BODY
             }
@@ -112,7 +134,34 @@ object FigureRenderer {
         leg(j.hipL, j.kneeL, j.ankleL, j.toeL, false)
         arm(j.shoulderL, j.elbowL, j.wristL, false)
 
+        if (Part.PELVIS in primaryParts || Part.PELVIS in secondaryParts) {
+            val pelvisRole = role(Part.PELVIS, false)
+            if (front) {
+                out.add(Prim.Dot(j.hipL, 4.1f, pelvisRole))
+                out.add(Prim.Dot(j.hipR, 4.1f, pelvisRole))
+            } else {
+                out.add(Prim.Dot(j.pelvis, 4.4f, pelvisRole))
+            }
+        }
+        if (Part.SHOULDER in primaryParts || Part.SHOULDER in secondaryParts) {
+            if (!front) out.add(Prim.Dot(j.shoulderR, 3.5f, role(Part.SHOULDER, true)))
+            out.add(Prim.Dot(j.shoulderL, 3.5f, role(Part.SHOULDER, false)))
+            if (front) out.add(Prim.Dot(j.shoulderR, 3.5f, role(Part.SHOULDER, false)))
+        }
+
         dynamic.forEach { it.draw(j, out) }
         return out
     }
 }
+
+val Muscle.figureParts: Set<Part>
+    get() = when (this) {
+        Muscle.CHEST, Muscle.LATS, Muscle.UPPER_BACK, Muscle.TRAPS -> setOf(Part.TORSO_UPPER)
+        Muscle.LOWER_BACK, Muscle.ABS, Muscle.OBLIQUES -> setOf(Part.TORSO_LOWER)
+        Muscle.FRONT_DELTS, Muscle.SIDE_DELTS, Muscle.REAR_DELTS -> setOf(Part.SHOULDER)
+        Muscle.BICEPS, Muscle.TRICEPS -> setOf(Part.UPPER_ARM)
+        Muscle.FOREARMS -> setOf(Part.FOREARM)
+        Muscle.GLUTES -> setOf(Part.PELVIS)
+        Muscle.QUADS, Muscle.HAMSTRINGS, Muscle.ADDUCTORS, Muscle.ABDUCTORS -> setOf(Part.THIGH)
+        Muscle.CALVES -> setOf(Part.SHIN)
+    }

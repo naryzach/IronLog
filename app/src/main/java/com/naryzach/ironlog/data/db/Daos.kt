@@ -141,6 +141,18 @@ interface WorkoutDao {
     )
     fun observeRecentExerciseIds(limit: Int = 10): Flow<List<String>>
 
+    /** Number of finished workouts each exercise has been logged in. */
+    @Query(
+        """
+        SELECT we.exerciseId AS exerciseId, COUNT(DISTINCT we.workoutId) AS count
+        FROM workout_exercises we
+        JOIN workouts w ON we.workoutId = w.id
+        WHERE w.finishedAt IS NOT NULL
+        GROUP BY we.exerciseId
+        """
+    )
+    fun observeExerciseWorkoutCounts(): Flow<List<ExerciseWorkoutCount>>
+
     /** The completed sets of the most recent finished workout that contains [exerciseId]. */
     @Query(
         """
@@ -235,4 +247,31 @@ interface RoutineDao {
     @Transaction
     @Query("SELECT * FROM routines WHERE id = :id")
     fun observe(id: String): Flow<RoutineFull?>
+}
+
+@Dao
+interface ProgramDao {
+    @Query("SELECT * FROM programs ORDER BY name COLLATE NOCASE")
+    fun observeAll(): Flow<List<ProgramEntity>>
+
+    @Query("SELECT * FROM programs")
+    suspend fun getAll(): List<ProgramEntity>
+
+    @Query("SELECT * FROM programs WHERE id = :id")
+    suspend fun get(id: String): ProgramEntity?
+
+    @Query("SELECT * FROM programs WHERE id = :id")
+    fun observe(id: String): Flow<ProgramEntity?>
+
+    @Upsert
+    suspend fun upsert(program: ProgramEntity)
+
+    @Upsert
+    suspend fun upsertAll(programs: List<ProgramEntity>)
+
+    @Query("DELETE FROM programs WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("DELETE FROM programs")
+    suspend fun deleteAll()
 }

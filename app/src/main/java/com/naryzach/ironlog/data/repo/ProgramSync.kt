@@ -7,34 +7,38 @@ import com.naryzach.ironlog.data.db.RoutineExerciseEntity
 import com.naryzach.ironlog.data.settings.AppSettings
 import com.naryzach.ironlog.domain.LoggedLiftSession
 import com.naryzach.ironlog.domain.LoggedSetSnapshot
-import com.naryzach.ironlog.domain.PresetProgram
+import com.naryzach.ironlog.domain.PresetDay
+import com.naryzach.ironlog.domain.ProgramInfo
 import com.naryzach.ironlog.domain.Programs
 
 /**
- * Keeps the single active built-in preset program's routines synchronized inside the `routines` table
- * without disturbing any custom or imported routines.
+ * Keeps the single active built-in or custom preset program's routines synchronized inside the `routines` table
+ * without disturbing any standalone custom or imported routines.
  */
 object ProgramSync {
     private const val RECENT_WINDOW_MS = 90L * 24L * 60L * 60L * 1000L
 
-    suspend fun sync(db: AppDatabase, activeProgramId: String?) {
+    suspend fun sync(db: AppDatabase, activeProgramId: String?, forceRefresh: Boolean = false) {
         db.withTransaction {
+            val overrides = db.programDao().getAll()
+            Programs.setOverrides(overrides)
+
             val routineDao = db.routineDao()
             val existing = routineDao.getAll()
             val existingById = existing.associateBy { it.routine.id }
 
-            val activeProgram = PresetProgram.entries.firstOrNull { it.id == activeProgramId }
+            val activeProgram: ProgramInfo? = Programs.findProgram(activeProgramId, overrides)
             val desiredIds = HashSet<String>()
-            val desiredEntries = ArrayList<Triple<PresetProgram, com.naryzach.ironlog.domain.PresetDay, String>>()
+            val desiredEntries = ArrayList<Triple<ProgramInfo, PresetDay, String>>()
             if (activeProgram != null) {
-                for (day in Programs.daysFor(activeProgram)) {
-                    val rId = Programs.routineId(activeProgram, day.id)
+                for (day in activeProgram.days) {
+                    val rId = Programs.routineId(activeProgram.id, day.id)
                     desiredIds.add(rId)
                     desiredEntries.add(Triple(activeProgram, day, rId))
                 }
             }
 
-            // Remove preset routines belonging to programs that are no longer active
+            // Remove preset routines belonging to programs or days that are no longer active
             for (r in existing) {
                 if (Programs.isPresetRoutine(r.routine.id) && r.routine.id !in desiredIds) {
                     routineDao.deleteRoutine(r.routine.id)
@@ -43,16 +47,18 @@ object ProgramSync {
 
             val now = System.currentTimeMillis()
             for ((_, day, rId) in desiredEntries) {
-                if (rId in existingById) continue
+                if (!forceRefresh && rId in existingById) continue
+                val prev = existingById[rId]?.routine
                 routineDao.upsertRoutine(
                     RoutineEntity(
                         id = rId,
                         name = day.name,
                         notes = day.notes,
-                        createdAt = now,
+                        createdAt = prev?.createdAt ?: now,
                         updatedAt = now,
                     ),
                 )
+                routineDao.deleteItems(rId)
                 val items = day.exercises.mapIndexed { idx, ex ->
                     RoutineExerciseEntity(
                         id = "${rId}_$idx",
@@ -64,7 +70,7 @@ object ProgramSync {
                         repsMax = ex.repsMax,
                         restSeconds = ex.restSeconds,
                         notes = ex.notes,
-                        setPlan = null,
+                        setPlan = ex.setPlan ?: ex.stages.firstOrNull()?.setPlan,
                     )
                 }
                 routineDao.upsertItems(items)

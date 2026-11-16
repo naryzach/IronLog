@@ -5,11 +5,13 @@ import com.naryzach.ironlog.data.backup.WebDavBackupDestination
 import com.naryzach.ironlog.data.io.Csv
 import com.naryzach.ironlog.data.io.CsvImporter
 import com.naryzach.ironlog.data.io.ExerciseMatcher
+import com.naryzach.ironlog.data.io.ExportExercise
 import com.naryzach.ironlog.data.io.ExportFile
 import com.naryzach.ironlog.data.io.ExportJson
+import com.naryzach.ironlog.data.io.ExportProgram
+import com.naryzach.ironlog.data.io.ExportSet
 import com.naryzach.ironlog.data.io.ExportWorkout
 import com.naryzach.ironlog.data.io.ExportWorkoutExercise
-import com.naryzach.ironlog.data.io.ExportSet
 import com.naryzach.ironlog.data.settings.SettingsRepository
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
@@ -170,5 +172,127 @@ class IoTest {
         for (anim in com.naryzach.ironlog.ui.figure.StretchAnims.all) {
             assertTrue("Stretch animation ${anim.key} has non-empty accent", anim.accent.isEmpty())
         }
+    }
+
+    @Test fun exportRoundTripsEditedBuiltInsDemoSpecsAndPrograms() {
+        val editedBuiltIn = ExportExercise(
+            id = "barbell_bench_press",
+            name = "Competition Bench Press",
+            equipment = Equipment.BARBELL.name,
+            trackType = TrackType.WEIGHT_REPS.name,
+            primaryMuscles = listOf(Muscle.CHEST.name),
+            secondaryMuscles = listOf(Muscle.TRICEPS.name, Muscle.FRONT_DELTS.name),
+            animationKey = "bench_press",
+            demoSpec = """{"orientation":"LYING_SUPINE","movement":"PRESS","weight":"BARBELL","setup":"FLAT_BENCH"}""",
+            isBuiltIn = true,
+            isModified = true,
+            modifiedFields = "name,demoSpec",
+        )
+        val prog = ExportProgram(
+            id = "prog_custom1",
+            name = "Custom Upper Lower",
+            groupName = "Custom",
+            summary = "2-day upper/lower split",
+            daysJson = "[]",
+            isBuiltIn = false,
+            isRemoved = false,
+            updatedAt = 1234L,
+        )
+        val file = ExportFile(
+            exportedAt = 99L,
+            appVersion = "1.1",
+            exercises = listOf(editedBuiltIn),
+            programs = listOf(prog),
+        )
+        val encoded = ExportJson.encodeToString(ExportFile.serializer(), file)
+        val decoded = ExportJson.decodeFromString(ExportFile.serializer(), encoded)
+        assertEquals(file, decoded)
+        assertTrue(decoded.exercises.single().isBuiltIn)
+        assertTrue(decoded.exercises.single().isModified)
+        assertEquals("name,demoSpec", decoded.exercises.single().modifiedFields)
+        assertEquals(1, decoded.programs.size)
+    }
+
+    @Test fun exportRoundTripsCustomRoutinesAndModifiedStockPrograms() {
+        val customDays = listOf(
+            com.naryzach.ironlog.domain.PresetDay(
+                id = "d1",
+                name = "Heavy Upper",
+                exercises = listOf(
+                    com.naryzach.ironlog.domain.PresetExercise(
+                        exerciseId = "barbell_bench_press",
+                        targetSets = 5,
+                        repsMin = 3,
+                        repsMax = 3,
+                        restSeconds = 180,
+                        scheme = com.naryzach.ironlog.domain.ExerciseScheme.GZCL_T1,
+                        setPlan = "W:50%TM:5;N:85%TM:3;F:85%TM:3",
+                        stages = listOf(
+                            com.naryzach.ironlog.domain.ProgramStage("5x3+", 5, 3, 3, lastSetAmrap = true),
+                            com.naryzach.ironlog.domain.ProgramStage("6x2+", 6, 2, 2, lastSetAmrap = true),
+                        ),
+                        finalStageResetPercent = 85,
+                    ),
+                ),
+            ),
+        )
+        val modifiedStockProgram = ExportProgram(
+            id = com.naryzach.ironlog.domain.PresetProgram.GZCLP.id,
+            name = "GZCLP Custom",
+            groupName = "Linear progression",
+            summary = "Customized GZCLP",
+            daysJson = com.naryzach.ironlog.domain.Programs.encodeDays(customDays),
+            isBuiltIn = true,
+            isRemoved = false,
+            updatedAt = 2000L,
+        )
+        val customProgram = ExportProgram(
+            id = "prog_pb_1",
+            name = "Powerbuilding Split",
+            groupName = "Powerbuilding",
+            summary = "Custom category & % plan",
+            daysJson = com.naryzach.ironlog.domain.Programs.encodeDays(customDays),
+            isBuiltIn = false,
+            isRemoved = false,
+            updatedAt = 2001L,
+        )
+        val customRoutine = com.naryzach.ironlog.data.io.ExportRoutine(
+            id = "routine_custom_1",
+            name = "My Push Routine",
+            notes = "Includes % TM sets",
+            createdAt = 1000L,
+            updatedAt = 1500L,
+            items = listOf(
+                com.naryzach.ironlog.data.io.ExportRoutineItem(
+                    exerciseId = "barbell_bench_press",
+                    exerciseName = "Barbell Bench Press",
+                    position = 0,
+                    targetSets = 4,
+                    repsMin = 5,
+                    repsMax = 8,
+                    restSeconds = 150,
+                    setPlan = "W:50%TM:5;N:75%TM:5;N:85%TM:5",
+                ),
+            ),
+        )
+
+        val file = ExportFile(
+            exportedAt = 5000L,
+            appVersion = "1.2",
+            programs = listOf(modifiedStockProgram, customProgram),
+            routines = listOf(customRoutine),
+        )
+        val json = ExportJson.encodeToString(ExportFile.serializer(), file)
+        val decoded = ExportJson.decodeFromString(ExportFile.serializer(), json)
+        assertEquals(file, decoded)
+
+        val decodedModified = com.naryzach.ironlog.domain.Programs.decodeDays(decoded.programs[0].daysJson)
+        assertEquals(2, decodedModified.single().exercises.single().stages.size)
+        assertEquals("W:50%TM:5;N:85%TM:3;F:85%TM:3", decodedModified.single().exercises.single().setPlan)
+        assertEquals("Powerbuilding", decoded.programs[1].groupName)
+        assertEquals("W:50%TM:5;N:75%TM:5;N:85%TM:5", decoded.routines.single().items.single().setPlan)
+
+        val report = com.naryzach.ironlog.data.io.ImportReport(programs = 2, routines = 1)
+        assertEquals("2 programs, 1 routine", report.summary)
     }
 }

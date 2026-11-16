@@ -62,14 +62,39 @@ class ExerciseRepository(
                 )
             } else {
                 val isStretch = seed.id == "stretching" || seed.name.contains("stretch", ignoreCase = true) || FigureAnimations.isStretchAnimation(seed.animationKey)
-                rows += seed.copy(
-                    isFavorite = old?.isFavorite ?: false,
-                    isArchived = old?.isArchived ?: false,
-                    mediaUri = old?.mediaUri,
+                val baseSeed = seed.copy(
                     primaryMuscles = if (isStretch) emptyList() else seed.primaryMuscles,
                     secondaryMuscles = if (isStretch) emptyList() else seed.secondaryMuscles,
-                    updatedAt = now,
                 )
+                if (old != null && old.isModified) {
+                    val edited = old.modifiedFields.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                    val allEdited = edited.isEmpty()
+                    rows += baseSeed.copy(
+                        name = if (allEdited || "name" in edited) old.name else baseSeed.name,
+                        equipment = if (allEdited || "equipment" in edited) old.equipment else baseSeed.equipment,
+                        trackType = if (allEdited || "trackType" in edited) old.trackType else baseSeed.trackType,
+                        primaryMuscles = if (allEdited || "primaryMuscles" in edited) old.primaryMuscles else baseSeed.primaryMuscles,
+                        secondaryMuscles = if (allEdited || "secondaryMuscles" in edited) old.secondaryMuscles else baseSeed.secondaryMuscles,
+                        instructions = if (allEdited || "instructions" in edited) old.instructions else baseSeed.instructions,
+                        tips = if (allEdited || "tips" in edited) old.tips else baseSeed.tips,
+                        animationKey = if (allEdited || "animationKey" in edited) old.animationKey else baseSeed.animationKey,
+                        demoSpec = if (allEdited || "demoSpec" in edited) old.demoSpec else baseSeed.demoSpec,
+                        isFavorite = old.isFavorite,
+                        isArchived = old.isArchived,
+                        mediaUri = old.mediaUri,
+                        isModified = true,
+                        modifiedFields = old.modifiedFields,
+                        updatedAt = now,
+                    )
+                } else {
+                    rows += baseSeed.copy(
+                        isFavorite = old?.isFavorite ?: false,
+                        isArchived = old?.isArchived ?: false,
+                        mediaUri = old?.mediaUri,
+                        demoSpec = old?.demoSpec ?: baseSeed.demoSpec,
+                        updatedAt = now,
+                    )
+                }
             }
         }
 
@@ -128,9 +153,9 @@ class ExerciseRepository(
             for (id in toDelete) dao.delete(id)
         }
 
-                for (e in existing.values) {
+        for (e in existing.values) {
             val isStretch = e.id == "stretching" || e.name.contains("stretch", ignoreCase = true) || FigureAnimations.isStretchAnimation(e.animationKey)
-            if (isStretch && (e.primaryMuscles.isNotEmpty() || e.secondaryMuscles.isNotEmpty())) {
+            if (isStretch && !e.isModified && (e.primaryMuscles.isNotEmpty() || e.secondaryMuscles.isNotEmpty())) {
                 customUpdates[e.id] = (customUpdates[e.id] ?: e).copy(primaryMuscles = emptyList(), secondaryMuscles = emptyList(), updatedAt = now)
             }
         }
@@ -143,6 +168,30 @@ class ExerciseRepository(
         val toSave = exercise.copy(updatedAt = System.currentTimeMillis())
         dao.upsert(toSave)
         return toSave
+    }
+
+    /** Returns the original seeded/library definition for a built-in exercise, or null if not built-in. */
+    suspend fun builtInDefault(id: String): ExerciseEntity? = withContext(Dispatchers.IO) {
+        val seed = ExerciseSeed.all.firstOrNull { it.id == id }
+            ?: runCatching { ExerciseLibrary.load(context) }.getOrDefault(emptyList()).firstOrNull { it.id == id }
+            ?: return@withContext null
+        val isStretch = seed.id == "stretching" || seed.name.contains("stretch", ignoreCase = true) || FigureAnimations.isStretchAnimation(seed.animationKey)
+        if (isStretch) seed.copy(primaryMuscles = emptyList(), secondaryMuscles = emptyList()) else seed
+    }
+
+    /** Computes which editable fields on a built-in exercise differ from its [baseline] seed. */
+    fun diffModifiedFields(current: ExerciseEntity, baseline: ExerciseEntity): Set<String> {
+        val diff = linkedSetOf<String>()
+        if (current.name.trim() != baseline.name.trim()) diff += "name"
+        if (current.equipment != baseline.equipment) diff += "equipment"
+        if (current.trackType != baseline.trackType) diff += "trackType"
+        if (current.primaryMuscles != baseline.primaryMuscles) diff += "primaryMuscles"
+        if (current.secondaryMuscles != baseline.secondaryMuscles) diff += "secondaryMuscles"
+        if (current.instructions.trim() != baseline.instructions.trim()) diff += "instructions"
+        if (current.tips.trim() != baseline.tips.trim()) diff += "tips"
+        if (current.animationKey != baseline.animationKey) diff += "animationKey"
+        if (current.demoSpec != baseline.demoSpec) diff += "demoSpec"
+        return diff
     }
 
     suspend fun newId(): String = "custom_" + UUID.randomUUID().toString().take(12)

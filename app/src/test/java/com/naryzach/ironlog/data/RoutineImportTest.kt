@@ -2,6 +2,7 @@ package com.naryzach.ironlog.data
 
 import com.naryzach.ironlog.data.io.ImportException
 import com.naryzach.ironlog.data.io.RoutineImporter
+import com.naryzach.ironlog.domain.PercentBase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -88,5 +89,36 @@ class RoutineImportTest {
     @Test(expected = ImportException::class)
     fun rejectsInvalidJsonCleanly() {
         RoutineImporter.parse("not json at all", WeightUnit.KG)
+    }
+
+    @Test
+    fun parsesPercentOfOneRmSetsInJson() {
+        val raw = """
+            {
+              "unit": "lb",
+              "name": "Heavy Day",
+              "exercises": [
+                {
+                  "name": "Barbell Back Squat",
+                  "sets": [
+                    { "type": "WARMUP", "percent1RM": 50, "reps": 5 },
+                    { "type": "NORMAL", "percent1RM": 82.5, "oneRm": 300, "reps": 3 },
+                    { "type": "NORMAL", "percentTM": 85, "reps": 5 },
+                    { "type": "WARMUP", "percentTrainingWeight": 60, "reps": 5 }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsed = RoutineImporter.parse(raw, WeightUnit.KG).single().exercises.single().plannedSets
+        assertEquals(4, parsed.size)
+        assertEquals(50.0, parsed[0].oneRmPercent!!, 1e-6)
+        assertEquals(PercentBase.ONE_RM, parsed[0].percentBase)
+        assertEquals(82.5, parsed[1].oneRmPercent!!, 1e-6)
+        assertEquals(WeightUnit.LB.toKg(300.0), parsed[1].referenceOneRmKg!!, 1e-6)
+        assertEquals(85.0, parsed[2].oneRmPercent!!, 1e-6)
+        assertEquals(PercentBase.TRAINING_MAX, parsed[2].percentBase)
+        assertEquals(60.0, parsed[3].oneRmPercent!!, 1e-6)
+        assertEquals(PercentBase.WORKING_WEIGHT, parsed[3].percentBase)
     }
 }

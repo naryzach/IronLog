@@ -11,12 +11,16 @@ import com.naryzach.ironlog.data.db.WorkoutFull
 import com.naryzach.ironlog.data.settings.AppSettings
 import com.naryzach.ironlog.domain.LoggedLiftSession
 import com.naryzach.ironlog.domain.LoggedSetSnapshot
+import com.naryzach.ironlog.domain.PercentBase
+import com.naryzach.ironlog.domain.PlannedSet
 import com.naryzach.ironlog.domain.Programs
 import com.naryzach.ironlog.domain.SetFill
 import com.naryzach.ironlog.domain.SetPlan
+import com.naryzach.ironlog.domain.SetSeed
 import com.naryzach.ironlog.domain.SetStructure
 import com.naryzach.ironlog.domain.Supersets
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import java.util.UUID
 
 /**
@@ -37,6 +41,8 @@ class WorkoutRepository(
     val setRecords: Flow<List<SetRecord>> = dao.observeSetRecords()
     // more than the picker shows: it drops the ones already in the workout, and still wants a full list
     val recentExerciseIds: Flow<List<String>> = dao.observeRecentExerciseIds(30)
+    val exerciseWorkoutCounts: Flow<Map<String, Int>> = dao.observeExerciseWorkoutCounts()
+        .map { list -> list.associate { it.exerciseId to it.count } }
 
     fun observe(id: String): Flow<WorkoutFull?> = dao.observeFull(id)
     suspend fun get(id: String): WorkoutFull? = dao.getFull(id)
@@ -58,14 +64,18 @@ class WorkoutRepository(
     suspend fun startFromRoutine(routineId: String): String = db.withTransaction {
         dao.getActive()?.id?.let { return@withTransaction it }
         val routine = routineDao.get(routineId) ?: return@withTransaction startEmpty()
-        val presetMatch = Programs.lookup(routineId)
-        val settingsSnapshot = if (presetMatch != null) currentSettings() else null
+        val programOverrides = if (Programs.isPresetRoutine(routineId)) db.programDao().getAll() else emptyList()
+        if (programOverrides.isNotEmpty()) Programs.setOverrides(programOverrides)
+        val presetMatch = Programs.lookup(routineId, programOverrides)
+        val decodedPlans = routine.orderedItems.map { SetPlan.decode(it.setPlan) }
+        val needsSettings = presetMatch != null || decodedPlans.any { p -> p?.any { it.oneRmPercent != null || it.isTrainingWeight } == true }
+        val settingsSnapshot = if (needsSettings) currentSettings() else null
         val workoutId = id()
         dao.upsertWorkout(WorkoutEntity(workoutId, routine.routine.name, System.currentTimeMillis(), routineId = routineId))
         routine.orderedItems.forEachIndexed { index, item ->
             val entryId = id()
-            dao.upsertEntry(WorkoutExerciseEntity(entryId, workoutId, item.exerciseId, index, item.notes, item.restSeconds))
             val prev = previousFor(item.exerciseId, workoutId)
+            var resolvedTmKg: Double? = null
             val dynamicSeeds = if (presetMatch != null && settingsSnapshot != null) {
                 val presetEx = presetMatch.second.exercises.getOrNull(index)
                     ?.takeIf { it.exerciseId == item.exerciseId }
@@ -79,12 +89,11 @@ class WorkoutRepository(
                         LoggedLiftSession(wf.workout.routineId, wf.workout.startedAt, exSets)
                     }
                     val prevSnap = prev.map { LoggedSetSnapshot(it.type, it.weightKg, it.reps, it.completed) }
+                    val equipment = exerciseDao.get(item.exerciseId)?.equipment
+                    resolvedTmKg = Programs.resolvePresetTrainingMaxKg(presetEx, settingsSnapshot, history, currentRoutineId = routineId)
                     Programs.generateSets(
-                        scheme = presetEx.scheme,
-                        exerciseId = item.exerciseId,
-                        targetSets = item.targetSets,
-                        repsMin = item.repsMin,
-                        repsMax = item.repsMax,
+                        presetExercise = presetEx,
+                        equipment = equipment,
                         currentRoutineId = routineId,
                         settings = settingsSnapshot,
                         exerciseHistory = history,
@@ -92,10 +101,34 @@ class WorkoutRepository(
                     )
                 } else null
             } else null
-            // detailed: exactly the sets the routine spells out; simple: last time's warm-ups plus the working sets,
-            // each remembering whether it was a drop set or a failure set
-            val seeds = dynamicSeeds ?: SetStructure.forRoutine(SetPlan.decode(item.setPlan), item.targetSets, prev)
-            dao.upsertSets(seeds.mapIndexed { i, s -> SetEntity(id(), entryId, i, weightKg = s.weightKg, reps = s.reps, type = s.type) })
+            val resolved = if (dynamicSeeds != null) {
+                ResolvedEntrySeeds(dynamicSeeds, resolvedTmKg)
+            } else {
+                resolvePlannedSeeds(
+                    exerciseId = item.exerciseId,
+                    plan = decodedPlans[index],
+                    targetSets = item.targetSets,
+                    previous = prev,
+                    excludeWorkoutId = workoutId,
+                    settings = settingsSnapshot,
+                )
+            }
+            dao.upsertEntry(
+                WorkoutExerciseEntity(
+                    entryId, workoutId, item.exerciseId, index, item.notes, item.restSeconds,
+                    trainingMaxKg = resolved.trainingMaxKg,
+                    defaultTrainingMaxKg = resolved.trainingMaxKg,
+                ),
+            )
+            dao.upsertSets(resolved.seeds.mapIndexed { i, s ->
+                SetEntity(
+                    id(), entryId, i,
+                    weightKg = s.weightKg, reps = s.reps, type = s.type,
+                    isTrainingWeight = s.isTrainingWeight,
+                    trainingWeightPercent = s.trainingWeightPercent,
+                    trainingMaxPercent = s.trainingMaxPercent,
+                )
+            })
         }
         workoutId
     }
@@ -106,15 +139,112 @@ class WorkoutRepository(
      */
     suspend fun startFromItems(name: String, items: List<RoutineDraftItem>): String = db.withTransaction {
         dao.getActive()?.id?.let { return@withTransaction it }
+        val needsSettings = items.any { item -> item.plan?.any { it.oneRmPercent != null || it.isTrainingWeight } == true }
+        val settingsSnapshot = if (needsSettings) currentSettings() else null
         val workoutId = id()
         dao.upsertWorkout(WorkoutEntity(workoutId, name, System.currentTimeMillis()))
         items.forEachIndexed { index, item ->
             val entryId = id()
-            dao.upsertEntry(WorkoutExerciseEntity(entryId, workoutId, item.exerciseId, index, item.notes, item.restSeconds))
-            val seeds = SetStructure.forRoutine(item.plan, item.targetSets, previousFor(item.exerciseId, workoutId))
-            dao.upsertSets(seeds.mapIndexed { i, s -> SetEntity(id(), entryId, i, weightKg = s.weightKg, reps = s.reps, type = s.type) })
+            val resolved = resolvePlannedSeeds(
+                exerciseId = item.exerciseId,
+                plan = item.plan,
+                targetSets = item.targetSets,
+                previous = previousFor(item.exerciseId, workoutId),
+                excludeWorkoutId = workoutId,
+                settings = settingsSnapshot,
+            )
+            dao.upsertEntry(
+                WorkoutExerciseEntity(
+                    entryId, workoutId, item.exerciseId, index, item.notes, item.restSeconds,
+                    trainingMaxKg = resolved.trainingMaxKg,
+                    defaultTrainingMaxKg = resolved.trainingMaxKg,
+                ),
+            )
+            dao.upsertSets(resolved.seeds.mapIndexed { i, s ->
+                SetEntity(
+                    id(), entryId, i,
+                    weightKg = s.weightKg, reps = s.reps, type = s.type,
+                    isTrainingWeight = s.isTrainingWeight,
+                    trainingWeightPercent = s.trainingWeightPercent,
+                    trainingMaxPercent = s.trainingMaxPercent,
+                )
+            })
         }
         workoutId
+    }
+
+    private class ResolvedEntrySeeds(val seeds: List<SetSeed>, val trainingMaxKg: Double? = null)
+
+    private suspend fun resolvePlannedSeeds(
+        exerciseId: String,
+        plan: List<PlannedSet>?,
+        targetSets: Int,
+        previous: List<SetEntity>,
+        excludeWorkoutId: String,
+        settings: AppSettings?,
+    ): ResolvedEntrySeeds {
+        val usesPercent = plan?.any { it.oneRmPercent != null } == true
+        if (!usesPercent || settings == null) {
+            return ResolvedEntrySeeds(SetStructure.forRoutine(plan, targetSets, previous))
+        }
+        val allTmSets = plan.orEmpty().filter { it.oneRmPercent != null && it.percentBase == PercentBase.TRAINING_MAX }
+        val unresolvedSets = plan.orEmpty().filter { it.oneRmPercent != null && (it.referenceOneRmKg == null || it.referenceOneRmKg <= 0.0) }
+        val needsOneRm = unresolvedSets.any { it.percentBase == PercentBase.ONE_RM }
+        val needsTm = unresolvedSets.any { it.percentBase == PercentBase.TRAINING_MAX }
+        val needsWorking = unresolvedSets.any { it.percentBase == PercentBase.WORKING_WEIGHT }
+        val prevWorkingMax = if (needsWorking) {
+            previous.filter { it.type != SetType.WARMUP && it.weightKg > 0.0 }.maxOfOrNull { it.weightKg } ?: 0.0
+        } else 0.0
+        val equipment = exerciseDao.get(exerciseId)?.equipment
+        val autoOneRmKg = if (needsOneRm || needsTm || (needsWorking && prevWorkingMax <= 0.0)) {
+            resolveOneRmForExerciseKg(exerciseId, excludeWorkoutId, settings)
+        } else 0.0
+        val autoTrainingMaxKg = if (needsTm && autoOneRmKg > 0.0) {
+            SetStructure.deriveTrainingMaxKg(autoOneRmKg, equipment, settings)
+        } else 0.0
+        val autoWorkingWeightKg = if (needsWorking) {
+            prevWorkingMax.takeIf { it > 0.0 } ?: SetStructure.deriveWorkingWeightKg(autoOneRmKg, plan, equipment, settings)
+        } else 0.0
+        val entryTmKg = if (allTmSets.isNotEmpty()) {
+            allTmSets.firstNotNullOfOrNull { it.referenceOneRmKg?.takeIf { kg -> kg > 0.0 } } ?: autoTrainingMaxKg
+        } else null
+        return ResolvedEntrySeeds(
+            seeds = SetStructure.forRoutine(
+                plan = plan,
+                targetSets = targetSets,
+                previous = previous,
+                autoOneRmKg = autoOneRmKg,
+                autoTrainingMaxKg = autoTrainingMaxKg,
+                autoWorkingWeightKg = autoWorkingWeightKg,
+                equipment = equipment,
+                settings = settings,
+            ),
+            trainingMaxKg = entryTmKg,
+        )
+    }
+
+    private suspend fun resolveOneRmForExerciseKg(
+        exerciseId: String,
+        excludeWorkoutId: String,
+        settings: AppSettings,
+    ): Double {
+        val cutoff = System.currentTimeMillis() - 90L * 24 * 60 * 60 * 1000
+        val workouts = dao.recentFinishedForExercise(exerciseId, excludeWorkoutId)
+        if (workouts.isNotEmpty()) {
+            val sessions = workouts.map { wf ->
+                val exSets = wf.orderedEntries
+                    .filter { it.entry.exerciseId == exerciseId }
+                    .flatMap { it.orderedSets }
+                    .map { LoggedSetSnapshot(it.type, it.weightKg, it.reps, it.completed) }
+                LoggedLiftSession(wf.workout.routineId, wf.workout.startedAt, exSets)
+            }
+            val recent = sessions.filter { it.startedAt >= cutoff }
+            val estimated = Programs.estimateOneRepMaxKg(recent.ifEmpty { sessions }, settings.oneRmFormula)
+            if (estimated != null && estimated > 0.0) return estimated
+        }
+        settings.programOneRmKg[exerciseId]?.takeIf { it > 0.0 }?.let { return it }
+        settings.trainingMaxKg[exerciseId]?.takeIf { it > 0.0 }?.div(0.90)?.let { return it }
+        return 0.0
     }
 
     /** Repeats a previous workout: same exercises, supersets, set count and set types; the numbers start empty like any new workout. */
@@ -189,6 +319,45 @@ class WorkoutRepository(
 
     suspend fun setEntryNotes(entryId: String, notes: String) {
         dao.getEntry(entryId)?.let { dao.upsertEntry(it.copy(notes = notes)) }
+    }
+
+    /**
+     * Updates [entryId]'s Training Max during a workout and recalculates uncompleted `%TM` sets (including warm-ups).
+     * When [saveAsDefault] is true, updates `defaultTrainingMaxKg` and persists the custom TM back to the custom
+     * routine if the workout came from one; returns true when saved to a custom routine (so callers only save to
+     * global program TM settings when false).
+     */
+    suspend fun updateEntryTrainingMax(
+        entryId: String,
+        trainingMaxKg: Double,
+        saveAsDefault: Boolean = false,
+    ): Boolean = db.withTransaction {
+        val entry = dao.getEntry(entryId) ?: return@withTransaction false
+        val nextTmKg = trainingMaxKg.coerceAtLeast(0.0)
+        val nextDefault = if (saveAsDefault && nextTmKg > 0.0) nextTmKg else entry.defaultTrainingMaxKg
+        dao.upsertEntry(entry.copy(trainingMaxKg = nextTmKg, defaultTrainingMaxKg = nextDefault))
+        val sets = dao.getSets(entryId)
+        val equipment = exerciseDao.get(entry.exerciseId)?.equipment
+        val updated = SetStructure.syncFromTrainingMax(sets, nextTmKg, equipment, currentSettings())
+        if (updated.isNotEmpty()) dao.upsertSets(updated)
+
+        if (!saveAsDefault || nextTmKg <= 0.0) return@withTransaction false
+        val workout = dao.getWorkout(entry.workoutId) ?: return@withTransaction false
+        val routineId = workout.routineId ?: return@withTransaction false
+        if (Programs.lookup(routineId) != null) return@withTransaction false
+
+        val routine = routineDao.get(routineId) ?: return@withTransaction false
+        val items = routine.orderedItems
+        val targetItem = items.getOrNull(entry.position)?.takeIf { it.exerciseId == entry.exerciseId }
+            ?: items.firstOrNull { it.exerciseId == entry.exerciseId }
+            ?: return@withTransaction false
+        val decoded = SetPlan.decode(targetItem.setPlan) ?: return@withTransaction false
+        if (decoded.none { it.percentBase == PercentBase.TRAINING_MAX }) return@withTransaction false
+        val updatedPlan = decoded.map { s ->
+            if (s.oneRmPercent != null && s.percentBase == PercentBase.TRAINING_MAX) s.copy(referenceOneRmKg = nextTmKg) else s
+        }
+        routineDao.upsertItems(listOf(targetItem.copy(setPlan = SetPlan.encode(updatedPlan))))
+        true
     }
 
     /** Swaps the exercise on [entryId] while keeping all of its existing sets, notes, and superset membership intact. */
@@ -281,13 +450,31 @@ class WorkoutRepository(
         setId
     }
 
-    suspend fun updateSet(set: SetEntity) = dao.upsertSet(set)
+    suspend fun updateSet(set: SetEntity) = db.withTransaction {
+        dao.upsertSet(set)
+        if (set.isTrainingWeight) {
+            syncTrainingWeightDependents(set.workoutExerciseId, set.weightKg)
+        }
+    }
 
     suspend fun deleteSet(setId: String) = dao.deleteSet(setId)
 
     /** Convenience for the set row's "done" tick; records when it was completed. */
-    suspend fun setCompleted(set: SetEntity, completed: Boolean) =
+    suspend fun setCompleted(set: SetEntity, completed: Boolean) = db.withTransaction {
         dao.upsertSet(set.copy(completed = completed, completedAt = if (completed) System.currentTimeMillis() else null))
+        if (set.isTrainingWeight) {
+            syncTrainingWeightDependents(set.workoutExerciseId, set.weightKg)
+        }
+    }
+
+    /** Recalculates uncompleted percentage-based sets (including warm-ups) from the Training Weight anchor set. */
+    private suspend fun syncTrainingWeightDependents(entryId: String, trainingWeightKg: Double) {
+        val sets = dao.getSets(entryId)
+        val entry = dao.getEntry(entryId) ?: return
+        val equipment = exerciseDao.get(entry.exerciseId)?.equipment
+        val updated = SetStructure.syncFromTrainingWeight(sets, trainingWeightKg, equipment, currentSettings())
+        if (updated.isNotEmpty()) dao.upsertSets(updated)
+    }
 
     // ---- finishing ---------------------------------------------------------------------------
 

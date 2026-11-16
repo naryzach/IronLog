@@ -25,25 +25,34 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SpeakerNotesOff
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
@@ -60,6 +69,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
@@ -98,6 +108,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -105,10 +116,12 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naryzach.ironlog.data.SetType
 import com.naryzach.ironlog.data.TrackType
+import com.naryzach.ironlog.data.WeightUnit
 import com.naryzach.ironlog.data.db.ExerciseEntity
 import com.naryzach.ironlog.data.db.SetEntity
 import com.naryzach.ironlog.data.displayName
 import com.naryzach.ironlog.data.equipmentLabel
+import com.naryzach.ironlog.data.formatWeight
 import com.naryzach.ironlog.domain.SetFill
 import com.naryzach.ironlog.domain.Supersets
 import com.naryzach.ironlog.data.db.WorkoutExerciseFull
@@ -164,6 +177,7 @@ fun WorkoutScreen(
     var showOneRmSheet by remember { mutableStateOf(false) }
     var replacingEntryId by remember { mutableStateOf<String?>(null) }
     var plateTarget by remember { mutableStateOf<PlateTarget?>(null) }
+    var editingTmEntryId by remember { mutableStateOf<String?>(null) }
     var renaming by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var confirmFinish by remember { mutableStateOf(false) }
@@ -335,15 +349,31 @@ fun WorkoutScreen(
                     Box {
                         IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
                         DropdownMenu(menu, { menu = false }) {
-                            DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; renaming = true })
-                            if (!isActive) DropdownMenuItem(text = { Text("Change date & time") }, onClick = { menu = false; editingDate = true })
+                            DropdownMenuItem(
+                                text = { Text("Rename") },
+                                leadingIcon = { Icon(Icons.Filled.Edit, null) },
+                                onClick = { menu = false; renaming = true },
+                            )
+                            if (!isActive) DropdownMenuItem(
+                                text = { Text("Change date & time") },
+                                leadingIcon = { Icon(Icons.Filled.Schedule, null) },
+                                onClick = { menu = false; editingDate = true },
+                            )
                             DropdownMenuItem(
                                 text = { Text("1RM calculator") },
                                 leadingIcon = { Icon(Icons.Filled.Calculate, null) },
                                 onClick = { menu = false; showOneRmSheet = true },
                             )
-                            DropdownMenuItem(text = { Text("Save as routine") }, onClick = { menu = false; savingRoutine = true })
-                            if (!isActive) DropdownMenuItem(text = { Text("Repeat this workout") }, onClick = { menu = false; vm.repeat(onOpenWorkout) })
+                            DropdownMenuItem(
+                                text = { Text("Save as routine") },
+                                leadingIcon = { Icon(Icons.Filled.BookmarkAdd, null) },
+                                onClick = { menu = false; savingRoutine = true },
+                            )
+                            if (!isActive) DropdownMenuItem(
+                                text = { Text("Repeat this workout") },
+                                leadingIcon = { Icon(Icons.Filled.Repeat, null) },
+                                onClick = { menu = false; vm.repeat(onOpenWorkout) },
+                            )
                             DropdownMenuItem(
                                 text = { Text(if (isActive) "Cancel workout" else "Delete workout", color = MaterialTheme.colorScheme.error) },
                                 leadingIcon = { Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.error) },
@@ -377,6 +407,7 @@ fun WorkoutScreen(
                 onAddWarmup = vm::addWarmup,
                 onReplace = { entryId -> replacingEntryId = entryId },
                 onPlates = { entryId, setId -> plateTarget = PlateTarget(entryId, setId) },
+                onEditTrainingMax = { entryId -> editingTmEntryId = entryId },
                 onOpenExercise = onOpenExercise,
                 onAddExercise = { picker = true },
                 onOneRmCalculator = { showOneRmSheet = true },
@@ -490,6 +521,7 @@ fun WorkoutScreen(
                                 onToggle = { vm.toggleSet(entry, it, exercise) },
                                 onDelete = ::deleteSet,
                                 onPlates = { plateTarget = PlateTarget(entry.entry.id, it) },
+                                onEditTrainingMax = { editingTmEntryId = entry.entry.id },
                             )
                         }
                     }
@@ -555,6 +587,24 @@ fun WorkoutScreen(
                 onDumbbellPlateLoaded = vm::setDumbbellPlateLoaded,
                 onEditEquipment = { plateTarget = null; onEditEquipment() },
                 onDismiss = { plateTarget = null },
+            )
+        }
+    }
+
+    editingTmEntryId?.let { entryId ->
+        val entry = workout.entries.firstOrNull { it.entry.id == entryId }
+        val currentTmKg = entry?.entry?.trainingMaxKg
+        val ex = entry?.let { exercises[it.entry.exerciseId] }
+        if (entry != null && currentTmKg != null && ex != null) {
+            TrainingMaxWorkoutDialog(
+                exerciseName = ex.displayName,
+                currentTmKg = currentTmKg,
+                defaultTmKg = entry.entry.defaultTrainingMaxKg,
+                unit = settings.unit,
+                onConfirm = { newKg, saveAsDefault ->
+                    vm.setTrainingMax(entry.entry.id, ex.id, newKg, saveAsDefault)
+                },
+                onDismiss = { editingTmEntryId = null },
             )
         }
     }
@@ -641,6 +691,7 @@ private fun ExerciseCard(
     onToggle: (SetEntity) -> Unit,
     onDelete: (SetEntity) -> Unit,
     onPlates: (String) -> Unit,
+    onEditTrainingMax: () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     // The note lives in the card: adding one opens a field that stays put (and is saved as you type).
@@ -730,7 +781,18 @@ private fun ExerciseCard(
                         Box {
                             IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "Exercise options") }
                             DropdownMenu(menu, { menu = false }) {
-                                DropdownMenuItem(text = { Text("Exercise info") }, onClick = { menu = false; onOpenExercise() })
+                                DropdownMenuItem(
+                                    text = { Text("Exercise info") },
+                                    leadingIcon = { Icon(Icons.Filled.Info, null) },
+                                    onClick = { menu = false; onOpenExercise() },
+                                )
+                                if (entry.entry.trainingMaxKg != null) {
+                                    DropdownMenuItem(
+                                        text = { Text("Set Training Max") },
+                                        leadingIcon = { Icon(Icons.Filled.Tune, null) },
+                                        onClick = { menu = false; onEditTrainingMax() },
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = { Text("Add warm-up set") },
                                     leadingIcon = { Icon(Icons.Filled.Add, null) },
@@ -741,8 +803,16 @@ private fun ExerciseCard(
                                     leadingIcon = { Icon(Icons.Filled.SwapHoriz, null) },
                                     onClick = { menu = false; onReplace() },
                                 )
-                                if (!noteOpen) DropdownMenuItem(text = { Text("Add note") }, onClick = { menu = false; noteOpen = true; focusNote = true })
-                                else DropdownMenuItem(text = { Text("Remove note") }, onClick = { menu = false; noteText = ""; onNote(""); noteOpen = false })
+                                if (!noteOpen) DropdownMenuItem(
+                                    text = { Text("Add note") },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.NoteAdd, null) },
+                                    onClick = { menu = false; noteOpen = true; focusNote = true },
+                                )
+                                else DropdownMenuItem(
+                                    text = { Text("Remove note") },
+                                    leadingIcon = { Icon(Icons.Filled.SpeakerNotesOff, null) },
+                                    onClick = { menu = false; noteText = ""; onNote(""); noteOpen = false },
+                                )
                                 if (canJoinNext) DropdownMenuItem(
                                     text = { Text(if (supersetPart == null) "Superset with the exercise below" else "Add the exercise below to this superset") },
                                     leadingIcon = { Icon(Icons.Filled.Link, null) }, onClick = { menu = false; onJoinNext() },
@@ -763,6 +833,33 @@ private fun ExerciseCard(
                     }
                 }
                 if (!isReordering) {
+                    entry.entry.trainingMaxKg?.let { tmKg ->
+                        val defaultTm = entry.entry.defaultTrainingMaxKg
+                        val label = if (tmKg > 0.0) {
+                            val formatted = "${formatWeight(settings.unit.fromKg(tmKg))} ${settings.unit.label}"
+                            if (defaultTm != null && defaultTm > 0.0 && kotlin.math.abs(tmKg - defaultTm) > 0.01) {
+                                "TM: $formatted (default ${formatWeight(settings.unit.fromKg(defaultTm))} ${settings.unit.label})"
+                            } else {
+                                "TM: $formatted"
+                            }
+                        } else {
+                            "Set Training Max"
+                        }
+                        Surface(
+                            onClick = onEditTrainingMax,
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(Icons.Filled.Tune, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            }
+                        }
+                    }
                     if (noteOpen) OutlinedTextField(
                         noteText, { noteText = it; onNote(it) },
                         modifier = Modifier.fillMaxWidth().focusRequester(noteFocus),
@@ -940,4 +1037,76 @@ private fun DateTimeDialog(initial: Long, onConfirm: (Long) -> Unit, onDismiss: 
             dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
         )
     }
+}
+
+@Composable
+private fun TrainingMaxWorkoutDialog(
+    exerciseName: String,
+    currentTmKg: Double,
+    defaultTmKg: Double?,
+    unit: WeightUnit,
+    onConfirm: (newKg: Double, saveAsDefault: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var text by remember(currentTmKg, unit) {
+        mutableStateOf(if (currentTmKg > 0.0) formatWeight(unit.fromKg(currentTmKg)) else "")
+    }
+    var saveAsDefault by remember { mutableStateOf(false) }
+    val parsed = text.replace(',', '.').toDoubleOrNull()
+    val valid = parsed != null && parsed > 0.0
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Training Max") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(exerciseName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+                    label = { Text("Training Max (${unit.label})") },
+                    placeholder = {
+                        if (defaultTmKg != null && defaultTmKg > 0.0) {
+                            Text("Default: ${formatWeight(unit.fromKg(defaultTmKg))} ${unit.label}")
+                        }
+                    },
+                    singleLine = true,
+                    isError = text.isNotEmpty() && !valid,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (defaultTmKg != null && defaultTmKg > 0.0) {
+                    val defaultText = formatWeight(unit.fromKg(defaultTmKg))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(
+                            onClick = { text = defaultText },
+                            enabled = text != defaultText,
+                        ) {
+                            Text("Use default ($defaultText ${unit.label})")
+                        }
+                    }
+                }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { saveAsDefault = !saveAsDefault },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = saveAsDefault, onCheckedChange = { saveAsDefault = it })
+                    Text("Save as default Training Max", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val kg = unit.toKg(parsed ?: return@TextButton)
+                    onConfirm(kg, saveAsDefault)
+                    onDismiss()
+                },
+                enabled = valid,
+            ) { Text("Save") }
+        },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
 }

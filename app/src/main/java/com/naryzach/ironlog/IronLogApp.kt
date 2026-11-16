@@ -11,6 +11,7 @@ import com.naryzach.ironlog.data.backup.BackupManager
 import com.naryzach.ironlog.data.db.AppDatabase
 import com.naryzach.ironlog.data.io.DataManager
 import com.naryzach.ironlog.data.repo.ExerciseRepository
+import com.naryzach.ironlog.data.repo.ProgramRepository
 import com.naryzach.ironlog.data.repo.RoutineRepository
 import com.naryzach.ironlog.data.repo.WorkoutRepository
 import com.naryzach.ironlog.data.settings.SecretStore
@@ -33,6 +34,7 @@ class AppContainer(context: Context) {
     val exercises = ExerciseRepository(context, db.exerciseDao(), settings)
     val workouts = WorkoutRepository(db, { settings.current().previousFromSameWorkout }, { settings.current() })
     val routines = RoutineRepository(db)
+    val programs = ProgramRepository(db, settings)
     val routineImporter = com.naryzach.ironlog.data.io.RoutineImporter(db)
     val dataManager = DataManager(
         context, db, settings,
@@ -61,6 +63,7 @@ class IronLogApp : Application(), ImageLoaderFactory {
         container.wearSync.start()
         container.appScope.launch {
             container.exercises.syncBuiltIns()
+            container.programs.loadIntoCatalog()
             container.backups.applySchedule(container.settings.currentBackup())
         }
         // the ongoing notification follows the workout in progress (and the setting that turns it off)

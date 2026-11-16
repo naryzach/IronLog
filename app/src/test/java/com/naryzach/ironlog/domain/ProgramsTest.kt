@@ -459,4 +459,343 @@ class ProgramsTest {
         assertEquals(25.0, WeightUnit.LB.fromKg(dpFirstSet.first().weightKg), 0.1)
         assertEquals(8, dpFirstSet.first().reps)
     }
+
+    @Test
+    fun canonicalWarmupsFollowProgramProtocolsAndDeduplicateLightWeights() {
+        val settings = AppSettings(
+            unit = WeightUnit.LB,
+            barWeight = 45.0,
+            plates = mapOf(45.0 to 6, 25.0 to 2, 10.0 to 2, 5.0 to 2, 2.5 to 2),
+            trainingMaxKg = mapOf(
+                "barbell_back_squat" to WeightUnit.LB.toKg(300.0),
+                "conventional_deadlift" to WeightUnit.LB.toKg(400.0),
+            ),
+            fiveThreeOneWeek = 3,
+        )
+
+        // Starting Strength Squat @ 200 lb -> [45x5, 90x5, 130x3, 170x2] + working 200
+        val ssSquatId = Programs.routineId(PresetProgram.STARTING_STRENGTH, "a")
+        val ssSquat = Programs.generateSets(
+            ExerciseScheme.LP_3X5, "barbell_back_squat", 3, 5, settings,
+            exerciseHistory = listOf(LoggedLiftSession(ssSquatId, 100L, List(3) { LoggedSetSnapshot(SetType.NORMAL, WeightUnit.LB.toKg(195.0), 5, true) })),
+            previousFallback = emptyList(), currentRoutineId = ssSquatId,
+        )!!
+        val ssSquatWarmups = ssSquat.filter { it.type == SetType.WARMUP }
+        assertEquals(listOf(45.0, 90.0, 130.0, 170.0), ssSquatWarmups.map { WeightUnit.LB.fromKg(it.weightKg) })
+        assertEquals(listOf(5, 5, 3, 2), ssSquatWarmups.map { it.reps })
+
+        // Starting Strength Deadlift @ 300 lb -> skips empty bar, [135x5, 195x3, 255x2]
+        val ssDl = Programs.generateSets(
+            ExerciseScheme.LP_3X5, "conventional_deadlift", 1, 5, settings,
+            exerciseHistory = listOf(LoggedLiftSession(ssSquatId, 100L, listOf(LoggedSetSnapshot(SetType.NORMAL, WeightUnit.LB.toKg(290.0), 5, true)))),
+            previousFallback = emptyList(), currentRoutineId = ssSquatId,
+        )!!
+        val ssDlWarmups = ssDl.filter { it.type == SetType.WARMUP }
+        assertEquals(listOf(135.0, 195.0, 255.0), ssDlWarmups.map { WeightUnit.LB.fromKg(it.weightKg) })
+        assertEquals(listOf(5, 3, 2), ssDlWarmups.map { it.reps })
+
+        // Light novice weight (45 lb bar) -> zero duplicate bar warm-ups; 65 lb -> [45x5, 55x2]
+        val ssEmptyBar = Programs.generateSets(
+            ExerciseScheme.LP_5X5, "overhead_press", 5, 5, settings,
+            exerciseHistory = emptyList(), previousFallback = emptyList(),
+        )!!
+        assertTrue(ssEmptyBar.none { it.type == SetType.WARMUP })
+
+        val ssLight = Programs.generateSets(
+            ExerciseScheme.LP_5X5, "overhead_press", 5, 5, settings,
+            exerciseHistory = listOf(LoggedLiftSession(null, 100L, List(5) { LoggedSetSnapshot(SetType.NORMAL, WeightUnit.LB.toKg(60.0), 5, true) })),
+            previousFallback = emptyList(),
+        )!!
+        val ssLightWarmups = ssLight.filter { it.type == SetType.WARMUP }
+        assertEquals(listOf(45.0, 55.0), ssLightWarmups.map { WeightUnit.LB.fromKg(it.weightKg) })
+
+        // Greyskull LP Bench @ 200 lb -> [45x5, 110x4, 140x3, 170x2]
+        val gslp = Programs.generateSets(
+            ExerciseScheme.GSLP_AMRAP, "barbell_bench_press", 3, 5, settings,
+            exerciseHistory = listOf(LoggedLiftSession(null, 100L, List(3) { LoggedSetSnapshot(SetType.NORMAL, WeightUnit.LB.toKg(195.0), 5, true) })),
+            previousFallback = emptyList(),
+        )!!
+        val gslpWarmups = gslp.filter { it.type == SetType.WARMUP }
+        assertEquals(listOf(45.0, 110.0, 140.0, 170.0), gslpWarmups.map { WeightUnit.LB.fromKg(it.weightKg) })
+        assertEquals(listOf(5, 4, 3, 2), gslpWarmups.map { it.reps })
+
+        // GZCLP T1 Squat gets full progressive ramp vs T2 Bench gets single 60% transition warmup vs T3 gets 0
+        val gzclT1 = Programs.generateSets(
+            ExerciseScheme.GZCL_T1, "barbell_back_squat", 5, 3, settings,
+            exerciseHistory = listOf(LoggedLiftSession(null, 100L, List(5) { LoggedSetSnapshot(SetType.NORMAL, WeightUnit.LB.toKg(190.0), 3, true) })),
+            previousFallback = emptyList(),
+        )!!
+        assertEquals(4, gzclT1.count { it.type == SetType.WARMUP })
+
+        val gzclT2 = Programs.generateSets(
+            ExerciseScheme.GZCL_T2, "barbell_bench_press", 3, 10, settings,
+            exerciseHistory = listOf(LoggedLiftSession(null, 100L, List(3) { LoggedSetSnapshot(SetType.NORMAL, WeightUnit.LB.toKg(195.0), 10, true) })),
+            previousFallback = emptyList(),
+        )!!
+        val gzclT2Warmups = gzclT2.filter { it.type == SetType.WARMUP }
+        assertEquals(1, gzclT2Warmups.size)
+        assertEquals(120.0, WeightUnit.LB.fromKg(gzclT2Warmups.single().weightKg), 0.1)
+
+        val gzclT3 = Programs.generateSets(
+            ExerciseScheme.GZCL_T3, "lat_pulldown", 3, 15, settings,
+            exerciseHistory = listOf(LoggedLiftSession(null, 100L, List(3) { LoggedSetSnapshot(SetType.NORMAL, WeightUnit.LB.toKg(100.0), 15, true) })),
+            previousFallback = emptyList(),
+        )!!
+        assertTrue(gzclT3.none { it.type == SetType.WARMUP })
+
+        // Wendler 5/3/1: 40/50/60% TM warmups on Week 3, none on Week 4 deload
+        val w531Wk3 = Programs.generateSets(
+            ExerciseScheme.W531_AMRAP, "barbell_back_squat", 3, 1, settings, emptyList(), emptyList(),
+        )!!
+        val w531Warmups = w531Wk3.filter { it.type == SetType.WARMUP }
+        assertEquals(listOf(120.0, 150.0, 180.0), w531Warmups.map { WeightUnit.LB.fromKg(it.weightKg) })
+        assertEquals(listOf(5, 5, 3), w531Warmups.map { it.reps })
+
+        val w531Deload = Programs.generateSets(
+            ExerciseScheme.W531_AMRAP, "barbell_back_squat", 3, 5, settings.copy(fiveThreeOneWeek = 4), emptyList(), emptyList(),
+        )!!
+        assertTrue(w531Deload.none { it.type == SetType.WARMUP })
+
+        // nSuns T1 Squat (300 lb TM) ramps [45x5, 120x5, 165x3, 195x2] before 225x5 Set 1; Deadlift skips empty bar
+        val nsunsSquat = Programs.generateSets(
+            ExerciseScheme.NSUNS_T1, "barbell_back_squat", 9, 1, settings, emptyList(), emptyList(),
+        )!!.filter { it.type == SetType.WARMUP }
+        assertEquals(listOf(45.0, 120.0, 165.0, 195.0), nsunsSquat.map { WeightUnit.LB.fromKg(it.weightKg) })
+
+        val nsunsDl = Programs.generateSets(
+            ExerciseScheme.NSUNS_T1, "conventional_deadlift", 9, 1, settings, emptyList(), emptyList(),
+        )!!.filter { it.type == SetType.WARMUP }
+        assertEquals(listOf(160.0, 220.0, 260.0), nsunsDl.map { WeightUnit.LB.fromKg(it.weightKg) })
+
+        // Madcow 5x5 uses ramped working sets as its built-in warm-up (no extra WARMUP sets)
+        val madcow = Programs.generateSets(
+            ExerciseScheme.MADCOW_MON, "barbell_back_squat", 5, 5, settings,
+            exerciseHistory = listOf(LoggedLiftSession(null, 100L, List(5) { LoggedSetSnapshot(SetType.NORMAL, WeightUnit.LB.toKg(250.0), 5, true) })),
+            previousFallback = emptyList(),
+        )!!
+        assertEquals(5, madcow.size)
+        assertTrue(madcow.none { it.type == SetType.WARMUP })
+    }
+
+    @Test
+    fun catalogSupportsCustomModifiedAndRemovedPrograms() {
+        val customDays = listOf(
+            PresetDay(
+                id = "upper",
+                name = "Upper Day",
+                notes = "",
+                exercises = listOf(PresetExercise("barbell_bench_press", 3, 5, 8, 120, ExerciseScheme.DOUBLE_PROGRESSION)),
+            ),
+        )
+        val overrides = listOf(
+            com.naryzach.ironlog.data.db.ProgramEntity(
+                id = "prog_custom_ul",
+                name = "My Custom Program",
+                groupName = "Custom",
+                summary = "Upper/Lower custom",
+                daysJson = Programs.encodeDays(customDays),
+                isBuiltIn = false,
+                isRemoved = false,
+            ),
+            com.naryzach.ironlog.data.db.ProgramEntity(
+                id = PresetProgram.STARTING_STRENGTH.id,
+                name = "Modified SS",
+                groupName = "Linear progression",
+                summary = "Customized",
+                daysJson = Programs.encodeDays(customDays),
+                isBuiltIn = true,
+                isRemoved = false,
+            ),
+            com.naryzach.ironlog.data.db.ProgramEntity(
+                id = PresetProgram.MADCOW_5X5.id,
+                name = PresetProgram.MADCOW_5X5.label,
+                groupName = PresetProgram.MADCOW_5X5.group,
+                summary = PresetProgram.MADCOW_5X5.summary,
+                daysJson = "[]",
+                isBuiltIn = true,
+                isRemoved = true,
+            ),
+        )
+        val visible = Programs.catalog(overrides)
+        assertTrue(visible.any { it.id == "prog_custom_ul" && !it.isBuiltIn })
+        assertTrue(visible.any { it.id == PresetProgram.STARTING_STRENGTH.id && it.isModified && it.label == "Modified SS" })
+        assertTrue(visible.none { it.id == PresetProgram.MADCOW_5X5.id })
+
+        val lookup = Programs.lookup(Programs.routineId("prog_custom_ul", "upper"), overrides)
+        assertEquals("My Custom Program", lookup?.first?.label)
+        assertEquals("Upper Day", lookup?.second?.name)
+    }
+
+    @Test
+    fun customSubroutinesSwitchOnMissAndReset() {
+        val settings = AppSettings(
+            unit = WeightUnit.LB,
+            barWeight = 45.0,
+            plates = mapOf(45.0 to 6, 25.0 to 2, 10.0 to 2, 5.0 to 2, 2.5 to 2),
+        )
+        val routineId = Programs.routineId("prog_custom_stages", "day_1")
+        val customEx = PresetExercise(
+            exerciseId = "barbell_bench_press",
+            targetSets = 4,
+            repsMin = 4,
+            repsMax = 4,
+            restSeconds = 180,
+            scheme = ExerciseScheme.DOUBLE_PROGRESSION,
+            stages = listOf(
+                ProgramStage("4×4+", 4, 4, 4, lastSetAmrap = true, advanceTrigger = StageAdvanceTrigger.ON_FAIL),
+                ProgramStage("5×2+", 5, 2, 2, lastSetAmrap = true, advanceTrigger = StageAdvanceTrigger.ON_FAIL),
+                ProgramStage("8×1+", 8, 1, 1, lastSetAmrap = true, advanceTrigger = StageAdvanceTrigger.ON_FAIL),
+            ),
+            finalStageResetPercent = 80,
+            scopeToRoutineDay = true,
+        )
+
+        // Pass 4x4 @ 200 -> stays on Stage 0 (4x4+) @ 205
+        val s1 = LoggedLiftSession(routineId, 100L, List(4) { LoggedSetSnapshot(SetType.NORMAL, WeightUnit.LB.toKg(200.0), 4, true) })
+        val afterPass = Programs.generateSets(customEx, currentRoutineId = routineId, settings = settings, exerciseHistory = listOf(s1), previousFallback = emptyList())!!
+            .filter { it.type != SetType.WARMUP }
+        assertEquals(4, afterPass.size)
+        assertTrue(afterPass.all { it.reps == 4 })
+        assertEquals(SetType.FAILURE, afterPass.last().type)
+        assertEquals(205.0, WeightUnit.LB.fromKg(afterPass.first().weightKg), 0.1)
+
+        // Miss 4x4 @ 205 -> switches to Stage 1 (5x2+) @ 205
+        val s2 = LoggedLiftSession(routineId, 200L, listOf(4, 4, 3, 3).map { LoggedSetSnapshot(SetType.NORMAL, WeightUnit.LB.toKg(205.0), it, true) })
+        val stage1 = Programs.generateSets(customEx, currentRoutineId = routineId, settings = settings, exerciseHistory = listOf(s1, s2), previousFallback = emptyList())!!
+            .filter { it.type != SetType.WARMUP }
+        assertEquals(5, stage1.size)
+        assertTrue(stage1.all { it.reps == 2 })
+        assertEquals(205.0, WeightUnit.LB.fromKg(stage1.first().weightKg), 0.1)
+
+        // Miss 5x2 @ 205 -> switches to Stage 2 (8x1+) @ 205
+        val s3 = LoggedLiftSession(routineId, 300L, listOf(2, 2, 2, 1, 1).map { LoggedSetSnapshot(SetType.NORMAL, WeightUnit.LB.toKg(205.0), it, true) })
+        val stage2 = Programs.generateSets(customEx, currentRoutineId = routineId, settings = settings, exerciseHistory = listOf(s1, s2, s3), previousFallback = emptyList())!!
+            .filter { it.type != SetType.WARMUP }
+        assertEquals(8, stage2.size)
+        assertTrue(stage2.all { it.reps == 1 })
+        assertEquals(205.0, WeightUnit.LB.fromKg(stage2.first().weightKg), 0.1)
+
+        // Miss 8x1 @ 205 -> resets to Stage 0 (4x4+) @ 80% (~165 lb)
+        val s4 = LoggedLiftSession(routineId, 400L, List(7) { LoggedSetSnapshot(SetType.NORMAL, WeightUnit.LB.toKg(205.0), 1, true) })
+        val reset = Programs.generateSets(customEx, currentRoutineId = routineId, settings = settings, exerciseHistory = listOf(s1, s2, s3, s4), previousFallback = emptyList())!!
+            .filter { it.type != SetType.WARMUP }
+        assertEquals(4, reset.size)
+        assertTrue(reset.all { it.reps == 4 })
+        assertEquals(165.0, WeightUnit.LB.fromKg(reset.first().weightKg), 0.1)
+    }
+
+    @Test
+    fun strongLiftsSwitchesFrom5x5To3x5AfterThreeStalls() {
+        val settings = AppSettings(
+            unit = WeightUnit.LB,
+            barWeight = 45.0,
+            plates = mapOf(45.0 to 6, 25.0 to 2, 10.0 to 2, 5.0 to 2, 2.5 to 2),
+        )
+        val squatEx = Programs.daysFor(PresetProgram.STRONGLIFTS_5X5).first().exercises.first { it.exerciseId == "barbell_back_squat" }
+        val rA = Programs.routineId(PresetProgram.STRONGLIFTS_5X5, "a")
+        val rB = Programs.routineId(PresetProgram.STRONGLIFTS_5X5, "b")
+
+        val miss1 = LoggedLiftSession(rA, 100L, listOf(5, 5, 4, 4, 4).map { LoggedSetSnapshot(SetType.NORMAL, WeightUnit.LB.toKg(225.0), it, true) })
+        val miss2 = LoggedLiftSession(rB, 200L, listOf(5, 5, 5, 4, 3).map { LoggedSetSnapshot(SetType.NORMAL, WeightUnit.LB.toKg(225.0), it, true) })
+        val still5x5 = Programs.generateSets(squatEx, currentRoutineId = rA, settings = settings, exerciseHistory = listOf(miss1, miss2), previousFallback = emptyList())!!
+            .filter { it.type != SetType.WARMUP }
+        assertEquals(5, still5x5.size)
+        assertEquals(225.0, WeightUnit.LB.fromKg(still5x5.first().weightKg), 0.1)
+
+        // 3rd consecutive stall at 225 lb -> automatically switches subroutine to 3x5 @ 90% (205 lb)
+        val miss3 = LoggedLiftSession(rA, 300L, listOf(5, 5, 5, 4, 4).map { LoggedSetSnapshot(SetType.NORMAL, WeightUnit.LB.toKg(225.0), it, true) })
+        val switchedTo3x5 = Programs.generateSets(squatEx, currentRoutineId = rB, settings = settings, exerciseHistory = listOf(miss1, miss2, miss3), previousFallback = emptyList())!!
+            .filter { it.type != SetType.WARMUP }
+        assertEquals(3, switchedTo3x5.size)
+        assertTrue(switchedTo3x5.all { it.reps == 5 })
+        assertEquals(205.0, WeightUnit.LB.fromKg(switchedTo3x5.first().weightKg), 0.1)
+    }
+
+    @Test
+    fun fiveThreeOneWaveAutoAdvancesWeeksAndBumpsTrainingMaxAfterCycle() {
+        val squatTmKg = WeightUnit.LB.toKg(300.0)
+        val settings = AppSettings(
+            unit = WeightUnit.LB,
+            barWeight = 45.0,
+            plates = mapOf(45.0 to 6, 25.0 to 2, 10.0 to 2, 5.0 to 2, 2.5 to 2),
+            trainingMaxKg = mapOf("barbell_back_squat" to squatTmKg),
+            fiveThreeOneWeek = 1,
+        )
+        val squatDayId = Programs.routineId(PresetProgram.FIVE_THREE_ONE_CLASSIC, "squat")
+        val squatEx = Programs.daysFor(PresetProgram.FIVE_THREE_ONE_CLASSIC)
+            .first { it.id == "squat" }.exercises.first { it.exerciseId == "barbell_back_squat" }
+
+        // Session 0 -> Week 1 (65/75/85% of 300 = 195/225/255)
+        val wk1 = Programs.generateSets(squatEx, currentRoutineId = squatDayId, settings = settings, exerciseHistory = emptyList(), previousFallback = emptyList())!!
+            .filter { it.type != SetType.WARMUP }
+        assertEquals(listOf(5, 5, 5), wk1.map { it.reps })
+        assertEquals(listOf(195.0, 225.0, 255.0), wk1.map { WeightUnit.LB.fromKg(it.weightKg) })
+
+        // After 1 logged session -> automatically switches to Week 2 (70/80/90% of 300 = 210/240/270, 3/3/3+)
+        val hist1 = listOf(LoggedLiftSession(squatDayId, 100L, List(3) { LoggedSetSnapshot(SetType.NORMAL, WeightUnit.LB.toKg(255.0), 8, true) }))
+        val wk2 = Programs.generateSets(squatEx, currentRoutineId = squatDayId, settings = settings, exerciseHistory = hist1, previousFallback = emptyList())!!
+            .filter { it.type != SetType.WARMUP }
+        assertEquals(listOf(3, 3, 3), wk2.map { it.reps })
+        assertEquals(listOf(210.0, 240.0, 270.0), wk2.map { WeightUnit.LB.fromKg(it.weightKg) })
+
+        // After full 4-week cycle -> wraps back to Week 1 with +10 lb lower-body TM (310 lb -> 65/75/85% = 200/235/265)
+        val hist4 = (1L..4L).map { wk ->
+            LoggedLiftSession(squatDayId, wk * 100L, List(3) { LoggedSetSnapshot(SetType.NORMAL, WeightUnit.LB.toKg(250.0), 5, true) })
+        }
+        val resolvedNextTm = Programs.resolvePresetTrainingMaxKg(squatEx, settings, hist4, currentRoutineId = squatDayId)!!
+        assertEquals(310.0, WeightUnit.LB.fromKg(resolvedNextTm), 0.1)
+        val cycle2Wk1 = Programs.generateSets(squatEx, currentRoutineId = squatDayId, settings = settings, exerciseHistory = hist4, previousFallback = emptyList())!!
+            .filter { it.type != SetType.WARMUP }
+        assertEquals(listOf(5, 5, 5), cycle2Wk1.map { it.reps })
+        assertEquals(listOf(200.0, 235.0, 265.0), cycle2Wk1.map { WeightUnit.LB.fromKg(it.weightKg) })
+    }
+
+    @Test
+    fun customPercentPlanAndCategoryRoundTripAndResolveTrainingMax() {
+        val settings = AppSettings(
+            unit = WeightUnit.LB,
+            barWeight = 45.0,
+            plates = mapOf(45.0 to 6, 25.0 to 2, 10.0 to 2, 5.0 to 2, 2.5 to 2),
+            trainingMaxKg = mapOf("barbell_bench_press" to WeightUnit.LB.toKg(200.0)),
+        )
+        val customPctExercise = PresetExercise(
+            exerciseId = "barbell_bench_press",
+            targetSets = 3,
+            repsMin = 5,
+            repsMax = 5,
+            restSeconds = 180,
+            scheme = ExerciseScheme.ASSISTANCE,
+            setPlan = "W:50%TM:5;N:75%TM:5;N:85%TM:3;F:95%TM:1",
+        )
+        assertTrue(customPctExercise.usesTrainingMax)
+        val resolvedTm = Programs.resolvePresetTrainingMaxKg(customPctExercise, settings, emptyList())
+        assertEquals(200.0, WeightUnit.LB.fromKg(resolvedTm!!), 0.1)
+
+        val generated = Programs.generateSets(customPctExercise, settings = settings, exerciseHistory = emptyList(), previousFallback = emptyList())!!
+        assertEquals(4, generated.size)
+        assertEquals(SetType.WARMUP, generated[0].type)
+        assertEquals(100.0, WeightUnit.LB.fromKg(generated[0].weightKg), 0.1)
+        assertEquals(150.0, WeightUnit.LB.fromKg(generated[1].weightKg), 0.1)
+        assertEquals(170.0, WeightUnit.LB.fromKg(generated[2].weightKg), 0.1)
+        assertEquals(SetType.FAILURE, generated[3].type)
+        assertEquals(190.0, WeightUnit.LB.fromKg(generated[3].weightKg), 0.1)
+
+        // Custom category ("Powerbuilding") + full PresetExercise stage fields round-trip via JSON
+        val customProgram = com.naryzach.ironlog.data.db.ProgramEntity(
+            id = "prog_powerbuild",
+            name = "My Powerbuilding",
+            groupName = "Powerbuilding",
+            summary = "Bench % TM + staged squat",
+            daysJson = Programs.encodeDays(
+                listOf(PresetDay("d1", "Day 1", "", listOf(customPctExercise))),
+            ),
+            isBuiltIn = false,
+            isRemoved = false,
+        )
+        val visible = Programs.catalog(listOf(customProgram))
+        val grouped = visible.groupBy { it.group }
+        assertTrue("Powerbuilding" in grouped.keys)
+        val decodedEx = grouped["Powerbuilding"]!!.single().days.single().exercises.single()
+        assertEquals("W:50%TM:5;N:75%TM:5;N:85%TM:3;F:95%TM:1", decodedEx.setPlan)
+    }
 }

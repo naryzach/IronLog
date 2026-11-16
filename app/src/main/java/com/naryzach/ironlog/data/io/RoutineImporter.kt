@@ -9,6 +9,7 @@ import com.naryzach.ironlog.data.db.AppDatabase
 import com.naryzach.ironlog.data.db.ExerciseEntity
 import com.naryzach.ironlog.data.db.RoutineEntity
 import com.naryzach.ironlog.data.db.RoutineExerciseEntity
+import com.naryzach.ironlog.domain.PercentBase
 import com.naryzach.ironlog.domain.PlannedSet
 import com.naryzach.ironlog.domain.SetPlan
 import kotlinx.serialization.json.Json
@@ -34,6 +35,9 @@ class RoutineImporter(private val db: AppDatabase) {
         val type: SetType,
         val weightKg: Double,
         val reps: Int,
+        val oneRmPercent: Double? = null,
+        val referenceOneRmKg: Double? = null,
+        val percentBase: PercentBase = PercentBase.ONE_RM,
     )
 
     data class ParsedExercise(
@@ -114,7 +118,16 @@ class RoutineImporter(private val db: AppDatabase) {
 
                     val encodedPlan = if (ex.plannedSets.isNotEmpty()) {
                         setsTotal += ex.plannedSets.size
-                        SetPlan.encode(ex.plannedSets.map { PlannedSet(it.type, it.weightKg.takeIf { w -> w > 0.0 }, it.reps.takeIf { r -> r > 0 }) })
+                        SetPlan.encode(ex.plannedSets.map {
+                            PlannedSet(
+                                type = it.type,
+                                weightKg = if (it.oneRmPercent == null) it.weightKg.takeIf { w -> w > 0.0 } else null,
+                                reps = it.reps.takeIf { r -> r > 0 },
+                                oneRmPercent = it.oneRmPercent?.takeIf { p -> p > 0.0 },
+                                referenceOneRmKg = it.referenceOneRmKg?.takeIf { r -> r > 0.0 },
+                                percentBase = it.percentBase,
+                            )
+                        })
                     } else {
                         setsTotal += ex.targetSets
                         null
@@ -257,7 +270,7 @@ Rules:
             // 1) IronLog encoded setPlan string
             val setPlanRaw = obj.str("setPlan")
             val planFromString = setPlanRaw?.let { SetPlan.decode(it) }?.map {
-                ParsedSet(it.type, it.weightKg ?: 0.0, it.reps ?: 0)
+                ParsedSet(it.type, it.weightKg ?: 0.0, it.reps ?: 0, it.oneRmPercent, it.referenceOneRmKg, it.percentBase)
             }.orEmpty()
 
             // 2) Explicit "sets" array
@@ -293,12 +306,32 @@ Rules:
         private fun parseSet(obj: JsonObject, fallbackUnit: WeightUnit): ParsedSet {
             val type = parseSetType(obj.str("type") ?: obj.str("setType") ?: obj.str("kind"))
             val unit = parseUnit(obj.str("unit")) ?: fallbackUnit
+            val pctTm = (obj.double("percentTM") ?: obj.double("tmPercent"))?.takeIf { it > 0.0 }
+            val pctWork = (obj.double("percentTrainingWeight") ?: obj.double("trainingWeightPercent") ?: obj.double("workingWeightPercent"))?.takeIf { it > 0.0 }
+            val pctOneRm = (obj.double("oneRmPercent") ?: obj.double("percent1RM") ?: obj.double("percent"))?.takeIf { it > 0.0 }
+            val pct = pctTm ?: pctWork ?: pctOneRm
+            val percentBase = when {
+                pctTm != null -> PercentBase.TRAINING_MAX
+                pctWork != null -> PercentBase.WORKING_WEIGHT
+                else -> obj.str("percentBase")?.let(PercentBase::fromCode)
+                    ?: obj.str("base")?.let(PercentBase::fromCode)
+                    ?: PercentBase.ONE_RM
+            }
+            val refOneRmKg = (
+                obj.double("referenceOneRmKg")
+                    ?: obj.double("oneRmKg")
+                    ?: (
+                        obj.double("oneRm")
+                            ?: obj.double("trainingMax")
+                            ?: obj.double("trainingWeight")
+                        )?.let { unit.toKg(it) }
+                )?.takeIf { it > 0.0 }
             val weightKg = obj.double("weightKg")
                 ?: obj.double("weightLb")?.let { WeightUnit.LB.toKg(it) }
                 ?: obj.double("weight")?.let { unit.toKg(it) }
                 ?: 0.0
             val reps = obj.int("reps") ?: parseRepRange(obj["reps"]).first ?: 0
-            return ParsedSet(type = type, weightKg = weightKg, reps = reps)
+            return ParsedSet(type = type, weightKg = weightKg, reps = reps, oneRmPercent = pct, referenceOneRmKg = refOneRmKg, percentBase = percentBase)
         }
 
         private fun parseSetType(raw: String?): SetType = when (raw?.trim()?.uppercase()) {

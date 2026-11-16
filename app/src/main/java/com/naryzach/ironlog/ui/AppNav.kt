@@ -84,6 +84,7 @@ import com.naryzach.ironlog.ui.settings.AppearanceScreen
 import com.naryzach.ironlog.ui.settings.BackupScreen
 import com.naryzach.ironlog.ui.settings.DataScreen
 import com.naryzach.ironlog.ui.settings.EquipmentScreen
+import com.naryzach.ironlog.ui.settings.ProgramEditScreen
 import com.naryzach.ironlog.ui.settings.ProgramsScreen
 import com.naryzach.ironlog.ui.settings.SettingsScreen
 import com.naryzach.ironlog.ui.settings.StatsSettingsScreen
@@ -109,6 +110,7 @@ object Routes {
     const val ROUTINE_EDIT = "routine_edit?id={id}"
     const val EQUIPMENT = "equipment"
     const val PROGRAMS = "programs"
+    const val PROGRAM_EDIT = "program_edit?id={id}"
     const val WORKOUT_SETTINGS = "workout_settings"
     const val STATS_SETTINGS = "stats_settings"
     const val DATA = "data"
@@ -121,6 +123,7 @@ object Routes {
     fun exerciseStats(id: String) = "exercise_stats/$id"
     fun exerciseSessions(id: String) = "exercise_sessions/$id"
     fun routineEdit(id: String? = null) = if (id == null) "routine_edit" else "routine_edit?id=$id"
+    fun programEdit(id: String? = null) = if (id == null) "program_edit" else "program_edit?id=$id"
 }
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
@@ -374,7 +377,23 @@ fun AppNav(openWorkout: StateFlow<String?>, onOpenHandled: () -> Unit) {
                 RoutineEditScreen(e.arguments?.getString("id"), onBack = { nav.popBackStack() }, onCreateExercise = { nav.navigate(Routes.exerciseEdit()) })
             }
             composable(Routes.EQUIPMENT) { EquipmentScreen(onBack = { nav.popBackStack() }) }
-            composable(Routes.PROGRAMS) { ProgramsScreen(onBack = { nav.popBackStack() }) }
+            composable(Routes.PROGRAMS) {
+                ProgramsScreen(
+                    onBack = { nav.popBackStack() },
+                    onNewProgram = { nav.navigate(Routes.programEdit()) },
+                    onEditProgram = { nav.navigate(Routes.programEdit(it)) },
+                )
+            }
+            composable(
+                Routes.PROGRAM_EDIT,
+                listOf(navArgument("id") { type = NavType.StringType; nullable = true; defaultValue = null }),
+            ) { e ->
+                ProgramEditScreen(
+                    programId = e.arguments?.getString("id"),
+                    onBack = { nav.popBackStack() },
+                    onCreateExercise = { nav.navigate(Routes.exerciseEdit()) },
+                )
+            }
             composable(Routes.WORKOUT_SETTINGS) { WorkoutSettingsScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.STATS_SETTINGS) { StatsSettingsScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.DATA) { DataScreen(onBack = { nav.popBackStack() }) }

@@ -1,11 +1,17 @@
 package com.naryzach.ironlog.domain
 
+import com.naryzach.ironlog.data.Equipment
 import com.naryzach.ironlog.data.SetType
 import com.naryzach.ironlog.data.WeightUnit
+import com.naryzach.ironlog.data.db.ProgramEntity
+import com.naryzach.ironlog.data.db.SetEntity
 import com.naryzach.ironlog.data.settings.AppSettings
 import com.naryzach.ironlog.data.settings.Defaults
 import com.naryzach.ironlog.data.settings.PlateInventory
 import com.naryzach.ironlog.data.settings.ProgramStartMode
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -112,32 +118,67 @@ enum class PresetProgram(
         get() = if (group == "5/3/1") "5/3/1 · $label" else label
 }
 
-enum class ExerciseScheme {
-    LP_3X5,
-    LP_5X5,
-    GSLP_AMRAP,
-    GZCL_T1,
-    GZCL_T2,
-    GZCL_T3,
-    TM_MON_VOLUME,
-    TM_WED_RECOVERY_SQUAT,
-    TM_WED_RECOVERY_PRESS,
-    TM_FRI_INTENSITY,
-    MADCOW_MON,
-    MADCOW_WED,
-    MADCOW_FRI,
-    W531_AMRAP,
-    W531_5S_PRO_FSL,
-    W531_AMRAP_FSL,
-    W531_BBB,
-    W531_5S_PRO,
-    W531_OPPOSE_5X5,
-    NSUNS_T1,
-    NSUNS_T2,
-    DOUBLE_PROGRESSION,
-    ASSISTANCE,
+@Serializable
+enum class ExerciseScheme(val label: String, val hint: String) {
+    LP_3X5("Linear Progression (3×5)", "Add weight each workout; 10% deload after consecutive misses"),
+    LP_5X5("Linear Progression (5×5)", "Add weight each workout; 10% deload after consecutive misses"),
+    GSLP_AMRAP("Greyskull AMRAP", "Final set AMRAP; +2× jump at 10+ reps, 10% deload under 5"),
+    GZCL_T1("GZCL T1 (Heavy)", "Stages 5×3+ → 6×2+ → 10×1+, then resets to T1 %"),
+    GZCL_T2("GZCL T2 (Volume)", "Stages 3×10 → 3×8 → 3×6, then resets above best 3×10"),
+    GZCL_T3("GZCL T3 (Assistance)", "High-rep AMRAP; advances when last set hits 25+ reps"),
+    TM_MON_VOLUME("Texas Method · Mon Volume", "5×5 at configurable % of last Friday PR"),
+    TM_WED_RECOVERY_SQUAT("Texas Method · Wed Light Squat", "Light 2×5 recovery @ 80% of Monday"),
+    TM_WED_RECOVERY_PRESS("Texas Method · Wed Alternating Press", "3×5 alternating light/progressing press"),
+    TM_FRI_INTENSITY("Texas Method · Fri PR 1×5", "Heavy top set +5 lb over previous Friday"),
+    MADCOW_MON("Madcow · Mon Ramped 5×5", "Ramped 5×5 building up to Monday top set"),
+    MADCOW_WED("Madcow · Wed Light", "4×5 recovery day"),
+    MADCOW_FRI("Madcow · Fri PR Triple", "4×5 ramp + 1×3 PR + 1×8 backoff"),
+    W531_AMRAP("5/3/1 Main (AMRAP)", "Weekly 65/75/85 → 70/80/90 → 75/85/95% TM + PR AMRAP"),
+    W531_5S_PRO_FSL("5/3/1 5s PRO + FSL", "5 reps on main sets + 5×5 First Set Last"),
+    W531_AMRAP_FSL("5/3/1 AMRAP + FSL", "Main PR set + 5×5 First Set Last"),
+    W531_BBB("5/3/1 Boring But Big (5×10)", "Main 5/3/1 sets + 5×10 @ 50% TM"),
+    W531_5S_PRO("5/3/1 5s PRO", "5 reps across all main %TM sets"),
+    W531_OPPOSE_5X5("5/3/1 Opposing 5×5 @ 85%", "Supplemental 5×5 @ 85% TM"),
+    NSUNS_T1("nSuns T1 Pyramid", "9-set %TM pyramid with heavy 1+ AMRAP"),
+    NSUNS_T2("nSuns T2 Compound", "8-set %TM opposing compound volume"),
+    DOUBLE_PROGRESSION("Double Progression", "Push reps within range, then increase weight"),
+    ASSISTANCE("Standard / Assistance", "Uses your last workout's weights & reps"),
+    ;
+
+    val usesTrainingMax: Boolean
+        get() = this == W531_AMRAP || this == W531_5S_PRO_FSL || this == W531_AMRAP_FSL ||
+            this == W531_BBB || this == W531_5S_PRO || this == W531_OPPOSE_5X5 ||
+            this == NSUNS_T1 || this == NSUNS_T2
+
+    val usesFiveThreeOneCycle: Boolean
+        get() = this == W531_AMRAP || this == W531_5S_PRO_FSL || this == W531_AMRAP_FSL ||
+            this == W531_BBB || this == W531_5S_PRO || this == W531_OPPOSE_5X5
 }
 
+@Serializable
+enum class StageAdvanceTrigger(val label: String, val description: String) {
+    ON_FAIL("Switch on miss", "Move to the next subroutine whenever target sets/reps are missed (e.g. GZCLP)"),
+    ON_STALL("Switch on stall", "Move to the next subroutine after repeated misses at the same weight"),
+    EACH_SESSION("Rotate every workout", "Advance to the next subroutine after each completed session (weekly waves)"),
+}
+
+@Serializable
+data class ProgramStage(
+    val label: String = "",
+    val targetSets: Int = 5,
+    val reps: Int = 3,
+    val repsMax: Int = reps,
+    val lastSetAmrap: Boolean = false,
+    /** Optional set-by-set / percentage plan (uses [SetPlan] syntax: % 1RM, % TM, % TW, or fixed kg). */
+    val setPlan: String? = null,
+    val advanceTrigger: StageAdvanceTrigger = StageAdvanceTrigger.ON_FAIL,
+    /** Consecutive misses required before switching when [advanceTrigger] is [StageAdvanceTrigger.ON_STALL]. */
+    val stallSessions: Int = 3,
+    /** Percentage of current working weight carried into the next stage on switch (e.g. 90 for -10%; null keeps 100%). */
+    val nextStageWeightPercent: Int? = null,
+)
+
+@Serializable
 data class PresetExercise(
     val exerciseId: String,
     val targetSets: Int,
@@ -146,14 +187,66 @@ data class PresetExercise(
     val restSeconds: Int,
     val scheme: ExerciseScheme,
     val notes: String = "",
-)
+    /** Optional custom set-by-set / percentage plan for single-stage Detailed mode (encoded with [SetPlan]). */
+    val setPlan: String? = null,
+    /** Optional ordered subroutine chain (e.g. GZCLP 5×3+ → 6×2+ → 10×1+, 5/3/1 Weeks 1–4, or LP 5×5 → 3×5 → 3×3). */
+    val stages: List<ProgramStage> = emptyList(),
+    /** Reset weight % when looping from the final stage back to Stage 1 (e.g. 85 = 85%; null stays on final stage). */
+    val finalStageResetPercent: Int? = null,
+    /** GZCL T2 style reset: reset slightly above last passed Stage 1 weight when available. */
+    val resetAboveLastStage0Pass: Boolean = false,
+    /** Add weight automatically on passing sessions when stages use load-based progression. */
+    val incrementOnPass: Boolean = true,
+    /** Optional Training Max / base bump (kg) added each time an [StageAdvanceTrigger.EACH_SESSION] cycle wraps. */
+    val cycleWeightBumpKg: Double? = null,
+    /** Start an [StageAdvanceTrigger.EACH_SESSION] cycle from `settings.fiveThreeOneWeek` when history is empty. */
+    val useGlobalFiveThreeOneWeek: Boolean = false,
+    /** Scope logged session lookup to this specific routine day (true) or any day in the same program (false). */
+    val scopeToRoutineDay: Boolean = true,
+    /** Automatically adjust effective TM based on heavy 1+ AMRAP set performance (nSuns style). */
+    val autoAdjustTmFromAmrap: Boolean = false,
+) {
+    val usesTrainingMax: Boolean
+        get() = scheme.usesTrainingMax ||
+            setPlanUsesTrainingMax(setPlan) ||
+            stages.any { setPlanUsesTrainingMax(it.setPlan) }
 
+    val usesFiveThreeOneCycle: Boolean
+        get() = scheme.usesFiveThreeOneCycle || useGlobalFiveThreeOneWeek
+
+    val isAdvancedConfigured: Boolean
+        get() = setPlan != null || stages.isNotEmpty()
+}
+
+private fun setPlanUsesTrainingMax(plan: String?): Boolean =
+    SetPlan.decode(plan)?.any { it.oneRmPercent != null && it.percentBase == PercentBase.TRAINING_MAX } == true
+
+@Serializable
 data class PresetDay(
     val id: String,
     val name: String,
-    val notes: String,
-    val exercises: List<PresetExercise>,
+    val notes: String = "",
+    val exercises: List<PresetExercise> = emptyList(),
 )
+
+data class ProgramInfo(
+    val id: String,
+    val label: String,
+    val group: String,
+    val summary: String,
+    val days: List<PresetDay>,
+    val usesTrainingMax: Boolean,
+    val usesFiveThreeOneCycle: Boolean,
+    val isBuiltIn: Boolean,
+    val isModified: Boolean = false,
+    val isRemoved: Boolean = false,
+) {
+    val fullLabel: String
+        get() = if (group == "5/3/1" && !label.startsWith("5/3/1")) "5/3/1 · $label" else label
+
+    val builtInPreset: PresetProgram?
+        get() = PresetProgram.entries.firstOrNull { it.id == id }
+}
 
 data class LoggedSetSnapshot(
     val type: SetType,
@@ -179,19 +272,111 @@ object Programs {
 
     private const val PREFIX = "preset_"
 
-    fun routineId(program: PresetProgram, dayId: String): String = "$PREFIX${program.id}__$dayId"
+    private val programJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    @Volatile
+    private var userOverrides: Map<String, ProgramEntity> = emptyMap()
+
+    fun setOverrides(list: List<ProgramEntity>) {
+        userOverrides = list.associateBy { it.id }
+    }
+
+    fun encodeDays(days: List<PresetDay>): String =
+        programJson.encodeToString(ListSerializer(PresetDay.serializer()), days)
+
+    fun decodeDays(text: String): List<PresetDay> =
+        runCatching { programJson.decodeFromString(ListSerializer(PresetDay.serializer()), text) }.getOrDefault(emptyList())
+
+    fun PresetProgram.toProgramInfo(override: ProgramEntity? = null): ProgramInfo {
+        if (override != null) {
+            val days = decodeDays(override.daysJson).ifEmpty { daysFor(this) }
+            val usesTm = days.any { d -> d.exercises.any { it.usesTrainingMax } } || usesTrainingMax
+            val uses531 = days.any { d -> d.exercises.any { it.usesFiveThreeOneCycle } } || usesFiveThreeOneCycle
+            return ProgramInfo(
+                id = id,
+                label = override.name.ifBlank { label },
+                group = override.groupName.ifBlank { group },
+                summary = override.summary,
+                days = days,
+                usesTrainingMax = usesTm,
+                usesFiveThreeOneCycle = uses531,
+                isBuiltIn = true,
+                isModified = !override.isRemoved,
+                isRemoved = override.isRemoved,
+            )
+        }
+        return ProgramInfo(
+            id = id,
+            label = label,
+            group = group,
+            summary = summary,
+            days = daysFor(this),
+            usesTrainingMax = usesTrainingMax,
+            usesFiveThreeOneCycle = usesFiveThreeOneCycle,
+            isBuiltIn = true,
+            isModified = false,
+            isRemoved = false,
+        )
+    }
+
+    fun ProgramEntity.toProgramInfo(): ProgramInfo {
+        val builtIn = PresetProgram.entries.firstOrNull { it.id == id }
+        if (builtIn != null) return builtIn.toProgramInfo(this)
+        val days = decodeDays(daysJson)
+        return ProgramInfo(
+            id = id,
+            label = name,
+            group = groupName.ifBlank { "Custom" },
+            summary = summary,
+            days = days,
+            usesTrainingMax = days.any { d -> d.exercises.any { it.usesTrainingMax } },
+            usesFiveThreeOneCycle = days.any { d -> d.exercises.any { it.usesFiveThreeOneCycle } },
+            isBuiltIn = false,
+            isModified = false,
+            isRemoved = isRemoved,
+        )
+    }
+
+    fun catalog(
+        overrides: List<ProgramEntity> = userOverrides.values.toList(),
+        includeRemoved: Boolean = false,
+    ): List<ProgramInfo> {
+        val byId = overrides.associateBy { it.id }
+        val builtIns = PresetProgram.entries.map { it.toProgramInfo(byId[it.id]) }
+            .filter { includeRemoved || !it.isRemoved }
+        val builtInIds = PresetProgram.entries.mapTo(HashSet()) { it.id }
+        val custom = overrides
+            .filter { !it.isBuiltIn && it.id !in builtInIds && (includeRemoved || !it.isRemoved) }
+            .sortedBy { it.name.lowercase() }
+            .map { it.toProgramInfo() }
+        return builtIns + custom
+    }
+
+    fun findProgram(
+        programId: String?,
+        overrides: List<ProgramEntity> = userOverrides.values.toList(),
+        includeRemoved: Boolean = false,
+    ): ProgramInfo? =
+        programId?.let { id -> catalog(overrides, includeRemoved).firstOrNull { it.id == id } }
+
+    fun routineId(programId: String, dayId: String): String = "$PREFIX${programId}__$dayId"
+
+    fun routineId(program: PresetProgram, dayId: String): String = routineId(program.id, dayId)
 
     fun isPresetRoutine(routineId: String?): Boolean = routineId?.startsWith(PREFIX) == true
 
-    fun lookup(routineId: String?): Pair<PresetProgram, PresetDay>? {
+    fun lookup(
+        routineId: String?,
+        overrides: List<ProgramEntity> = userOverrides.values.toList(),
+    ): Pair<ProgramInfo, PresetDay>? {
         if (routineId == null || !routineId.startsWith(PREFIX)) return null
         val rest = routineId.removePrefix(PREFIX)
         val sep = rest.indexOf("__")
         if (sep <= 0) return null
         val progId = rest.substring(0, sep)
         val dayId = rest.substring(sep + 2)
-        val program = PresetProgram.entries.firstOrNull { it.id == progId } ?: return null
-        val day = daysFor(program).firstOrNull { it.id == dayId } ?: return null
+        val program = findProgram(progId, overrides, includeRemoved = true) ?: return null
+        val day = program.days.firstOrNull { it.id == dayId } ?: return null
         return program to day
     }
 
@@ -202,9 +387,9 @@ object Programs {
                 name = "Starting Strength · Day A",
                 notes = "Alternate A and B 3x/week. Add 5 lb (10 lb Deadlift) when all working reps are completed.",
                 exercises = listOf(
-                    PresetExercise("barbell_back_squat", 3, 5, 5, 180, ExerciseScheme.LP_3X5, "3x5 linear progression"),
-                    PresetExercise("barbell_bench_press", 3, 5, 5, 180, ExerciseScheme.LP_3X5, "3x5 linear progression"),
-                    PresetExercise("conventional_deadlift", 1, 5, 5, 240, ExerciseScheme.LP_3X5, "1x5 heavy working set"),
+                    PresetExercise("barbell_back_squat", 3, 5, 5, 180, ExerciseScheme.LP_3X5, "3x5 linear progression", scopeToRoutineDay = false),
+                    PresetExercise("barbell_bench_press", 3, 5, 5, 180, ExerciseScheme.LP_3X5, "3x5 linear progression", scopeToRoutineDay = false),
+                    PresetExercise("conventional_deadlift", 1, 5, 5, 240, ExerciseScheme.LP_3X5, "1x5 heavy working set", scopeToRoutineDay = false),
                 ),
             ),
             PresetDay(
@@ -212,9 +397,9 @@ object Programs {
                 name = "Starting Strength · Day B",
                 notes = "Alternate A and B 3x/week. Add 5 lb when all working reps are completed.",
                 exercises = listOf(
-                    PresetExercise("barbell_back_squat", 3, 5, 5, 180, ExerciseScheme.LP_3X5, "3x5 linear progression"),
-                    PresetExercise("overhead_press", 3, 5, 5, 180, ExerciseScheme.LP_3X5, "3x5 linear progression"),
-                    PresetExercise("barbell_row", 3, 5, 5, 150, ExerciseScheme.LP_3X5, "3x5 Pendlay / barbell row (or chin-ups)"),
+                    PresetExercise("barbell_back_squat", 3, 5, 5, 180, ExerciseScheme.LP_3X5, "3x5 linear progression", scopeToRoutineDay = false),
+                    PresetExercise("overhead_press", 3, 5, 5, 180, ExerciseScheme.LP_3X5, "3x5 linear progression", scopeToRoutineDay = false),
+                    PresetExercise("barbell_row", 3, 5, 5, 150, ExerciseScheme.LP_3X5, "3x5 Pendlay / barbell row (or chin-ups)", scopeToRoutineDay = false),
                 ),
             ),
         )
@@ -225,8 +410,8 @@ object Programs {
                 name = "GZCLP · Day A1",
                 notes = "T1: 5x3+ → 6x2+ → 10x1+ → reset 85%. T2: 3x10 → 3x8 → 3x6 → reset. T3: 3x15+ (25+ last set).",
                 exercises = listOf(
-                    PresetExercise("barbell_back_squat", 5, 3, 3, 180, ExerciseScheme.GZCL_T1, "T1 5x3+ → 6x2+ → 10x1+ (auto-stages)"),
-                    PresetExercise("barbell_bench_press", 3, 10, 10, 120, ExerciseScheme.GZCL_T2, "T2 3x10 → 3x8 → 3x6 (auto-stages)"),
+                    gzclT1Exercise("barbell_back_squat", 180),
+                    gzclT2Exercise("barbell_bench_press", 120),
                     PresetExercise("lat_pulldown", 3, 15, 15, 90, ExerciseScheme.GZCL_T3, "T3 3x15+ (AMRAP last set)"),
                 ),
             ),
@@ -235,8 +420,8 @@ object Programs {
                 name = "GZCLP · Day B1",
                 notes = "T1: 5x3+ → 6x2+ → 10x1+ → reset 85%. T2: 3x10 → 3x8 → 3x6 → reset. T3: 3x15+ (25+ last set).",
                 exercises = listOf(
-                    PresetExercise("overhead_press", 5, 3, 3, 180, ExerciseScheme.GZCL_T1, "T1 5x3+ → 6x2+ → 10x1+ (auto-stages)"),
-                    PresetExercise("conventional_deadlift", 3, 10, 10, 150, ExerciseScheme.GZCL_T2, "T2 3x10 → 3x8 → 3x6 (auto-stages)"),
+                    gzclT1Exercise("overhead_press", 180),
+                    gzclT2Exercise("conventional_deadlift", 150),
                     PresetExercise("dumbbell_row", 3, 15, 15, 90, ExerciseScheme.GZCL_T3, "T3 3x15+ (AMRAP last set)"),
                 ),
             ),
@@ -245,8 +430,8 @@ object Programs {
                 name = "GZCLP · Day A2",
                 notes = "T1: 5x3+ → 6x2+ → 10x1+ → reset 85%. T2: 3x10 → 3x8 → 3x6 → reset. T3: 3x15+ (25+ last set).",
                 exercises = listOf(
-                    PresetExercise("barbell_bench_press", 5, 3, 3, 180, ExerciseScheme.GZCL_T1, "T1 5x3+ → 6x2+ → 10x1+ (auto-stages)"),
-                    PresetExercise("barbell_back_squat", 3, 10, 10, 150, ExerciseScheme.GZCL_T2, "T2 3x10 → 3x8 → 3x6 (auto-stages)"),
+                    gzclT1Exercise("barbell_bench_press", 180),
+                    gzclT2Exercise("barbell_back_squat", 150),
                     PresetExercise("lat_pulldown", 3, 15, 15, 90, ExerciseScheme.GZCL_T3, "T3 3x15+ (AMRAP last set)"),
                 ),
             ),
@@ -255,8 +440,8 @@ object Programs {
                 name = "GZCLP · Day B2",
                 notes = "T1: 5x3+ → 6x2+ → 10x1+ → reset 85%. T2: 3x10 → 3x8 → 3x6 → reset. T3: 3x15+ (25+ last set).",
                 exercises = listOf(
-                    PresetExercise("conventional_deadlift", 5, 3, 3, 210, ExerciseScheme.GZCL_T1, "T1 5x3+ → 6x2+ → 10x1+ (auto-stages)"),
-                    PresetExercise("overhead_press", 3, 10, 10, 120, ExerciseScheme.GZCL_T2, "T2 3x10 → 3x8 → 3x6 (auto-stages)"),
+                    gzclT1Exercise("conventional_deadlift", 210),
+                    gzclT2Exercise("overhead_press", 120),
                     PresetExercise("dumbbell_row", 3, 15, 15, 90, ExerciseScheme.GZCL_T3, "T3 3x15+ (AMRAP last set)"),
                 ),
             ),
@@ -266,21 +451,21 @@ object Programs {
             PresetDay(
                 id = "a",
                 name = "StrongLifts 5x5 · Workout A",
-                notes = "Alternate A and B 3x/week. Add 5 lb on 5x5 completion; 10% deload after 3 consecutive misses.",
+                notes = "Alternate A and B 3x/week. Add 5 lb on 5x5; auto-steps 5x5 → 3x5 → 3x3 (-10%) on stalls.",
                 exercises = listOf(
-                    PresetExercise("barbell_back_squat", 5, 5, 5, 180, ExerciseScheme.LP_5X5, "5x5 linear progression"),
-                    PresetExercise("barbell_bench_press", 5, 5, 5, 180, ExerciseScheme.LP_5X5, "5x5 linear progression"),
-                    PresetExercise("barbell_row", 5, 5, 5, 150, ExerciseScheme.LP_5X5, "5x5 Pendlay / barbell row"),
+                    strongLiftsExercise("barbell_back_squat", 180),
+                    strongLiftsExercise("barbell_bench_press", 180),
+                    strongLiftsExercise("barbell_row", 150, "5x5 Pendlay / barbell row (steps down on stall)"),
                 ),
             ),
             PresetDay(
                 id = "b",
                 name = "StrongLifts 5x5 · Workout B",
-                notes = "Alternate A and B 3x/week. Add 5 lb (10 lb Deadlift) on completion; 10% deload after 3 misses.",
+                notes = "Alternate A and B 3x/week. Add 5 lb (10 lb Deadlift); auto-steps 5x5 → 3x5 → 3x3 (-10%) on stalls.",
                 exercises = listOf(
-                    PresetExercise("barbell_back_squat", 5, 5, 5, 180, ExerciseScheme.LP_5X5, "5x5 linear progression"),
-                    PresetExercise("overhead_press", 5, 5, 5, 180, ExerciseScheme.LP_5X5, "5x5 linear progression"),
-                    PresetExercise("conventional_deadlift", 1, 5, 5, 240, ExerciseScheme.LP_5X5, "1x5 heavy working set"),
+                    strongLiftsExercise("barbell_back_squat", 180),
+                    strongLiftsExercise("overhead_press", 180),
+                    PresetExercise("conventional_deadlift", 1, 5, 5, 240, ExerciseScheme.LP_5X5, "1x5 heavy working set", scopeToRoutineDay = false),
                 ),
             ),
         )
@@ -291,9 +476,9 @@ object Programs {
                 name = "Greyskull LP · Day A",
                 notes = "Alternate A and B 3x/week. 2x5 + 1x5+ AMRAP. Deload 10% immediately if last set < 5 reps.",
                 exercises = listOf(
-                    PresetExercise("overhead_press", 3, 5, 5, 180, ExerciseScheme.GSLP_AMRAP, "2x5, 1x5+ (double jump on 10+ reps)"),
+                    PresetExercise("overhead_press", 3, 5, 5, 180, ExerciseScheme.GSLP_AMRAP, "2x5, 1x5+ (double jump on 10+ reps)", scopeToRoutineDay = false),
                     PresetExercise("chin_up", 3, 5, 8, 120, ExerciseScheme.ASSISTANCE, "2x5, 1x5+ bodyweight / weighted"),
-                    PresetExercise("barbell_back_squat", 3, 5, 5, 180, ExerciseScheme.GSLP_AMRAP, "2x5, 1x5+ (double jump on 10+ reps)"),
+                    PresetExercise("barbell_back_squat", 3, 5, 5, 180, ExerciseScheme.GSLP_AMRAP, "2x5, 1x5+ (double jump on 10+ reps)", scopeToRoutineDay = false),
                 ),
             ),
             PresetDay(
@@ -301,9 +486,9 @@ object Programs {
                 name = "Greyskull LP · Day B",
                 notes = "Alternate A and B 3x/week. 2x5 + 1x5+ AMRAP (1x5+ Deadlift). Deload 10% if < 5 reps.",
                 exercises = listOf(
-                    PresetExercise("barbell_bench_press", 3, 5, 5, 180, ExerciseScheme.GSLP_AMRAP, "2x5, 1x5+ (double jump on 10+ reps)"),
-                    PresetExercise("barbell_row", 3, 5, 5, 150, ExerciseScheme.GSLP_AMRAP, "2x5, 1x5+ (double jump on 10+ reps)"),
-                    PresetExercise("conventional_deadlift", 1, 5, 5, 240, ExerciseScheme.GSLP_AMRAP, "1x5+ AMRAP"),
+                    PresetExercise("barbell_bench_press", 3, 5, 5, 180, ExerciseScheme.GSLP_AMRAP, "2x5, 1x5+ (double jump on 10+ reps)", scopeToRoutineDay = false),
+                    PresetExercise("barbell_row", 3, 5, 5, 150, ExerciseScheme.GSLP_AMRAP, "2x5, 1x5+ (double jump on 10+ reps)", scopeToRoutineDay = false),
+                    PresetExercise("conventional_deadlift", 1, 5, 5, 240, ExerciseScheme.GSLP_AMRAP, "1x5+ AMRAP", scopeToRoutineDay = false),
                 ),
             ),
         )
@@ -376,83 +561,83 @@ object Programs {
         )
 
         PresetProgram.FIVE_THREE_ONE_CLASSIC -> listOf(
-            PresetDay("ohp", "5/3/1 Classic · OHP", "Week %TM main sets with AMRAP final set + upper push/pull.", listOf(
-                PresetExercise("overhead_press", 3, 1, 5, 180, ExerciseScheme.W531_AMRAP, "5/3/1 AMRAP final set"),
+            PresetDay("ohp", "5/3/1 Classic · OHP", "Auto-rotating 4-week %TM wave + AMRAP final set + upper push/pull.", listOf(
+                fiveThreeOneExercise("overhead_press", 3, 1, 5, 180, ExerciseScheme.W531_AMRAP, "5/3/1 AMRAP final set (auto-waves Wk 1→4)"),
                 PresetExercise("chin_up", 5, 8, 12, 90, ExerciseScheme.ASSISTANCE, "50 reps total"),
                 PresetExercise("chest_dip", 5, 10, 15, 90, ExerciseScheme.ASSISTANCE, "50 reps total"),
             )),
-            PresetDay("dl", "5/3/1 Classic · Deadlift", "Week %TM main sets with AMRAP final set + single-leg/core.", listOf(
-                PresetExercise("conventional_deadlift", 3, 1, 5, 210, ExerciseScheme.W531_AMRAP, "5/3/1 AMRAP final set"),
+            PresetDay("dl", "5/3/1 Classic · Deadlift", "Auto-rotating 4-week %TM wave + AMRAP final set + single-leg/core.", listOf(
+                fiveThreeOneExercise("conventional_deadlift", 3, 1, 5, 210, ExerciseScheme.W531_AMRAP, "5/3/1 AMRAP final set (auto-waves Wk 1→4)"),
                 PresetExercise("hanging_leg_raise", 5, 10, 15, 75, ExerciseScheme.ASSISTANCE, "50 reps total"),
                 PresetExercise("barbell_row", 4, 8, 12, 90, ExerciseScheme.ASSISTANCE, "Assistance pull"),
             )),
-            PresetDay("bench", "5/3/1 Classic · Bench", "Week %TM main sets with AMRAP final set + push/pull.", listOf(
-                PresetExercise("barbell_bench_press", 3, 1, 5, 180, ExerciseScheme.W531_AMRAP, "5/3/1 AMRAP final set"),
+            PresetDay("bench", "5/3/1 Classic · Bench", "Auto-rotating 4-week %TM wave + AMRAP final set + push/pull.", listOf(
+                fiveThreeOneExercise("barbell_bench_press", 3, 1, 5, 180, ExerciseScheme.W531_AMRAP, "5/3/1 AMRAP final set (auto-waves Wk 1→4)"),
                 PresetExercise("dumbbell_row", 5, 10, 12, 90, ExerciseScheme.ASSISTANCE, "5x10 per arm"),
                 PresetExercise("triceps_pushdown", 4, 12, 15, 75, ExerciseScheme.ASSISTANCE, "Push/arm assistance"),
             )),
-            PresetDay("squat", "5/3/1 Classic · Squat", "Week %TM main sets with AMRAP final set + leg/core.", listOf(
-                PresetExercise("barbell_back_squat", 3, 1, 5, 210, ExerciseScheme.W531_AMRAP, "5/3/1 AMRAP final set"),
+            PresetDay("squat", "5/3/1 Classic · Squat", "Auto-rotating 4-week %TM wave + AMRAP final set + leg/core.", listOf(
+                fiveThreeOneExercise("barbell_back_squat", 3, 1, 5, 210, ExerciseScheme.W531_AMRAP, "5/3/1 AMRAP final set (auto-waves Wk 1→4)"),
                 PresetExercise("lying_leg_curl", 5, 10, 15, 75, ExerciseScheme.ASSISTANCE, "50 reps total"),
                 PresetExercise("hanging_leg_raise", 4, 10, 15, 75, ExerciseScheme.ASSISTANCE, "Core assistance"),
             )),
         )
 
         PresetProgram.FIVE_THREE_ONE_BBB -> listOf(
-            PresetDay("ohp", "5/3/1 BBB · OHP", "Main 5/3/1 sets + 5x10 @ 50% TM + lats.", listOf(
-                PresetExercise("overhead_press", 8, 5, 10, 120, ExerciseScheme.W531_BBB, "Main 5/3/1 + 5x10 @ 50% TM"),
+            PresetDay("ohp", "5/3/1 BBB · OHP", "Auto-rotating %TM main sets + 5x10 @ 50% TM + lats.", listOf(
+                fiveThreeOneExercise("overhead_press", 8, 5, 10, 120, ExerciseScheme.W531_BBB, "Main 5/3/1 + 5x10 @ 50% TM"),
                 PresetExercise("chin_up", 5, 8, 12, 90, ExerciseScheme.ASSISTANCE, "Lat supersets"),
             )),
-            PresetDay("dl", "5/3/1 BBB · Deadlift", "Main 5/3/1 sets + 5x10 @ 50% TM + abs.", listOf(
-                PresetExercise("conventional_deadlift", 8, 5, 10, 150, ExerciseScheme.W531_BBB, "Main 5/3/1 + 5x10 @ 50% TM"),
+            PresetDay("dl", "5/3/1 BBB · Deadlift", "Auto-rotating %TM main sets + 5x10 @ 50% TM + abs.", listOf(
+                fiveThreeOneExercise("conventional_deadlift", 8, 5, 10, 150, ExerciseScheme.W531_BBB, "Main 5/3/1 + 5x10 @ 50% TM"),
                 PresetExercise("hanging_leg_raise", 5, 10, 15, 75, ExerciseScheme.ASSISTANCE, "5x10-15 abs"),
             )),
-            PresetDay("bench", "5/3/1 BBB · Bench", "Main 5/3/1 sets + 5x10 @ 50% TM + rows.", listOf(
-                PresetExercise("barbell_bench_press", 8, 5, 10, 120, ExerciseScheme.W531_BBB, "Main 5/3/1 + 5x10 @ 50% TM"),
+            PresetDay("bench", "5/3/1 BBB · Bench", "Auto-rotating %TM main sets + 5x10 @ 50% TM + rows.", listOf(
+                fiveThreeOneExercise("barbell_bench_press", 8, 5, 10, 120, ExerciseScheme.W531_BBB, "Main 5/3/1 + 5x10 @ 50% TM"),
                 PresetExercise("dumbbell_row", 5, 10, 12, 90, ExerciseScheme.ASSISTANCE, "5x10 rows"),
             )),
-            PresetDay("squat", "5/3/1 BBB · Squat", "Main 5/3/1 sets + 5x10 @ 50% TM + hamstrings/abs.", listOf(
-                PresetExercise("barbell_back_squat", 8, 5, 10, 150, ExerciseScheme.W531_BBB, "Main 5/3/1 + 5x10 @ 50% TM"),
+            PresetDay("squat", "5/3/1 BBB · Squat", "Auto-rotating %TM main sets + 5x10 @ 50% TM + hamstrings/abs.", listOf(
+                fiveThreeOneExercise("barbell_back_squat", 8, 5, 10, 150, ExerciseScheme.W531_BBB, "Main 5/3/1 + 5x10 @ 50% TM"),
                 PresetExercise("hanging_leg_raise", 5, 10, 15, 75, ExerciseScheme.ASSISTANCE, "5x10-15 abs"),
             )),
         )
 
         PresetProgram.FIVE_THREE_ONE_BEGINNERS -> listOf(
             PresetDay("d1", "5/3/1 Beginners · Day 1", "Squat 5/3/1 + 5x5 FSL, Bench 5/3/1 + 5x5 FSL, 50-100 reps assistance.", listOf(
-                PresetExercise("barbell_back_squat", 8, 5, 5, 150, ExerciseScheme.W531_AMRAP_FSL, "5/3/1 + 5x5 FSL"),
-                PresetExercise("barbell_bench_press", 8, 5, 5, 120, ExerciseScheme.W531_AMRAP_FSL, "5/3/1 + 5x5 FSL"),
+                fiveThreeOneExercise("barbell_back_squat", 8, 5, 5, 150, ExerciseScheme.W531_AMRAP_FSL, "5/3/1 + 5x5 FSL (auto-waves Wk 1→4)"),
+                fiveThreeOneExercise("barbell_bench_press", 8, 5, 5, 120, ExerciseScheme.W531_AMRAP_FSL, "5/3/1 + 5x5 FSL (auto-waves Wk 1→4)"),
                 PresetExercise("dumbbell_row", 4, 10, 15, 75, ExerciseScheme.ASSISTANCE, "Assistance pull"),
             )),
             PresetDay("d2", "5/3/1 Beginners · Day 2", "Deadlift 5/3/1 + 5x5 FSL, OHP 5/3/1 + 5x5 FSL, assistance.", listOf(
-                PresetExercise("conventional_deadlift", 8, 5, 5, 150, ExerciseScheme.W531_AMRAP_FSL, "5/3/1 + 5x5 FSL"),
-                PresetExercise("overhead_press", 8, 5, 5, 120, ExerciseScheme.W531_AMRAP_FSL, "5/3/1 + 5x5 FSL"),
+                fiveThreeOneExercise("conventional_deadlift", 8, 5, 5, 150, ExerciseScheme.W531_AMRAP_FSL, "5/3/1 + 5x5 FSL (auto-waves Wk 1→4)"),
+                fiveThreeOneExercise("overhead_press", 8, 5, 5, 120, ExerciseScheme.W531_AMRAP_FSL, "5/3/1 + 5x5 FSL (auto-waves Wk 1→4)"),
                 PresetExercise("hanging_leg_raise", 4, 10, 15, 75, ExerciseScheme.ASSISTANCE, "Core assistance"),
             )),
             PresetDay("d3", "5/3/1 Beginners · Day 3", "Bench 5/3/1 + 5x5 FSL, Squat 5/3/1 + 5x5 FSL, assistance.", listOf(
-                PresetExercise("barbell_bench_press", 8, 5, 5, 120, ExerciseScheme.W531_AMRAP_FSL, "5/3/1 + 5x5 FSL"),
-                PresetExercise("barbell_back_squat", 8, 5, 5, 150, ExerciseScheme.W531_AMRAP_FSL, "5/3/1 + 5x5 FSL"),
+                fiveThreeOneExercise("barbell_bench_press", 8, 5, 5, 120, ExerciseScheme.W531_AMRAP_FSL, "5/3/1 + 5x5 FSL (auto-waves Wk 1→4)"),
+                fiveThreeOneExercise("barbell_back_squat", 8, 5, 5, 150, ExerciseScheme.W531_AMRAP_FSL, "5/3/1 + 5x5 FSL (auto-waves Wk 1→4)"),
                 PresetExercise("chin_up", 4, 8, 12, 75, ExerciseScheme.ASSISTANCE, "Assistance pull"),
             )),
         )
 
         PresetProgram.FIVE_THREE_ONE_FSL_5S_PRO -> listOf(
             PresetDay("ohp", "5/3/1 5s PRO + FSL · OHP", "5 reps on all 3 main sets + 5x5 FSL @ Week's 1st set %.", listOf(
-                PresetExercise("overhead_press", 8, 5, 5, 120, ExerciseScheme.W531_5S_PRO_FSL, "5s PRO + 5x5 FSL"),
+                fiveThreeOneExercise("overhead_press", 8, 5, 5, 120, ExerciseScheme.W531_5S_PRO_FSL, "5s PRO + 5x5 FSL (auto-waves Wk 1→4)"),
                 PresetExercise("chin_up", 4, 8, 12, 90, ExerciseScheme.ASSISTANCE, "25-50 reps pull"),
                 PresetExercise("chest_dip", 4, 10, 15, 90, ExerciseScheme.ASSISTANCE, "25-50 reps push"),
             )),
             PresetDay("dl", "5/3/1 5s PRO + FSL · Deadlift", "5 reps on all 3 main sets + 5x5 FSL @ Week's 1st set %.", listOf(
-                PresetExercise("conventional_deadlift", 8, 5, 5, 150, ExerciseScheme.W531_5S_PRO_FSL, "5s PRO + 5x5 FSL"),
+                fiveThreeOneExercise("conventional_deadlift", 8, 5, 5, 150, ExerciseScheme.W531_5S_PRO_FSL, "5s PRO + 5x5 FSL (auto-waves Wk 1→4)"),
                 PresetExercise("barbell_row", 4, 8, 12, 90, ExerciseScheme.ASSISTANCE, "25-50 reps pull"),
                 PresetExercise("hanging_leg_raise", 4, 10, 15, 75, ExerciseScheme.ASSISTANCE, "25-50 reps core"),
             )),
             PresetDay("bench", "5/3/1 5s PRO + FSL · Bench", "5 reps on all 3 main sets + 5x5 FSL @ Week's 1st set %.", listOf(
-                PresetExercise("barbell_bench_press", 8, 5, 5, 120, ExerciseScheme.W531_5S_PRO_FSL, "5s PRO + 5x5 FSL"),
+                fiveThreeOneExercise("barbell_bench_press", 8, 5, 5, 120, ExerciseScheme.W531_5S_PRO_FSL, "5s PRO + 5x5 FSL (auto-waves Wk 1→4)"),
                 PresetExercise("dumbbell_row", 4, 10, 12, 90, ExerciseScheme.ASSISTANCE, "25-50 reps pull"),
                 PresetExercise("triceps_pushdown", 4, 12, 15, 75, ExerciseScheme.ASSISTANCE, "25-50 reps push"),
             )),
             PresetDay("squat", "5/3/1 5s PRO + FSL · Squat", "5 reps on all 3 main sets + 5x5 FSL @ Week's 1st set %.", listOf(
-                PresetExercise("barbell_back_squat", 8, 5, 5, 150, ExerciseScheme.W531_5S_PRO_FSL, "5s PRO + 5x5 FSL"),
+                fiveThreeOneExercise("barbell_back_squat", 8, 5, 5, 150, ExerciseScheme.W531_5S_PRO_FSL, "5s PRO + 5x5 FSL (auto-waves Wk 1→4)"),
                 PresetExercise("lat_pulldown", 4, 10, 12, 90, ExerciseScheme.ASSISTANCE, "25-50 reps pull"),
                 PresetExercise("hanging_leg_raise", 4, 10, 15, 75, ExerciseScheme.ASSISTANCE, "25-50 reps core"),
             )),
@@ -460,41 +645,41 @@ object Programs {
 
         PresetProgram.FIVE_THREE_ONE_1000_AWESOME -> listOf(
             PresetDay("d1", "5/3/1 1000% Awesome · Day 1", "Squat 5s PRO + Bench 5x5 @ 85% TM + assistance.", listOf(
-                PresetExercise("barbell_back_squat", 3, 5, 5, 180, ExerciseScheme.W531_5S_PRO, "5s PRO main lift"),
-                PresetExercise("barbell_bench_press", 5, 5, 5, 120, ExerciseScheme.W531_OPPOSE_5X5, "5x5 @ 85% TM"),
+                fiveThreeOneExercise("barbell_back_squat", 3, 5, 5, 180, ExerciseScheme.W531_5S_PRO, "5s PRO main lift (auto-waves Wk 1→4)"),
+                fiveThreeOneExercise("barbell_bench_press", 5, 5, 5, 120, ExerciseScheme.W531_OPPOSE_5X5, "5x5 @ 85% TM"),
                 PresetExercise("chin_up", 4, 8, 12, 90, ExerciseScheme.ASSISTANCE, "25-50 reps pull"),
             )),
             PresetDay("d2", "5/3/1 1000% Awesome · Day 2", "Deadlift 5s PRO + OHP 5x5 @ 85% TM + assistance.", listOf(
-                PresetExercise("conventional_deadlift", 3, 5, 5, 210, ExerciseScheme.W531_5S_PRO, "5s PRO main lift"),
-                PresetExercise("overhead_press", 5, 5, 5, 120, ExerciseScheme.W531_OPPOSE_5X5, "5x5 @ 85% TM"),
+                fiveThreeOneExercise("conventional_deadlift", 3, 5, 5, 210, ExerciseScheme.W531_5S_PRO, "5s PRO main lift (auto-waves Wk 1→4)"),
+                fiveThreeOneExercise("overhead_press", 5, 5, 5, 120, ExerciseScheme.W531_OPPOSE_5X5, "5x5 @ 85% TM"),
                 PresetExercise("barbell_curl", 4, 10, 12, 75, ExerciseScheme.ASSISTANCE, "25-50 reps curl"),
             )),
             PresetDay("d3", "5/3/1 1000% Awesome · Day 3", "Bench 5s PRO + Squat 5x5 @ 85% TM + assistance.", listOf(
-                PresetExercise("barbell_bench_press", 3, 5, 5, 180, ExerciseScheme.W531_5S_PRO, "5s PRO main lift"),
-                PresetExercise("barbell_back_squat", 5, 5, 5, 150, ExerciseScheme.W531_OPPOSE_5X5, "5x5 @ 85% TM"),
+                fiveThreeOneExercise("barbell_bench_press", 3, 5, 5, 180, ExerciseScheme.W531_5S_PRO, "5s PRO main lift (auto-waves Wk 1→4)"),
+                fiveThreeOneExercise("barbell_back_squat", 5, 5, 5, 150, ExerciseScheme.W531_OPPOSE_5X5, "5x5 @ 85% TM"),
                 PresetExercise("dumbbell_row", 4, 10, 12, 90, ExerciseScheme.ASSISTANCE, "25-50 reps pull"),
             )),
         )
 
         PresetProgram.NSUNS_531_LP -> listOf(
             PresetDay("d1", "nSuns 5/3/1 · Day 1 (Bench Vol + OHP)", "High-volume Bench pyramid + 8-set OHP T2 + back/arms.", listOf(
-                PresetExercise("barbell_bench_press", 9, 3, 8, 150, ExerciseScheme.NSUNS_T1, "9-set %TM pyramid (1+ AMRAP @ 95% if heavy day)"),
-                PresetExercise("overhead_press", 8, 3, 8, 120, ExerciseScheme.NSUNS_T2, "8-set T2 (50/60/70% TM)"),
+                PresetExercise("barbell_bench_press", 9, 3, 8, 150, ExerciseScheme.NSUNS_T1, "9-set %TM pyramid (auto-adjusts TM from 1+ AMRAP)", setPlan = nsunsT1SetPlan("barbell_bench_press"), autoAdjustTmFromAmrap = true),
+                PresetExercise("overhead_press", 8, 3, 8, 120, ExerciseScheme.NSUNS_T2, "8-set T2 (50/60/70% TM)", setPlan = nsunsT2SetPlan()),
                 PresetExercise("dumbbell_row", 4, 10, 12, 90, ExerciseScheme.ASSISTANCE, "Back assistance"),
             )),
             PresetDay("d2", "nSuns 5/3/1 · Day 2 (Squat + RDL)", "Squat 9-set 1+ pyramid + 8-set Romanian Deadlift + abs.", listOf(
-                PresetExercise("barbell_back_squat", 9, 1, 5, 180, ExerciseScheme.NSUNS_T1, "9-set %TM pyramid (1+ AMRAP @ 95%)"),
-                PresetExercise("romanian_deadlift", 8, 3, 8, 120, ExerciseScheme.NSUNS_T2, "8-set T2 @ %TM"),
+                PresetExercise("barbell_back_squat", 9, 1, 5, 180, ExerciseScheme.NSUNS_T1, "9-set %TM pyramid (auto-adjusts TM from 1+ AMRAP)", setPlan = nsunsT1SetPlan("barbell_back_squat"), autoAdjustTmFromAmrap = true),
+                PresetExercise("romanian_deadlift", 8, 3, 8, 120, ExerciseScheme.NSUNS_T2, "8-set T2 @ % Deadlift TM", setPlan = nsunsT2SetPlan()),
                 PresetExercise("hanging_leg_raise", 4, 10, 15, 75, ExerciseScheme.ASSISTANCE, "Abs"),
             )),
             PresetDay("d3", "nSuns 5/3/1 · Day 3 (OHP + Close Grip)", "OHP 9-set 1+ pyramid + 8-set Close-Grip Bench + pull.", listOf(
-                PresetExercise("overhead_press", 9, 1, 5, 150, ExerciseScheme.NSUNS_T1, "9-set %TM pyramid (1+ AMRAP @ 95%)"),
-                PresetExercise("close_grip_bench_press", 8, 3, 8, 120, ExerciseScheme.NSUNS_T2, "8-set T2 @ % Bench TM"),
+                PresetExercise("overhead_press", 9, 1, 5, 150, ExerciseScheme.NSUNS_T1, "9-set %TM pyramid (auto-adjusts TM from 1+ AMRAP)", setPlan = nsunsT1SetPlan("overhead_press"), autoAdjustTmFromAmrap = true),
+                PresetExercise("close_grip_bench_press", 8, 3, 8, 120, ExerciseScheme.NSUNS_T2, "8-set T2 @ % Bench TM", setPlan = nsunsT2SetPlan()),
                 PresetExercise("chin_up", 4, 8, 12, 90, ExerciseScheme.ASSISTANCE, "Pull assistance"),
             )),
             PresetDay("d4", "nSuns 5/3/1 · Day 4 (Deadlift + Front Squat)", "Deadlift 9-set 1+ pyramid + 8-set Front Squat + back/abs.", listOf(
-                PresetExercise("conventional_deadlift", 9, 1, 5, 180, ExerciseScheme.NSUNS_T1, "9-set %TM pyramid (1+ AMRAP @ 95%)"),
-                PresetExercise("front_squat", 8, 3, 8, 120, ExerciseScheme.NSUNS_T2, "8-set T2 @ % Squat TM"),
+                PresetExercise("conventional_deadlift", 9, 1, 5, 180, ExerciseScheme.NSUNS_T1, "9-set %TM pyramid (auto-adjusts TM from 1+ AMRAP)", setPlan = nsunsT1SetPlan("conventional_deadlift"), autoAdjustTmFromAmrap = true),
+                PresetExercise("front_squat", 8, 3, 8, 120, ExerciseScheme.NSUNS_T2, "8-set T2 @ % Squat TM", setPlan = nsunsT2SetPlan()),
                 PresetExercise("barbell_row", 4, 8, 12, 90, ExerciseScheme.ASSISTANCE, "Back assistance"),
             )),
         )
@@ -532,6 +717,376 @@ object Programs {
         )
     }
 
+    private fun gzclT1Exercise(exerciseId: String, restSeconds: Int) = PresetExercise(
+        exerciseId = exerciseId,
+        targetSets = 5,
+        repsMin = 3,
+        repsMax = 3,
+        restSeconds = restSeconds,
+        scheme = ExerciseScheme.GZCL_T1,
+        notes = "T1 5x3+ → 6x2+ → 10x1+ (auto-stages)",
+        stages = listOf(
+            ProgramStage("5×3+", 5, 3, 3, lastSetAmrap = true, advanceTrigger = StageAdvanceTrigger.ON_FAIL),
+            ProgramStage("6×2+", 6, 2, 2, lastSetAmrap = true, advanceTrigger = StageAdvanceTrigger.ON_FAIL),
+            ProgramStage("10×1+", 10, 1, 1, lastSetAmrap = true, advanceTrigger = StageAdvanceTrigger.ON_FAIL),
+        ),
+        finalStageResetPercent = 85,
+        scopeToRoutineDay = true,
+    )
+
+    private fun gzclT2Exercise(exerciseId: String, restSeconds: Int) = PresetExercise(
+        exerciseId = exerciseId,
+        targetSets = 3,
+        repsMin = 10,
+        repsMax = 10,
+        restSeconds = restSeconds,
+        scheme = ExerciseScheme.GZCL_T2,
+        notes = "T2 3x10 → 3x8 → 3x6 (auto-stages)",
+        stages = listOf(
+            ProgramStage("3×10", 3, 10, 10, lastSetAmrap = false, advanceTrigger = StageAdvanceTrigger.ON_FAIL),
+            ProgramStage("3×8", 3, 8, 8, lastSetAmrap = false, advanceTrigger = StageAdvanceTrigger.ON_FAIL),
+            ProgramStage("3×6", 3, 6, 6, lastSetAmrap = false, advanceTrigger = StageAdvanceTrigger.ON_FAIL),
+        ),
+        finalStageResetPercent = 80,
+        resetAboveLastStage0Pass = true,
+        scopeToRoutineDay = true,
+    )
+
+    private fun strongLiftsExercise(
+        exerciseId: String,
+        restSeconds: Int,
+        notes: String = "5x5 linear progression (steps down on stall)",
+    ) = PresetExercise(
+        exerciseId = exerciseId,
+        targetSets = 5,
+        repsMin = 5,
+        repsMax = 5,
+        restSeconds = restSeconds,
+        scheme = ExerciseScheme.LP_5X5,
+        notes = notes,
+        stages = listOf(
+            ProgramStage("5×5", 5, 5, 5, lastSetAmrap = false, advanceTrigger = StageAdvanceTrigger.ON_STALL, stallSessions = 3, nextStageWeightPercent = 90),
+            ProgramStage("3×5", 3, 5, 5, lastSetAmrap = false, advanceTrigger = StageAdvanceTrigger.ON_STALL, stallSessions = 3, nextStageWeightPercent = 90),
+            ProgramStage("3×3", 3, 3, 3, lastSetAmrap = false, advanceTrigger = StageAdvanceTrigger.ON_STALL, stallSessions = 3),
+        ),
+        finalStageResetPercent = 85,
+        scopeToRoutineDay = false,
+    )
+
+    private fun fiveThreeOneExercise(
+        exerciseId: String,
+        targetSets: Int,
+        repsMin: Int,
+        repsMax: Int,
+        restSeconds: Int,
+        scheme: ExerciseScheme,
+        notes: String,
+    ) = PresetExercise(
+        exerciseId = exerciseId,
+        targetSets = targetSets,
+        repsMin = repsMin,
+        repsMax = repsMax,
+        restSeconds = restSeconds,
+        scheme = scheme,
+        notes = notes,
+        stages = fiveThreeOneStagesForScheme(scheme),
+        incrementOnPass = false,
+        useGlobalFiveThreeOneWeek = true,
+        scopeToRoutineDay = true,
+    )
+
+    fun fiveThreeOneStagesForScheme(scheme: ExerciseScheme): List<ProgramStage> {
+        fun stagePlanForWeek(week: Int): String = when (scheme) {
+            ExerciseScheme.W531_OPPOSE_5X5 -> if (week == 4) {
+                "N:60%TM:5;N:60%TM:5;N:60%TM:5"
+            } else {
+                "W:50%TM:5;W:70%TM:3;" + List(5) { "N:85%TM:5" }.joinToString(";")
+            }
+            else -> {
+                val force5s = scheme == ExerciseScheme.W531_5S_PRO || scheme == ExerciseScheme.W531_5S_PRO_FSL
+                val amrap = scheme == ExerciseScheme.W531_AMRAP || scheme == ExerciseScheme.W531_AMRAP_FSL
+                val fsl = scheme == ExerciseScheme.W531_AMRAP_FSL || scheme == ExerciseScheme.W531_5S_PRO_FSL
+                val bbb = scheme == ExerciseScheme.W531_BBB
+                val (pcts, reps) = when (week) {
+                    1 -> listOf(65, 75, 85) to listOf(5, 5, 5)
+                    2 -> listOf(70, 80, 90) to if (force5s) listOf(5, 5, 5) else listOf(3, 3, 3)
+                    3 -> listOf(75, 85, 95) to if (force5s) listOf(5, 5, 5) else listOf(5, 3, 1)
+                    else -> listOf(40, 50, 60) to listOf(5, 5, 5)
+                }
+                val isDeload = week == 4
+                val parts = mutableListOf<String>()
+                if (!isDeload) {
+                    parts += "W:40%TM:5"
+                    parts += "W:50%TM:5"
+                    parts += "W:60%TM:3"
+                }
+                pcts.forEachIndexed { idx, pct ->
+                    val code = if (amrap && !isDeload && idx == 2) "F" else "N"
+                    parts += "$code:$pct%TM:${reps[idx]}"
+                }
+                if (!isDeload && fsl) {
+                    repeat(5) { parts += "N:${pcts.first()}%TM:5" }
+                }
+                if (!isDeload && bbb) {
+                    repeat(5) { parts += "N:50%TM:10" }
+                }
+                parts.joinToString(";")
+            }
+        }
+        return listOf(1, 2, 3, 4).map { wk ->
+            val label = if (wk == 4) "Week 4 · Deload (%TM)" else "Week $wk · %TM"
+            val planStr = stagePlanForWeek(wk)
+            val decoded = SetPlan.decode(planStr).orEmpty()
+            val work = decoded.filter { it.type != SetType.WARMUP }
+            ProgramStage(
+                label = label,
+                targetSets = work.size.coerceAtLeast(3),
+                reps = work.lastOrNull()?.reps ?: 5,
+                repsMax = work.maxOfOrNull { it.reps ?: 5 } ?: 5,
+                lastSetAmrap = work.lastOrNull()?.type == SetType.FAILURE,
+                setPlan = planStr,
+                advanceTrigger = StageAdvanceTrigger.EACH_SESSION,
+            )
+        }
+    }
+
+    fun nsunsT1SetPlan(exerciseId: String): String {
+        val warmups = if (isDeadliftPattern(exerciseId)) {
+            "W:40%TM:5;W:55%TM:3;W:65%TM:2"
+        } else {
+            "W:40%TM:5;W:55%TM:3;W:65%TM:2"
+        }
+        return "$warmups;N:75%TM:5;N:85%TM:3;F:95%TM:1;N:90%TM:3;N:85%TM:3;N:80%TM:3;N:75%TM:5;N:70%TM:5;F:65%TM:5"
+    }
+
+    fun nsunsT2SetPlan(): String =
+        "N:50%TM:6;N:60%TM:5;N:70%TM:3;N:70%TM:5;N:70%TM:7;N:70%TM:4;N:70%TM:6;N:70%TM:8"
+
+    data class SubroutineTemplate(val id: String, val label: String, val description: String)
+
+    val SUBROUTINE_TEMPLATES: List<SubroutineTemplate> = listOf(
+        SubroutineTemplate("gzcl_t1", "GZCLP T1 (5×3+ → 6×2+ → 10×1+)", "Step down rep scheme on failure, then reset 85%"),
+        SubroutineTemplate("gzcl_t2", "GZCLP T2 (3×10 → 3×8 → 3×6)", "Volume step-down on failure, reset above last 3×10"),
+        SubroutineTemplate("lp_step_down", "LP Step-Down (5×5 → 3×5 → 3×3)", "Drop set volume after 3 misses at the same weight (-10% transition)"),
+        SubroutineTemplate("w531_wave", "5/3/1 4-Week %TM Wave", "Auto-rotate Wk 1 (65/75/85%) → Wk 2 → Wk 3 → Deload + TM bump"),
+        SubroutineTemplate("undulating_pct", "Undulating 3-Week %1RM Wave", "Rotate Hypertrophy (72.5%×8) → Strength (80%×5) → Peak (87.5%×3)"),
+    )
+
+    /** Applies a named subroutine preset cleanly to [exercise] for the Program Builder. */
+    fun applySubroutineTemplate(exercise: PresetExercise, templateId: String): PresetExercise = when (templateId) {
+        "gzcl_t1" -> gzclT1Exercise(exercise.exerciseId, exercise.restSeconds).copy(
+            notes = exercise.notes,
+        )
+        "gzcl_t2" -> gzclT2Exercise(exercise.exerciseId, exercise.restSeconds).copy(
+            notes = exercise.notes,
+        )
+        "lp_step_down" -> exercise.copy(
+            stages = listOf(
+                ProgramStage("5×5", 5, 5, 5, lastSetAmrap = false, advanceTrigger = StageAdvanceTrigger.ON_STALL, stallSessions = 3, nextStageWeightPercent = 90),
+                ProgramStage("3×5", 3, 5, 5, lastSetAmrap = false, advanceTrigger = StageAdvanceTrigger.ON_STALL, stallSessions = 3, nextStageWeightPercent = 90),
+                ProgramStage("3×3", 3, 3, 3, lastSetAmrap = false, advanceTrigger = StageAdvanceTrigger.ON_STALL, stallSessions = 3),
+            ),
+            finalStageResetPercent = 85,
+            incrementOnPass = true,
+            resetAboveLastStage0Pass = false,
+            setPlan = null,
+        )
+        "w531_wave" -> exercise.copy(
+            stages = fiveThreeOneStagesForScheme(
+                if (exercise.scheme.usesFiveThreeOneCycle) exercise.scheme else ExerciseScheme.W531_AMRAP,
+            ),
+            setPlan = null,
+            useGlobalFiveThreeOneWeek = true,
+            incrementOnPass = false,
+        )
+        "undulating_pct" -> exercise.copy(
+            stages = listOf(
+                ProgramStage(
+                    "Week 1 · Hypertrophy (%1RM)", 4, 8, 8,
+                    setPlan = "W:45%1RM:6;W:60%1RM:4;N:72.5%1RM:8;N:72.5%1RM:8;N:72.5%1RM:8;N:72.5%1RM:8",
+                    advanceTrigger = StageAdvanceTrigger.EACH_SESSION,
+                ),
+                ProgramStage(
+                    "Week 2 · Strength (%1RM)", 4, 5, 5,
+                    setPlan = "W:50%1RM:5;W:65%1RM:3;N:80%1RM:5;N:80%1RM:5;N:80%1RM:5;N:80%1RM:5",
+                    advanceTrigger = StageAdvanceTrigger.EACH_SESSION,
+                ),
+                ProgramStage(
+                    "Week 3 · Intensity (%1RM)", 3, 3, 3, lastSetAmrap = true,
+                    setPlan = "W:50%1RM:5;W:70%1RM:3;W:80%1RM:1;N:87.5%1RM:3;N:87.5%1RM:3;F:87.5%1RM:3",
+                    advanceTrigger = StageAdvanceTrigger.EACH_SESSION,
+                ),
+            ),
+            setPlan = null,
+            incrementOnPass = false,
+        )
+        else -> exercise
+    }
+
+    /** Builds an editable Advanced `setPlan` or `stages` snapshot from a simple [PresetExercise]. */
+    fun toAdvancedEditable(exercise: PresetExercise): PresetExercise {
+        if (exercise.isAdvancedConfigured) return exercise
+        return when {
+            exercise.scheme == ExerciseScheme.GZCL_T1 -> gzclT1Exercise(exercise.exerciseId, exercise.restSeconds).copy(notes = exercise.notes)
+            exercise.scheme == ExerciseScheme.GZCL_T2 -> gzclT2Exercise(exercise.exerciseId, exercise.restSeconds).copy(notes = exercise.notes)
+            exercise.scheme.usesFiveThreeOneCycle -> exercise.copy(
+                stages = fiveThreeOneStagesForScheme(exercise.scheme),
+                useGlobalFiveThreeOneWeek = true,
+                incrementOnPass = false,
+            )
+            exercise.scheme == ExerciseScheme.NSUNS_T1 -> exercise.copy(setPlan = nsunsT1SetPlan(exercise.exerciseId), autoAdjustTmFromAmrap = true)
+            exercise.scheme == ExerciseScheme.NSUNS_T2 -> exercise.copy(setPlan = nsunsT2SetPlan())
+            exercise.scheme == ExerciseScheme.MADCOW_MON -> exercise.copy(
+                setPlan = "N:50%TW:5;N:62.5%TW:5;N:75%TW:5;N:87.5%TW:5;N:TW:5",
+            )
+            exercise.scheme == ExerciseScheme.MADCOW_FRI -> exercise.copy(
+                setPlan = "N:50%TW:5;N:62.5%TW:5;N:75%TW:5;N:87.5%TW:5;N:102.5%TW:3;N:75%TW:8",
+            )
+            exercise.scheme == ExerciseScheme.GSLP_AMRAP -> {
+                val n = exercise.targetSets.coerceIn(1, 10)
+                val r = exercise.repsMin.coerceAtLeast(1)
+                val plan = (1..n).joinToString(";") { idx ->
+                    val t = if (idx == n) "F" else "N"
+                    val pct = if (idx == 1) "TW" else "100%TW"
+                    "$t:$pct:$r"
+                }
+                exercise.copy(setPlan = "W:55%TW:4;W:70%TW:3;W:85%TW:2;$plan")
+            }
+            else -> {
+                val n = exercise.targetSets.coerceIn(1, 12)
+                val r = exercise.repsMin.coerceAtLeast(1)
+                val plan = (1..n).joinToString(";") { "N::$r" }
+                exercise.copy(setPlan = plan)
+            }
+        }
+    }
+
+    /** Returns the resolved Training Max (kg) if [scheme] is Training-Max-based, or null otherwise. */
+    fun resolvePresetTrainingMaxKg(
+        scheme: ExerciseScheme,
+        exerciseId: String,
+        settings: AppSettings,
+        exerciseHistory: List<LoggedLiftSession>,
+    ): Double? {
+        val active = activeHistory(exerciseHistory, settings)
+        val isFresh = settings.programStartedAt > 0L && settings.programStartMode == ProgramStartMode.FRESH_1RM
+        val history = active.ifEmpty { if (isFresh) emptyList() else exerciseHistory }
+        return when (scheme) {
+            ExerciseScheme.W531_AMRAP,
+            ExerciseScheme.W531_5S_PRO,
+            ExerciseScheme.W531_5S_PRO_FSL,
+            ExerciseScheme.W531_AMRAP_FSL,
+            ExerciseScheme.W531_BBB,
+            ExerciseScheme.W531_OPPOSE_5X5,
+            ExerciseScheme.NSUNS_T1 -> resolveTrainingMaxKg(exerciseId, settings, history)
+            ExerciseScheme.NSUNS_T2 -> resolveNsunsT2TmKg(exerciseId, settings, history)
+            else -> null
+        }
+    }
+
+    /**
+     * Resolves the effective Training Max (kg) for a full [PresetExercise], accounting for custom `%TM` set plans,
+     * multi-week `EACH_SESSION` cycle bumps, and AMRAP-based progression (nSuns style).
+     */
+    fun resolvePresetTrainingMaxKg(
+        presetExercise: PresetExercise,
+        settings: AppSettings,
+        exerciseHistory: List<LoggedLiftSession>,
+        currentRoutineId: String? = null,
+    ): Double? {
+        if (!presetExercise.usesTrainingMax) return null
+        val active = activeHistory(exerciseHistory, settings)
+        val isFresh = settings.programStartedAt > 0L && settings.programStartMode == ProgramStartMode.FRESH_1RM
+        val history = active.ifEmpty { if (isFresh) emptyList() else exerciseHistory }
+        var tmKg = if (presetExercise.scheme == ExerciseScheme.NSUNS_T2) {
+            resolveNsunsT2TmKg(presetExercise.exerciseId, settings, history)
+        } else {
+            resolveTrainingMaxKg(presetExercise.exerciseId, settings, history)
+        }
+        val unit = settings.unit
+        val barDisplay = settings.barWeight.takeIf { it > 0.0 } ?: Defaults.bar(unit)
+        val plates = settings.plates.ifEmpty { Defaults.plates(unit) }
+        fun roundBar(kg: Double): Double = roundToBarStepKg(kg, unit, barDisplay, plates)
+
+        val scoped = scopedHistory(presetExercise.scopeToRoutineDay, currentRoutineId, settings, exerciseHistory)
+        if (presetExercise.autoAdjustTmFromAmrap && tmKg > 0.0) {
+            tmKg = adjustTmFromAmrapHistory(tmKg, presetExercise.exerciseId, unit, scoped, ::roundBar)
+        }
+        val stages = presetExercise.stages
+        if (stages.isNotEmpty() && stages.first().advanceTrigger == StageAdvanceTrigger.EACH_SESSION && tmKg > 0.0) {
+            val startOffset = if (presetExercise.useGlobalFiveThreeOneWeek) (settings.fiveThreeOneWeek - 1).coerceAtLeast(0) else 0
+            val cycles = (startOffset + scoped.size) / stages.size
+            if (cycles > 0) {
+                val perCycleBump = presetExercise.cycleWeightBumpKg
+                    ?: gzclIncrementKg(presetExercise.exerciseId, unit, settings.progressionMicroStep)
+                if (perCycleBump > 0.0) {
+                    tmKg = roundBar(tmKg + perCycleBump * cycles)
+                }
+            }
+        }
+        return tmKg.takeIf { it > 0.0 } ?: 0.0
+    }
+
+    /**
+     * Dynamically generates set seeds for a full [PresetExercise], supporting multi-stage subroutine transitions
+     * (on miss, on stall, or rotating waves) as well as custom percentage (`% 1RM`, `% TM`, `% TW`) and weight
+     * set plans. Falls back to [ExerciseScheme] generation when in Simple mode.
+     */
+    fun generateSets(
+        presetExercise: PresetExercise,
+        equipment: Equipment? = null,
+        currentRoutineId: String? = null,
+        settings: AppSettings,
+        exerciseHistory: List<LoggedLiftSession>,
+        previousFallback: List<LoggedSetSnapshot>,
+    ): List<SetSeed>? {
+        val unit = settings.unit
+        val barDisplay = settings.barWeight.takeIf { it > 0.0 } ?: Defaults.bar(unit)
+        val plates = settings.plates.ifEmpty { Defaults.plates(unit) }
+        fun roundBar(kg: Double): Double = roundToBarStepKg(kg, unit, barDisplay, plates)
+        val barKg = unit.toKg(barDisplay)
+
+        if (presetExercise.stages.isNotEmpty()) {
+            return generateStagedSets(
+                exercise = presetExercise,
+                equipment = equipment,
+                unit = unit,
+                barKg = barKg,
+                roundBar = ::roundBar,
+                settings = settings,
+                history = exerciseHistory,
+                previousFallback = previousFallback,
+                currentRoutineId = currentRoutineId,
+            )
+        }
+
+        if (presetExercise.setPlan != null) {
+            return generateCustomPlanSets(
+                exercise = presetExercise,
+                planText = presetExercise.setPlan,
+                equipment = equipment,
+                unit = unit,
+                roundBar = ::roundBar,
+                settings = settings,
+                history = exerciseHistory,
+                previousFallback = previousFallback,
+                currentRoutineId = currentRoutineId,
+            )
+        }
+
+        return generateSets(
+            scheme = presetExercise.scheme,
+            exerciseId = presetExercise.exerciseId,
+            targetSets = presetExercise.targetSets,
+            repsMin = presetExercise.repsMin,
+            settings = settings,
+            exerciseHistory = exerciseHistory,
+            previousFallback = previousFallback,
+            repsMax = presetExercise.repsMax,
+            currentRoutineId = currentRoutineId,
+        )
+    }
+
     /**
      * Dynamically generates set seeds for an exercise inside a preset program routine, computing
      * working weights and reps from Training Maxes or logged session history.
@@ -551,6 +1106,7 @@ object Programs {
         val barDisplay = settings.barWeight.takeIf { it > 0.0 } ?: Defaults.bar(unit)
         val plates = settings.plates.ifEmpty { Defaults.plates(unit) }
         fun roundBar(kg: Double): Double = roundToBarStepKg(kg, unit, barDisplay, plates)
+        val barKg = unit.toKg(barDisplay)
 
         val week = settings.fiveThreeOneWeek.coerceIn(1, 4)
         val active = activeHistory(exerciseHistory, settings)
@@ -558,13 +1114,17 @@ object Programs {
         val tmKg = resolveTrainingMaxKg(exerciseId, settings, active.ifEmpty { if (isFresh) emptyList() else exerciseHistory })
 
         return when (scheme) {
-            ExerciseScheme.W531_AMRAP -> build531Sets(tmKg, week, amrap = true, fsl = false, bbb = false, ::roundBar)
-            ExerciseScheme.W531_5S_PRO -> build531Sets(tmKg, week, amrap = false, fsl = false, bbb = false, ::roundBar, force5s = true)
-            ExerciseScheme.W531_5S_PRO_FSL -> build531Sets(tmKg, week, amrap = false, fsl = true, bbb = false, ::roundBar, force5s = true)
-            ExerciseScheme.W531_AMRAP_FSL -> build531Sets(tmKg, week, amrap = true, fsl = true, bbb = false, ::roundBar)
-            ExerciseScheme.W531_BBB -> build531Sets(tmKg, week, amrap = false, fsl = false, bbb = true, ::roundBar)
-            ExerciseScheme.W531_OPPOSE_5X5 -> build531Oppose5x5(tmKg, week, ::roundBar)
-            ExerciseScheme.NSUNS_T1 -> buildNsunsT1Sets(tmKg, ::roundBar)
+            ExerciseScheme.W531_AMRAP -> build531Sets(tmKg, week, amrap = true, fsl = false, bbb = false, exerciseId = exerciseId, barKg = barKg, roundBar = ::roundBar)
+            ExerciseScheme.W531_5S_PRO -> build531Sets(tmKg, week, amrap = false, fsl = false, bbb = false, exerciseId = exerciseId, barKg = barKg, roundBar = ::roundBar, force5s = true)
+            ExerciseScheme.W531_5S_PRO_FSL -> build531Sets(tmKg, week, amrap = false, fsl = true, bbb = false, exerciseId = exerciseId, barKg = barKg, roundBar = ::roundBar, force5s = true)
+            ExerciseScheme.W531_AMRAP_FSL -> build531Sets(tmKg, week, amrap = true, fsl = true, bbb = false, exerciseId = exerciseId, barKg = barKg, roundBar = ::roundBar)
+            ExerciseScheme.W531_BBB -> build531Sets(tmKg, week, amrap = false, fsl = false, bbb = true, exerciseId = exerciseId, barKg = barKg, roundBar = ::roundBar)
+            ExerciseScheme.W531_OPPOSE_5X5 -> build531Oppose5x5(tmKg, week, exerciseId, barKg, ::roundBar)
+            ExerciseScheme.NSUNS_T1 -> {
+                val scoped = scopedHistory(scopeToRoutineDay = true, currentRoutineId = currentRoutineId, settings = settings, history = exerciseHistory)
+                val adjustedTm = adjustTmFromAmrapHistory(tmKg, exerciseId, unit, scoped, ::roundBar)
+                buildNsunsT1Sets(adjustedTm, exerciseId, barKg, ::roundBar)
+            }
             ExerciseScheme.NSUNS_T2 -> {
                 val mappedTmKg = resolveNsunsT2TmKg(exerciseId, settings, active.ifEmpty { if (isFresh) emptyList() else exerciseHistory })
                 buildNsunsT2Sets(mappedTmKg, ::roundBar)
@@ -583,16 +1143,15 @@ object Programs {
                         }
                     }
                 }
-                if (target > 0.0) {
-                    listOf(
-                        SetSeed(SetType.WARMUP, roundBar(target * 0.50), 5),
-                        SetSeed(SetType.WARMUP, roundBar(target * 0.70), 3),
-                        SetSeed(SetType.WARMUP, roundBar(target * 0.85), 2),
-                        SetSeed(SetType.NORMAL, target, 5),
-                    )
-                } else {
-                    listOf(SetSeed(SetType.NORMAL, 0.0, 5))
-                }
+                val warmups = barbellRampWarmups(
+                    baseWeightKg = target,
+                    exerciseId = exerciseId,
+                    barKg = barKg,
+                    includeEmptyBar = true,
+                    rungs = listOf(0.50 to 5, 0.70 to 3, 0.85 to 2),
+                    roundBar = ::roundBar,
+                )
+                warmups + SetSeed(SetType.NORMAL, target, 5)
             }
 
             ExerciseScheme.TM_MON_VOLUME -> {
@@ -603,12 +1162,15 @@ object Programs {
                 val volFactor = settings.texasVolumePercent.coerceIn(75, 95) / 100.0
                 val target = if (seedFri > 0.0) roundBar(seedFri * volFactor) else 0.0
                 val working = List(5) { SetSeed(SetType.NORMAL, target, 5) }
-                if (target > 0.0) {
-                    listOf(
-                        SetSeed(SetType.WARMUP, roundBar(target * 0.50), 5),
-                        SetSeed(SetType.WARMUP, roundBar(target * 0.75), 3),
-                    ) + working
-                } else working
+                val warmups = barbellRampWarmups(
+                    baseWeightKg = target,
+                    exerciseId = exerciseId,
+                    barKg = barKg,
+                    includeEmptyBar = true,
+                    rungs = listOf(0.50 to 5, 0.75 to 3),
+                    roundBar = ::roundBar,
+                )
+                warmups + working
             }
 
             ExerciseScheme.TM_WED_RECOVERY_SQUAT -> {
@@ -624,17 +1186,64 @@ object Programs {
                     }
                 }
                 val working = List(2) { SetSeed(SetType.NORMAL, target, 5) }
-                if (target > 0.0) listOf(SetSeed(SetType.WARMUP, roundBar(target * 0.55), 5)) + working else working
+                val warmups = barbellRampWarmups(
+                    baseWeightKg = target,
+                    exerciseId = exerciseId,
+                    barKg = barKg,
+                    includeEmptyBar = false,
+                    rungs = listOf(0.55 to 5),
+                    roundBar = ::roundBar,
+                )
+                warmups + working
             }
 
             ExerciseScheme.TM_WED_RECOVERY_PRESS ->
-                linearProgressionSets(exerciseId, targetSets = 3, targetReps = 5, amrap = false, unit, ::roundBar, settings, exerciseHistory, currentRoutineId)
+                linearProgressionSets(
+                    exerciseId = exerciseId,
+                    targetSets = 3,
+                    targetReps = 5,
+                    amrap = false,
+                    unit = unit,
+                    barKg = barKg,
+                    warmupRungs = listOf(0.50 to 5, 0.75 to 3),
+                    roundBar = ::roundBar,
+                    settings = settings,
+                    history = exerciseHistory,
+                    currentRoutineId = currentRoutineId,
+                )
 
-            ExerciseScheme.LP_3X5, ExerciseScheme.LP_5X5 ->
-                linearProgressionSets(exerciseId, targetSets = targetSets, targetReps = 5, amrap = false, unit, ::roundBar, settings, exerciseHistory, currentRoutineId)
+            ExerciseScheme.LP_3X5 ->
+                linearProgressionSets(
+                    exerciseId = exerciseId,
+                    targetSets = targetSets,
+                    targetReps = 5,
+                    amrap = false,
+                    unit = unit,
+                    barKg = barKg,
+                    warmupRungs = listOf(0.45 to 5, 0.65 to 3, 0.85 to 2),
+                    roundBar = ::roundBar,
+                    settings = settings,
+                    history = exerciseHistory,
+                    currentRoutineId = currentRoutineId,
+                )
+
+            ExerciseScheme.LP_5X5 ->
+                linearProgressionSets(
+                    exerciseId = exerciseId,
+                    targetSets = targetSets,
+                    targetReps = 5,
+                    amrap = false,
+                    unit = unit,
+                    barKg = barKg,
+                    warmupRungs = listOf(0.50 to 5, 0.70 to 3, 0.85 to 1),
+                    roundBar = ::roundBar,
+                    settings = settings,
+                    history = exerciseHistory,
+                    currentRoutineId = currentRoutineId,
+                )
 
             ExerciseScheme.GSLP_AMRAP ->
-                greyskullSets(exerciseId, targetSets = targetSets, targetReps = 5, unit, ::roundBar, settings, exerciseHistory, currentRoutineId)
+                greyskullSets(exerciseId, targetSets = targetSets, targetReps = 5, unit, barKg, ::roundBar, settings, exerciseHistory, currentRoutineId)
 
             ExerciseScheme.MADCOW_MON ->
                 madcowMonSets(exerciseId, unit, ::roundBar, settings, exerciseHistory)
@@ -652,6 +1261,7 @@ object Programs {
                     amrap = true,
                     isT2 = false,
                     unit = unit,
+                    barKg = barKg,
                     roundBar = ::roundBar,
                     settings = settings,
                     history = exerciseHistory,
@@ -665,6 +1275,7 @@ object Programs {
                     amrap = false,
                     isT2 = true,
                     unit = unit,
+                    barKg = barKg,
                     roundBar = ::roundBar,
                     settings = settings,
                     history = exerciseHistory,
@@ -695,7 +1306,7 @@ object Programs {
             }
 
             ExerciseScheme.DOUBLE_PROGRESSION ->
-                doubleProgressionSets(exerciseId, targetSets, repsMin, repsMax, unit, ::roundBar, settings, exerciseHistory, previousFallback)
+                doubleProgressionSets(exerciseId, targetSets, repsMin, repsMax, unit, barKg, ::roundBar, settings, exerciseHistory, previousFallback)
 
             ExerciseScheme.ASSISTANCE -> null // let SetStructure.forRoutine use normal previous-fill logic
         }
@@ -781,12 +1392,52 @@ object Programs {
 
     private fun roundDisplayIncrementKg(currentKg: Double, incKg: Double): Double = currentKg + incKg
 
+    private fun isDeadliftPattern(exerciseId: String): Boolean =
+        exerciseId == "conventional_deadlift" || exerciseId == "romanian_deadlift"
+
+    /**
+     * Builds progressive, plate-rounded warm-up sets from [rungs] (fraction of [baseWeightKg] to reps).
+     * Skips empty-bar sets on deadlifts and drops duplicate or over-heavy steps so every warm-up
+     * remains strictly lighter than [firstWorkingWeightKg].
+     */
+    private fun barbellRampWarmups(
+        baseWeightKg: Double,
+        firstWorkingWeightKg: Double = baseWeightKg,
+        exerciseId: String,
+        barKg: Double,
+        includeEmptyBar: Boolean,
+        rungs: List<Pair<Double, Int>>,
+        roundBar: (Double) -> Double,
+        recordTrainingMaxPercent: Boolean = false,
+    ): List<SetSeed> {
+        if (baseWeightKg <= 0.0 || firstWorkingWeightKg <= barKg + 0.25) return emptyList()
+        val out = ArrayList<SetSeed>(rungs.size + 1)
+        var lastAddedKg = 0.0
+        if (includeEmptyBar && !isDeadliftPattern(exerciseId) && barKg > 0.0) {
+            val roundedBar = roundBar(barKg)
+            if (roundedBar < firstWorkingWeightKg - 0.25) {
+                out += SetSeed(SetType.WARMUP, roundedBar, 5)
+                lastAddedKg = roundedBar
+            }
+        }
+        for ((pct, reps) in rungs) {
+            val rounded = roundBar(baseWeightKg * pct)
+            if (rounded >= firstWorkingWeightKg - 0.25) continue
+            if (rounded <= lastAddedKg + 0.25) continue
+            out += SetSeed(SetType.WARMUP, rounded, reps, trainingMaxPercent = if (recordTrainingMaxPercent) pct * 100.0 else null)
+            lastAddedKg = rounded
+        }
+        return out
+    }
+
     private fun build531Sets(
         tmKg: Double,
         week: Int,
         amrap: Boolean,
         fsl: Boolean,
         bbb: Boolean,
+        exerciseId: String,
+        barKg: Double,
         roundBar: (Double) -> Double,
         force5s: Boolean = false,
     ): List<SetSeed> {
@@ -803,21 +1454,29 @@ object Programs {
         fun w(pct: Double) = if (tmKg > 0.0) roundBar(tmKg * pct) else 0.0
 
         if (!isDeload) {
-            out += SetSeed(SetType.WARMUP, w(0.40), 5)
-            out += SetSeed(SetType.WARMUP, w(0.50), 5)
-            out += SetSeed(SetType.WARMUP, w(0.60), 3)
+            out += barbellRampWarmups(
+                baseWeightKg = tmKg,
+                firstWorkingWeightKg = w(pctList.first()),
+                exerciseId = exerciseId,
+                barKg = barKg,
+                includeEmptyBar = false,
+                rungs = listOf(0.40 to 5, 0.50 to 5, 0.60 to 3),
+                roundBar = roundBar,
+                recordTrainingMaxPercent = true,
+            )
         }
         pctList.forEachIndexed { idx, pct ->
             val type = if (amrap && !isDeload && idx == 2) SetType.FAILURE else SetType.NORMAL
-            out += SetSeed(type, w(pct), repList[idx])
+            out += SetSeed(type, w(pct), repList[idx], trainingMaxPercent = pct * 100.0)
         }
         if (!isDeload && fsl) {
-            val fslWeight = w(pctList.first())
-            repeat(5) { out += SetSeed(SetType.NORMAL, fslWeight, 5) }
+            val fslPct = pctList.first()
+            val fslWeight = w(fslPct)
+            repeat(5) { out += SetSeed(SetType.NORMAL, fslWeight, 5, trainingMaxPercent = fslPct * 100.0) }
         }
         if (!isDeload && bbb) {
             val bbbWeight = w(0.50)
-            repeat(5) { out += SetSeed(SetType.NORMAL, bbbWeight, 10) }
+            repeat(5) { out += SetSeed(SetType.NORMAL, bbbWeight, 10, trainingMaxPercent = 50.0) }
         }
         return out
     }
@@ -825,17 +1484,25 @@ object Programs {
     private fun build531Oppose5x5(
         tmKg: Double,
         week: Int,
+        exerciseId: String,
+        barKg: Double,
         roundBar: (Double) -> Double,
     ): List<SetSeed> {
         fun w(pct: Double) = if (tmKg > 0.0) roundBar(tmKg * pct) else 0.0
-        if (week == 4) return List(3) { SetSeed(SetType.NORMAL, w(0.60), 5) }
+        if (week == 4) return List(3) { SetSeed(SetType.NORMAL, w(0.60), 5, trainingMaxPercent = 60.0) }
         val pct = 0.85
         val target = w(pct)
-        return buildList {
-            add(SetSeed(SetType.WARMUP, w(0.50), 5))
-            add(SetSeed(SetType.WARMUP, w(0.70), 3))
-            repeat(5) { add(SetSeed(SetType.NORMAL, target, 5)) }
-        }
+        val warmups = barbellRampWarmups(
+            baseWeightKg = tmKg,
+            firstWorkingWeightKg = target,
+            exerciseId = exerciseId,
+            barKg = barKg,
+            includeEmptyBar = false,
+            rungs = listOf(0.50 to 5, 0.70 to 3),
+            roundBar = roundBar,
+            recordTrainingMaxPercent = true,
+        )
+        return warmups + List(5) { SetSeed(SetType.NORMAL, target, 5, trainingMaxPercent = pct * 100.0) }
     }
 
     private fun loggedTexasFridayWeightKg(history: List<LoggedLiftSession>): Double {
@@ -877,6 +1544,8 @@ object Programs {
         targetReps: Int,
         amrap: Boolean,
         unit: WeightUnit,
+        barKg: Double,
+        warmupRungs: List<Pair<Double, Int>>,
         roundBar: (Double) -> Double,
         settings: AppSettings,
         history: List<LoggedLiftSession>,
@@ -919,12 +1588,14 @@ object Programs {
                 else -> prevWeight
             }
         }
-        val warmups = if (nextWeight > 0.0) {
-            listOf(
-                SetSeed(SetType.WARMUP, roundBar(nextWeight * 0.50), 5),
-                SetSeed(SetType.WARMUP, roundBar(nextWeight * 0.75), 3),
-            )
-        } else emptyList()
+        val warmups = barbellRampWarmups(
+            baseWeightKg = nextWeight,
+            exerciseId = exerciseId,
+            barKg = barKg,
+            includeEmptyBar = true,
+            rungs = warmupRungs,
+            roundBar = roundBar,
+        )
         val working = List(targetSets) { i ->
             SetSeed(if (amrap && i == targetSets - 1) SetType.FAILURE else SetType.NORMAL, nextWeight, targetReps)
         }
@@ -936,6 +1607,7 @@ object Programs {
         targetSets: Int,
         targetReps: Int,
         unit: WeightUnit,
+        barKg: Double,
         roundBar: (Double) -> Double,
         settings: AppSettings,
         history: List<LoggedLiftSession>,
@@ -968,16 +1640,45 @@ object Programs {
                 else -> roundBar(prevWeight + inc)
             }
         }
-        val warmups = if (nextWeight > 0.0) {
-            listOf(
-                SetSeed(SetType.WARMUP, roundBar(nextWeight * 0.50), 5),
-                SetSeed(SetType.WARMUP, roundBar(nextWeight * 0.75), 3),
-            )
-        } else emptyList()
+        val warmups = barbellRampWarmups(
+            baseWeightKg = nextWeight,
+            exerciseId = exerciseId,
+            barKg = barKg,
+            includeEmptyBar = true,
+            rungs = listOf(0.55 to 4, 0.70 to 3, 0.85 to 2),
+            roundBar = roundBar,
+        )
         val working = List(targetSets) { i ->
             SetSeed(if (i == targetSets - 1) SetType.FAILURE else SetType.NORMAL, nextWeight, targetReps)
         }
         return warmups + working
+    }
+
+    private fun gzclWarmups(
+        workingWeightKg: Double,
+        isT2: Boolean,
+        exerciseId: String,
+        barKg: Double,
+        roundBar: (Double) -> Double,
+    ): List<SetSeed> = if (isT2) {
+        // T2 follows T1 when already warmed up: one transition set at 60%.
+        barbellRampWarmups(
+            baseWeightKg = workingWeightKg,
+            exerciseId = exerciseId,
+            barKg = barKg,
+            includeEmptyBar = false,
+            rungs = listOf(0.60 to 5),
+            roundBar = roundBar,
+        )
+    } else {
+        barbellRampWarmups(
+            baseWeightKg = workingWeightKg,
+            exerciseId = exerciseId,
+            barKg = barKg,
+            includeEmptyBar = true,
+            rungs = listOf(0.50 to 5, 0.70 to 3, 0.85 to 2),
+            roundBar = roundBar,
+        )
     }
 
     private fun gzclStagedSets(
@@ -986,6 +1687,7 @@ object Programs {
         amrap: Boolean,
         isT2: Boolean,
         unit: WeightUnit,
+        barKg: Double,
         roundBar: (Double) -> Double,
         settings: AppSettings,
         history: List<LoggedLiftSession>,
@@ -1014,9 +1716,7 @@ object Programs {
             }
             val (sets, reps) = stages[initialIdx]
             val seedWeight = seedWorkingWeightKg(exerciseId, reps, settings, history, roundBar)
-            val warmups = if (seedWeight > 0.0) {
-                listOf(SetSeed(SetType.WARMUP, roundBar(seedWeight * 0.60), 5))
-            } else emptyList()
+            val warmups = gzclWarmups(seedWeight, isT2, exerciseId, barKg, roundBar)
             val working = List(sets) { i ->
                 SetSeed(if (amrap && i == sets - 1) SetType.FAILURE else SetType.NORMAL, seedWeight, reps)
             }
@@ -1055,9 +1755,7 @@ object Programs {
         }
 
         val (targetSets, targetReps) = stages[stageIdx]
-        val warmups = if (nextWeight > 0.0) {
-            listOf(SetSeed(SetType.WARMUP, roundBar(nextWeight * 0.60), 5))
-        } else emptyList()
+        val warmups = gzclWarmups(nextWeight, isT2, exerciseId, barKg, roundBar)
         val working = List(targetSets) { i ->
             SetSeed(if (amrap && i == targetSets - 1) SetType.FAILURE else SetType.NORMAL, nextWeight, targetReps)
         }
@@ -1192,6 +1890,8 @@ object Programs {
 
     private fun buildNsunsT1Sets(
         tmKg: Double,
+        exerciseId: String,
+        barKg: Double,
         roundBar: (Double) -> Double,
     ): List<SetSeed> {
         fun w(pct: Double) = if (tmKg > 0.0) roundBar(tmKg * pct) else 0.0
@@ -1206,10 +1906,17 @@ object Programs {
             Triple(0.70, 5, SetType.NORMAL),
             Triple(0.65, 5, SetType.FAILURE),
         )
-        val warmups = if (tmKg > 0.0) {
-            listOf(SetSeed(SetType.WARMUP, w(0.40), 5), SetSeed(SetType.WARMUP, w(0.55), 3))
-        } else emptyList()
-        return warmups + scheme.map { (pct, reps, type) -> SetSeed(type, w(pct), reps) }
+        val warmups = barbellRampWarmups(
+            baseWeightKg = tmKg,
+            firstWorkingWeightKg = w(0.75),
+            exerciseId = exerciseId,
+            barKg = barKg,
+            includeEmptyBar = true,
+            rungs = listOf(0.40 to 5, 0.55 to 3, 0.65 to 2),
+            roundBar = roundBar,
+            recordTrainingMaxPercent = true,
+        )
+        return warmups + scheme.map { (pct, reps, type) -> SetSeed(type, w(pct), reps, trainingMaxPercent = pct * 100.0) }
     }
 
     private fun resolveNsunsT2TmKg(
@@ -1245,7 +1952,7 @@ object Programs {
             0.70 to 6,
             0.70 to 8,
         )
-        return scheme.map { (pct, reps) -> SetSeed(SetType.NORMAL, w(pct), reps) }
+        return scheme.map { (pct, reps) -> SetSeed(SetType.NORMAL, w(pct), reps, trainingMaxPercent = pct * 100.0) }
     }
 
     private fun doubleProgressionSets(
@@ -1254,6 +1961,7 @@ object Programs {
         repsMin: Int,
         repsMax: Int,
         unit: WeightUnit,
+        barKg: Double,
         roundBar: (Double) -> Double,
         settings: AppSettings,
         history: List<LoggedLiftSession>,
@@ -1297,10 +2005,392 @@ object Programs {
             nextReps = repsMin
         }
 
-        val warmups = if (isCoreBarbell && nextWeight > 0.0) {
-            listOf(SetSeed(SetType.WARMUP, roundBar(nextWeight * 0.60), 5))
+        val warmups = if (isCoreBarbell) {
+            barbellRampWarmups(
+                baseWeightKg = nextWeight,
+                exerciseId = exerciseId,
+                barKg = barKg,
+                includeEmptyBar = true,
+                rungs = listOf(0.50 to 5, 0.75 to 3),
+                roundBar = roundBar,
+            )
         } else emptyList()
         return warmups + List(targetSets) { SetSeed(SetType.NORMAL, nextWeight, nextReps) }
+    }
+
+    private fun scopedHistory(
+        scopeToRoutineDay: Boolean,
+        currentRoutineId: String?,
+        settings: AppSettings,
+        history: List<LoggedLiftSession>,
+        isT2Hint: Boolean? = null,
+    ): List<LoggedLiftSession> {
+        val active = activeHistory(history, settings)
+        val exact = currentRoutineId?.let { id ->
+            val prefix = id.substringBefore("__") + "__"
+            active.filter { s ->
+                val matchesRoutine = if (scopeToRoutineDay) {
+                    s.routineId == id
+                } else {
+                    s.routineId?.startsWith(prefix) == true
+                }
+                matchesRoutine && completedWorkingSets(s).isNotEmpty()
+            }
+        }.orEmpty()
+        return when {
+            exact.isNotEmpty() -> exact.sortedBy { it.startedAt }
+            settings.programStartedAt == 0L || currentRoutineId == null ->
+                active.filter { s ->
+                    val work = completedWorkingSets(s)
+                    if (work.isEmpty()) return@filter false
+                    when (isT2Hint) {
+                        true -> work.any { it.reps >= 6 }
+                        false -> work.any { it.reps <= 6 }
+                        null -> true
+                    }
+                }.sortedBy { it.startedAt }
+            else -> emptyList()
+        }
+    }
+
+    /**
+     * Progresses Training Max automatically for nSuns-style heavy `1+` AMRAP sets:
+     * - 0–1 reps twice -> 10% TM reset
+     * - 2–3 reps -> +5 lb / 2.5 kg
+     * - 4–5 reps -> +10 lb (lower) / +5 lb (upper)
+     * - 6+ reps -> +10 lb (upper) / +15 lb (lower)
+     */
+    private fun adjustTmFromAmrapHistory(
+        baseTmKg: Double,
+        exerciseId: String,
+        unit: WeightUnit,
+        sessions: List<LoggedLiftSession>,
+        roundBar: (Double) -> Double,
+    ): Double {
+        if (baseTmKg <= 0.0 || sessions.isEmpty()) return baseTmKg
+        var tm = baseTmKg
+        var consecutiveLowAmrap = 0
+        val baseStep = smallIncrementKg(exerciseId, unit)
+        val bigStep = gzclIncrementKg(exerciseId, unit)
+        for (s in sessions) {
+            val work = completedWorkingSets(s)
+            if (work.isEmpty()) continue
+            val heavySet = work.maxByOrNull { it.weightKg } ?: continue
+            val amrapReps = heavySet.reps
+            when {
+                amrapReps >= 6 -> {
+                    consecutiveLowAmrap = 0
+                    tm = roundBar(tm + baseStep + bigStep)
+                }
+                amrapReps >= 4 -> {
+                    consecutiveLowAmrap = 0
+                    tm = roundBar(tm + bigStep)
+                }
+                amrapReps >= 2 -> {
+                    consecutiveLowAmrap = 0
+                    tm = roundBar(tm + baseStep)
+                }
+                else -> {
+                    consecutiveLowAmrap++
+                    if (consecutiveLowAmrap >= 2) {
+                        consecutiveLowAmrap = 0
+                        tm = roundBar(tm * 0.90)
+                    }
+                }
+            }
+        }
+        return tm
+    }
+
+    private fun stagePassCheck(work: List<LoggedSetSnapshot>, stage: ProgramStage): Boolean {
+        val plan = SetPlan.decode(stage.setPlan)?.filter { it.type != SetType.WARMUP }
+        if (plan != null && plan.isNotEmpty()) {
+            if (work.size < plan.size) return false
+            val defaultReps = stage.reps.coerceAtLeast(1)
+            return plan.indices.all { i -> work[i].reps >= (plan[i].reps ?: defaultReps) }
+        }
+        val reqSets = stage.targetSets.coerceAtLeast(1)
+        val reqReps = stage.reps.coerceAtLeast(1)
+        return work.size >= reqSets && work.all { it.reps >= reqReps }
+    }
+
+    private fun stageIncrementKg(
+        exercise: PresetExercise,
+        unit: WeightUnit,
+        settings: AppSettings,
+    ): Double = if (exercise.scheme == ExerciseScheme.GZCL_T1 || exercise.scheme == ExerciseScheme.GZCL_T2) {
+        gzclIncrementKg(exercise.exerciseId, unit, settings.progressionMicroStep)
+    } else {
+        smallIncrementKg(exercise.exerciseId, unit, settings.progressionMicroStep)
+    }
+
+    private fun resolveBaseOneRmKg(
+        exerciseId: String,
+        settings: AppSettings,
+        fullHistory: List<LoggedLiftSession>,
+        activeHistory: List<LoggedLiftSession>,
+    ): Double {
+        val isFresh = settings.programStartedAt > 0L && settings.programStartMode == ProgramStartMode.FRESH_1RM
+        val pool = activeHistory.ifEmpty { if (isFresh) emptyList() else fullHistory }
+        return estimateOneRepMaxKg(pool, settings.oneRmFormula)
+            ?: settings.programOneRmKg[exerciseId]?.takeIf { it > 0.0 }
+            ?: settings.trainingMaxKg[exerciseId]?.takeIf { it > 0.0 }?.div(0.90)
+            ?: 0.0
+    }
+
+    private fun renderSetPlanSeeds(
+        planText: String,
+        oneRmKg: Double,
+        trainingMaxKg: Double,
+        workingWeightKg: Double,
+        equipment: Equipment?,
+        settings: AppSettings,
+    ): List<SetSeed>? {
+        val decoded = SetPlan.decode(planText) ?: return null
+        val adjusted = if (workingWeightKg > 0.0 && decoded.any { it.isTrainingWeight }) {
+            decoded.map { s ->
+                if (s.isTrainingWeight && (s.weightKg == null || s.weightKg <= 0.0)) {
+                    s.copy(weightKg = workingWeightKg)
+                } else s
+            }
+        } else decoded
+        return SetStructure.forRoutine(
+            plan = adjusted,
+            targetSets = SetPlan.workingSets(adjusted).coerceAtLeast(1),
+            previous = emptyList(),
+            autoOneRmKg = oneRmKg,
+            autoTrainingMaxKg = trainingMaxKg,
+            autoWorkingWeightKg = workingWeightKg,
+            equipment = equipment,
+            settings = settings,
+        )
+    }
+
+    private fun generateCustomPlanSets(
+        exercise: PresetExercise,
+        planText: String,
+        equipment: Equipment?,
+        unit: WeightUnit,
+        roundBar: (Double) -> Double,
+        settings: AppSettings,
+        history: List<LoggedLiftSession>,
+        previousFallback: List<LoggedSetSnapshot>,
+        currentRoutineId: String?,
+    ): List<SetSeed>? {
+        val decoded = SetPlan.decode(planText) ?: return null
+        val active = activeHistory(history, settings)
+        val scoped = scopedHistory(exercise.scopeToRoutineDay, currentRoutineId, settings, history)
+        val workPlan = decoded.filter { it.type != SetType.WARMUP }
+        val minPlannedReps = workPlan.mapNotNull { it.reps }.minOrNull() ?: exercise.repsMin.coerceAtLeast(1)
+
+        val baseTm = resolvePresetTrainingMaxKg(exercise, settings, history, currentRoutineId) ?: 0.0
+        val oneRmKg = resolveBaseOneRmKg(exercise.exerciseId, settings, history, active)
+
+        val usesWorkingAnchor = decoded.any { it.isTrainingWeight || (it.oneRmPercent != null && it.percentBase == PercentBase.WORKING_WEIGHT) }
+        val workingKg = if (usesWorkingAnchor) {
+            if (scoped.isNotEmpty() && exercise.incrementOnPass) {
+                val lastWork = completedWorkingSets(scoped.last())
+                val prevWeight = lastWork.maxOfOrNull { it.weightKg } ?: 0.0
+                val passed = lastWork.size >= workPlan.size.coerceAtLeast(1) &&
+                    workPlan.indices.all { i -> lastWork[i].reps >= (workPlan[i].reps ?: minPlannedReps) }
+                val inc = stageIncrementKg(exercise, unit, settings)
+                val misses = if (!passed && prevWeight > 0.0) {
+                    scoped.asReversed().takeWhile { s ->
+                        val w = completedWorkingSets(s)
+                        val maxW = w.maxOfOrNull { it.weightKg } ?: 0.0
+                        val ok = w.size >= workPlan.size.coerceAtLeast(1) &&
+                            workPlan.indices.all { i -> w[i].reps >= (workPlan[i].reps ?: minPlannedReps) }
+                        !ok && abs(maxW - prevWeight) < 0.5
+                    }.size
+                } else 0
+                val threshold = settings.lpMissDeloadThreshold
+                when {
+                    prevWeight <= 0.0 -> seedWorkingWeightKg(exercise.exerciseId, minPlannedReps, settings, history, roundBar)
+                    passed -> roundBar(prevWeight + inc)
+                    threshold > 0 && misses >= threshold -> roundBar(prevWeight * 0.90)
+                    else -> prevWeight
+                }
+            } else {
+                val fallbackKg = previousFallback.filter { it.type != SetType.WARMUP && it.weightKg > 0.0 }
+                    .maxOfOrNull { it.weightKg } ?: 0.0
+                seedWorkingWeightKg(exercise.exerciseId, minPlannedReps, settings, history, roundBar)
+                    .takeIf { it > 0.0 } ?: fallbackKg
+            }
+        } else 0.0
+
+        return renderSetPlanSeeds(planText, oneRmKg, baseTm, workingKg, equipment, settings)
+    }
+
+    private fun generateStagedSets(
+        exercise: PresetExercise,
+        equipment: Equipment?,
+        unit: WeightUnit,
+        barKg: Double,
+        roundBar: (Double) -> Double,
+        settings: AppSettings,
+        history: List<LoggedLiftSession>,
+        previousFallback: List<LoggedSetSnapshot>,
+        currentRoutineId: String?,
+    ): List<SetSeed> {
+        val stages = exercise.stages
+        val isGzclT1 = exercise.scheme == ExerciseScheme.GZCL_T1
+        val isGzclT2 = exercise.scheme == ExerciseScheme.GZCL_T2
+        val isT2Hint = when {
+            isGzclT2 -> true
+            isGzclT1 -> false
+            else -> null
+        }
+        val scoped = scopedHistory(exercise.scopeToRoutineDay, currentRoutineId, settings, history, isT2Hint)
+        val active = activeHistory(history, settings)
+        val firstTrigger = stages.first().advanceTrigger
+
+        // 1. Rotating weekly / per-session waves (EACH_SESSION)
+        if (firstTrigger == StageAdvanceTrigger.EACH_SESSION) {
+            val startOffset = if (exercise.useGlobalFiveThreeOneWeek) (settings.fiveThreeOneWeek - 1).coerceAtLeast(0) else 0
+            val idx = (startOffset + scoped.size) % stages.size
+            val stage = stages[idx]
+            val tmKg = resolvePresetTrainingMaxKg(exercise, settings, history, currentRoutineId) ?: 0.0
+            val oneRmBase = resolveBaseOneRmKg(exercise.exerciseId, settings, history, active)
+            val cycles = (startOffset + scoped.size) / stages.size
+            val oneRmBump = if (cycles > 0 && !exercise.usesTrainingMax) {
+                cycles * (exercise.cycleWeightBumpKg ?: stageIncrementKg(exercise, unit, settings))
+            } else 0.0
+            val oneRmKg = if (oneRmBase > 0.0) oneRmBase + oneRmBump else 0.0
+            val fallbackKg = previousFallback.filter { it.type != SetType.WARMUP && it.weightKg > 0.0 }
+                .maxOfOrNull { it.weightKg } ?: 0.0
+            val workKg = seedWorkingWeightKg(exercise.exerciseId, stage.reps.coerceAtLeast(1), settings, history, roundBar)
+                .takeIf { it > 0.0 } ?: fallbackKg
+
+            val planSeeds = stage.setPlan?.let { planStr ->
+                renderSetPlanSeeds(planStr, oneRmKg, tmKg, workKg, equipment, settings)
+            }
+            if (planSeeds != null) return planSeeds
+            return renderSimpleStageSets(exercise.exerciseId, stage, workKg, isGzclT1, isGzclT2, barKg, roundBar)
+        }
+
+        // 2. Fail / Stall adaptive subroutine transitions (ON_FAIL, ON_STALL)
+        val inc = stageIncrementKg(exercise, unit, settings)
+        var stageIdx: Int
+        var nextWeight: Double
+
+        if (scoped.isEmpty()) {
+            stageIdx = if (settings.programStartMode == ProgramStartMode.FRESH_1RM) {
+                0
+            } else {
+                when {
+                    isGzclT1 -> settings.gzclStartT1Stage.coerceIn(0, stages.lastIndex)
+                    isGzclT2 -> settings.gzclStartT2Stage.coerceIn(0, stages.lastIndex)
+                    else -> 0
+                }
+            }
+            val stage = stages[stageIdx]
+            val fallbackKg = previousFallback.filter { it.type != SetType.WARMUP && it.weightKg > 0.0 }
+                .maxOfOrNull { it.weightKg } ?: 0.0
+            nextWeight = seedWorkingWeightKg(exercise.exerciseId, stage.reps.coerceAtLeast(1), settings, history, roundBar)
+                .takeIf { it > 0.0 } ?: fallbackKg
+        } else {
+            stageIdx = -1
+            nextWeight = 0.0
+            var lastStage0SuccessWeight = 0.0
+            var consecutiveMissesAtStageWeight = 0
+            var lastMissWeight = -1.0
+
+            for (session in scoped) {
+                val work = completedWorkingSets(session)
+                if (work.isEmpty()) continue
+                val prevWeight = work.maxOf { it.weightKg }
+                if (stageIdx < 0) {
+                    stageIdx = if (isGzclT1 || isGzclT2) {
+                        inferInitialGzclStage(work, isGzclT2).coerceIn(0, stages.lastIndex)
+                    } else 0
+                }
+                val stage = stages[stageIdx]
+                val passed = stagePassCheck(work, stage)
+                if (passed) {
+                    consecutiveMissesAtStageWeight = 0
+                    lastMissWeight = -1.0
+                    if (stageIdx == 0) lastStage0SuccessWeight = prevWeight
+                    nextWeight = if (exercise.incrementOnPass) roundBar(prevWeight + inc) else prevWeight
+                } else {
+                    val trigger = stage.advanceTrigger
+                    val shouldAdvance = when (trigger) {
+                        StageAdvanceTrigger.ON_FAIL, StageAdvanceTrigger.EACH_SESSION -> true
+                        StageAdvanceTrigger.ON_STALL -> {
+                            consecutiveMissesAtStageWeight = if (lastMissWeight > 0.0 && abs(prevWeight - lastMissWeight) < 0.5) {
+                                consecutiveMissesAtStageWeight + 1
+                            } else 1
+                            lastMissWeight = prevWeight
+                            consecutiveMissesAtStageWeight >= stage.stallSessions.coerceAtLeast(1)
+                        }
+                    }
+                    if (!shouldAdvance) {
+                        nextWeight = prevWeight
+                    } else {
+                        consecutiveMissesAtStageWeight = 0
+                        lastMissWeight = -1.0
+                        if (stageIdx < stages.lastIndex) {
+                            val factor = (stage.nextStageWeightPercent ?: 100).coerceIn(50, 120) / 100.0
+                            stageIdx += 1
+                            nextWeight = if (factor == 1.0) prevWeight else roundBar(prevWeight * factor)
+                        } else {
+                            stageIdx = 0
+                            val resetPct = when {
+                                isGzclT1 -> settings.gzclT1ResetPercent.coerceIn(75, 95)
+                                else -> exercise.finalStageResetPercent
+                            }
+                            nextWeight = when {
+                                exercise.resetAboveLastStage0Pass -> {
+                                    if (lastStage0SuccessWeight > 0.0) roundBar(lastStage0SuccessWeight + inc)
+                                    else roundBar(prevWeight * ((resetPct ?: 80) / 100.0))
+                                }
+                                resetPct != null -> roundBar(prevWeight * (resetPct.coerceIn(50, 100) / 100.0))
+                                else -> prevWeight
+                            }
+                        }
+                    }
+                }
+            }
+            if (stageIdx < 0) stageIdx = 0
+        }
+
+        val activeStage = stages[stageIdx]
+        val planSeeds = activeStage.setPlan?.let { planStr ->
+            val tmKg = resolvePresetTrainingMaxKg(exercise, settings, history, currentRoutineId) ?: 0.0
+            val oneRmKg = resolveBaseOneRmKg(exercise.exerciseId, settings, history, active)
+            renderSetPlanSeeds(planStr, oneRmKg, tmKg, nextWeight, equipment, settings)
+        }
+        if (planSeeds != null) return planSeeds
+        return renderSimpleStageSets(exercise.exerciseId, activeStage, nextWeight, isGzclT1, isGzclT2, barKg, roundBar)
+    }
+
+    private fun renderSimpleStageSets(
+        exerciseId: String,
+        stage: ProgramStage,
+        workingWeightKg: Double,
+        isGzclT1: Boolean,
+        isGzclT2: Boolean,
+        barKg: Double,
+        roundBar: (Double) -> Double,
+    ): List<SetSeed> {
+        val warmups = when {
+            isGzclT2 -> gzclWarmups(workingWeightKg, isT2 = true, exerciseId, barKg, roundBar)
+            isGzclT1 -> gzclWarmups(workingWeightKg, isT2 = false, exerciseId, barKg, roundBar)
+            exerciseId in CORE_LIFTS.map { it.first } -> barbellRampWarmups(
+                baseWeightKg = workingWeightKg,
+                exerciseId = exerciseId,
+                barKg = barKg,
+                includeEmptyBar = true,
+                rungs = listOf(0.50 to 5, 0.70 to 3, 0.85 to 2),
+                roundBar = roundBar,
+            )
+            else -> emptyList()
+        }
+        val count = stage.targetSets.coerceAtLeast(1)
+        val reps = stage.reps.coerceAtLeast(1)
+        val working = List(count) { i ->
+            SetSeed(if (stage.lastSetAmrap && i == count - 1) SetType.FAILURE else SetType.NORMAL, workingWeightKg, reps)
+        }
+        return warmups + working
     }
 
     private fun gzclIncrementKg(exerciseId: String, unit: WeightUnit, micro: Boolean = false): Double {

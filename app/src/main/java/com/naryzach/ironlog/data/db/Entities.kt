@@ -24,9 +24,15 @@ data class ExerciseEntity(
     val tips: String = "",
     /** Key of a built-in procedural animation (see ExerciseAnimations); null = none. */
     val animationKey: String? = null,
+    /** JSON-encoded structured Demo Builder settings, for modifying or synthesizing demos. */
+    val demoSpec: String? = null,
     /** User supplied GIF / video / image: an app-private file path or an http(s) URL. */
     val mediaUri: String? = null,
     val isBuiltIn: Boolean = false,
+    /** True when the user edited a built-in exercise's details (name, muscles, demo, etc.). */
+    val isModified: Boolean = false,
+    /** Comma-separated field names customized on a built-in exercise. */
+    val modifiedFields: String = "",
     val isFavorite: Boolean = false,
     val isArchived: Boolean = false,
     val updatedAt: Long = 0L,
@@ -62,6 +68,8 @@ data class WorkoutExerciseEntity(
     val restSeconds: Int? = null,
     /** Entries that share this id (and sit next to each other) are one superset; null = a normal exercise. */
     val supersetId: String? = null,
+    val trainingMaxKg: Double? = null,
+    val defaultTrainingMaxKg: Double? = null,
 )
 
 @Entity(
@@ -86,6 +94,21 @@ data class SetEntity(
     val type: SetType = SetType.NORMAL,
     val completed: Boolean = false,
     val completedAt: Long? = null,
+    val isTrainingWeight: Boolean = false,
+    val trainingWeightPercent: Double? = null,
+    val trainingMaxPercent: Double? = null,
+)
+
+@Entity(tableName = "programs")
+data class ProgramEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val groupName: String = "Custom",
+    val summary: String = "",
+    val daysJson: String = "[]",
+    val isBuiltIn: Boolean = false,
+    val isRemoved: Boolean = false,
+    val updatedAt: Long = 0L,
 )
 
 @Entity(tableName = "routines")
@@ -161,4 +184,10 @@ data class SetRecord(
     val reps: Int,
     val durationSec: Int,
     val type: SetType,
+)
+
+/** Number of finished workouts in which each exercise was logged. */
+data class ExerciseWorkoutCount(
+    val exerciseId: String,
+    val count: Int,
 )

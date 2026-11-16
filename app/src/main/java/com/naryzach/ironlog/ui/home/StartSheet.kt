@@ -12,6 +12,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.DropdownMenu
@@ -76,9 +79,21 @@ fun StartSheet(onDismiss: () -> Unit, onOpenWorkout: (String) -> Unit, onNewRout
                             Box {
                                 IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "Routine options") }
                                 DropdownMenu(menu, { menu = false }) {
-                                    DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onDismiss(); onEditRoutine(r.routine.id) })
-                                    DropdownMenuItem(text = { Text("Duplicate") }, onClick = { menu = false; scope.launch { c.routines.duplicate(r.routine.id) } })
-                                    DropdownMenuItem(text = { Text("Delete", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; deleting = r })
+                                    DropdownMenuItem(
+                                        text = { Text("Edit") },
+                                        leadingIcon = { Icon(Icons.Filled.Edit, null) },
+                                        onClick = { menu = false; onDismiss(); onEditRoutine(r.routine.id) },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Duplicate") },
+                                        leadingIcon = { Icon(Icons.Filled.ContentCopy, null) },
+                                        onClick = { menu = false; scope.launch { c.routines.duplicate(r.routine.id) } },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                                        leadingIcon = { Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                                        onClick = { menu = false; deleting = r },
+                                    )
                                 }
                             }
                         },

@@ -9,13 +9,16 @@ import com.naryzach.ironlog.data.TrackType
 import com.naryzach.ironlog.data.WeightUnit
 import com.naryzach.ironlog.data.db.AppDatabase
 import com.naryzach.ironlog.data.db.ExerciseEntity
+import com.naryzach.ironlog.data.db.ProgramEntity
 import com.naryzach.ironlog.data.db.RoutineEntity
 import com.naryzach.ironlog.data.db.RoutineExerciseEntity
 import com.naryzach.ironlog.data.db.SetEntity
 import com.naryzach.ironlog.data.db.WorkoutEntity
 import com.naryzach.ironlog.data.db.WorkoutExerciseEntity
 import com.naryzach.ironlog.data.repo.ExerciseRepository
+import com.naryzach.ironlog.data.repo.ProgramSync
 import com.naryzach.ironlog.data.settings.SettingsRepository
+import com.naryzach.ironlog.domain.Programs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
@@ -53,16 +56,23 @@ class DataManager(
             exportedAt = System.currentTimeMillis(),
             appVersion = appVersion,
             settings = if (includeSettings) settings.snapshot() else emptyMap(),
-            exercises = exercises.filter { !it.isBuiltIn }.map { e ->
-                ExportExercise(
-                    id = e.id, name = e.name, equipment = e.equipment.name, trackType = e.trackType.name,
-                    primaryMuscles = e.primaryMuscles.map { it.name }, secondaryMuscles = e.secondaryMuscles.map { it.name },
-                    instructions = e.instructions, tips = e.tips, animationKey = e.animationKey,
-                    media = mediaReference(e.mediaUri, forZip),
-                    isFavorite = e.isFavorite, isArchived = e.isArchived,
-                )
-            },
+            exercises = exercises
+                .filter { !it.isBuiltIn || it.isModified || it.isArchived || !it.mediaUri.isNullOrBlank() || it.demoSpec != null }
+                .map { e ->
+                    ExportExercise(
+                        id = e.id, name = e.name, equipment = e.equipment.name, trackType = e.trackType.name,
+                        primaryMuscles = e.primaryMuscles.map { it.name }, secondaryMuscles = e.secondaryMuscles.map { it.name },
+                        instructions = e.instructions, tips = e.tips, animationKey = e.animationKey,
+                        demoSpec = e.demoSpec,
+                        media = mediaReference(e.mediaUri, forZip),
+                        isBuiltIn = e.isBuiltIn, isModified = e.isModified, modifiedFields = e.modifiedFields,
+                        isFavorite = e.isFavorite, isArchived = e.isArchived,
+                    )
+                },
             favoriteBuiltIns = exercises.filter { it.isBuiltIn && it.isFavorite }.map { it.id },
+            programs = db.programDao().getAll().map { p ->
+                ExportProgram(p.id, p.name, p.groupName, p.summary, p.daysJson, p.isBuiltIn, p.isRemoved, p.updatedAt)
+            },
             routines = db.routineDao().getAll().map { r ->
                 ExportRoutine(
                     r.routine.id, r.routine.name, r.routine.notes, r.routine.createdAt, r.routine.updatedAt,
@@ -97,6 +107,60 @@ class DataManager(
 
     suspend fun writeJson(out: OutputStream) = withContext(Dispatchers.IO) {
         val text = ExportJson.encodeToString(ExportFile.serializer(), buildExport(forZip = false))
+        out.write(text.toByteArray(Charsets.UTF_8))
+        out.flush()
+    }
+
+    /**
+     * Exports custom routines, custom programs, and modified/removed built-in programs (alongside any referenced
+     * custom or modified exercises) without workout logs — ideal for sharing templates across devices.
+     */
+    suspend fun buildTemplatesExport(): ExportFile = withContext(Dispatchers.IO) {
+        val allExercises = db.exerciseDao().getAll()
+        val nameById = allExercises.associate { it.id to it.name }
+        val customRoutines = db.routineDao().getAll().filter { !Programs.isPresetRoutine(it.routine.id) }
+        val programs = db.programDao().getAll()
+
+        val referencedExerciseIds = HashSet<String>()
+        customRoutines.forEach { r -> r.orderedItems.forEach { referencedExerciseIds.add(it.exerciseId) } }
+        programs.forEach { p ->
+            Programs.decodeDays(p.daysJson).forEach { d ->
+                d.exercises.forEach { referencedExerciseIds.add(it.exerciseId) }
+            }
+        }
+
+        ExportFile(
+            exportedAt = System.currentTimeMillis(),
+            appVersion = appVersion,
+            exercises = allExercises
+                .filter { e -> !e.isBuiltIn || e.isModified || e.isArchived || e.demoSpec != null }
+                .map { e ->
+                    ExportExercise(
+                        id = e.id, name = e.name, equipment = e.equipment.name, trackType = e.trackType.name,
+                        primaryMuscles = e.primaryMuscles.map { it.name }, secondaryMuscles = e.secondaryMuscles.map { it.name },
+                        instructions = e.instructions, tips = e.tips, animationKey = e.animationKey,
+                        demoSpec = e.demoSpec,
+                        media = mediaReference(e.mediaUri, forZip = false),
+                        isBuiltIn = e.isBuiltIn, isModified = e.isModified, modifiedFields = e.modifiedFields,
+                        isFavorite = e.isFavorite, isArchived = e.isArchived,
+                    )
+                },
+            programs = programs.map { p ->
+                ExportProgram(p.id, p.name, p.groupName, p.summary, p.daysJson, p.isBuiltIn, p.isRemoved, p.updatedAt)
+            },
+            routines = customRoutines.map { r ->
+                ExportRoutine(
+                    r.routine.id, r.routine.name, r.routine.notes, r.routine.createdAt, r.routine.updatedAt,
+                    r.orderedItems.map {
+                        ExportRoutineItem(it.exerciseId, nameById[it.exerciseId].orEmpty(), it.position, it.targetSets, it.repsMin, it.repsMax, it.restSeconds, it.notes, it.setPlan)
+                    },
+                )
+            },
+        )
+    }
+
+    suspend fun writeTemplatesJson(out: OutputStream) = withContext(Dispatchers.IO) {
+        val text = ExportJson.encodeToString(ExportFile.serializer(), buildTemplatesExport())
         out.write(text.toByteArray(Charsets.UTF_8))
         out.flush()
     }
@@ -150,8 +214,10 @@ class DataManager(
         db.withTransaction {
             db.workoutDao().deleteAllWorkouts()
             db.routineDao().deleteAllRoutines()
+            db.programDao().deleteAll()
             db.exerciseDao().deleteCustom()
         }
+        Programs.setOverrides(emptyList())
         withContext(Dispatchers.IO) { mediaDir.listFiles()?.forEach { it.delete() } }
     }
 
@@ -213,6 +279,29 @@ class DataManager(
         return importJsonText(json ?: throw ImportException("This zip is not an IronLog backup (no $DATA_ENTRY found)."), mode, extracted)
     }
 
+    /** Imports raw text (pasted IronLog JSON, program/routine JSON, Markdown-fenced JSON, or CSV). */
+    suspend fun importText(
+        rawText: String,
+        mode: ImportMode,
+        assumedUnit: WeightUnit,
+    ): ImportReport = withContext(Dispatchers.IO) {
+        val cleaned = stripMarkdownFence(rawText).removePrefix(0xFEFF.toChar().toString())
+        val trimmed = cleaned.trimStart()
+        when {
+            trimmed.startsWith("{") -> importJsonTextOrRoutines(cleaned, mode, emptyMap(), assumedUnit)
+            trimmed.startsWith("[") -> RoutineImporter(db).importText(cleaned, assumedUnit)
+            else -> csvImporter.import(cleaned, assumedUnit)
+        }
+    }
+
+    private fun stripMarkdownFence(text: String): String {
+        val trimmed = text.trim()
+        if (!trimmed.startsWith("```")) return text
+        val lines = trimmed.lines()
+        val endIdx = lines.indexOfLast { it.trim() == "```" }
+        return if (endIdx > 0) lines.subList(1, endIdx).joinToString("\n") else lines.drop(1).joinToString("\n")
+    }
+
     private suspend fun importJsonTextOrRoutines(
         text: String,
         mode: ImportMode,
@@ -220,7 +309,7 @@ class DataManager(
         assumedUnit: WeightUnit,
     ): ImportReport {
         val decoded = runCatching { ExportJson.decodeFromString(ExportFile.serializer(), text) }.getOrNull()
-        if (decoded != null && decoded.format == ExportFile.FORMAT) {
+        if (decoded != null && (decoded.format == ExportFile.FORMAT || decoded.programs.isNotEmpty() || decoded.workouts.isNotEmpty())) {
             return importJsonText(text, mode, media)
         }
         val routines = runCatching { RoutineImporter.parse(text, assumedUnit) }.getOrNull()
@@ -236,7 +325,9 @@ class DataManager(
         } catch (e: Exception) {
             throw ImportException("That file isn't valid IronLog data (${e.message?.take(120)}).")
         }
-        if (file.format != ExportFile.FORMAT) throw ImportException("That file isn't an IronLog export.")
+        if (file.format != ExportFile.FORMAT && file.programs.isEmpty() && file.routines.isEmpty()) {
+            throw ImportException("That file isn't an IronLog export.")
+        }
         if (file.schemaVersion > ExportFile.SCHEMA_VERSION) {
             throw ImportException("This file was created by a newer version of IronLog (schema ${file.schemaVersion}). Update the app and try again.")
         }
@@ -249,27 +340,34 @@ class DataManager(
             val exerciseDao = db.exerciseDao()
             val workoutDao = db.workoutDao()
             val routineDao = db.routineDao()
+            val programDao = db.programDao()
             if (mode == ImportMode.REPLACE) {
-                workoutDao.deleteAllWorkouts(); routineDao.deleteAllRoutines(); exerciseDao.deleteCustom()
+                workoutDao.deleteAllWorkouts(); routineDao.deleteAllRoutines(); programDao.deleteAll(); exerciseDao.deleteCustom()
             }
-            val existingIds = exerciseDao.getAll().mapTo(HashSet()) { it.id }
-            newCustom = file.exercises.count { it.id !in existingIds }
+            val existingById = exerciseDao.getAll().associateBy { it.id }
+            newCustom = file.exercises.count { !it.isBuiltIn && it.id !in existingById }
             val now = System.currentTimeMillis()
             exerciseDao.upsertAll(file.exercises.map { e ->
+                val prev = existingById[e.id]
+                val builtIn = prev?.isBuiltIn ?: e.isBuiltIn
                 ExerciseEntity(
                     id = e.id, name = e.name,
-                    equipment = enumOr(e.equipment, Equipment.OTHER),
-                    trackType = enumOr(e.trackType, TrackType.WEIGHT_REPS),
+                    equipment = enumOr(e.equipment, prev?.equipment ?: Equipment.OTHER),
+                    trackType = enumOr(e.trackType, prev?.trackType ?: TrackType.WEIGHT_REPS),
                     primaryMuscles = e.primaryMuscles.mapNotNull { n -> Muscle.entries.firstOrNull { it.name == n } },
                     secondaryMuscles = e.secondaryMuscles.mapNotNull { n -> Muscle.entries.firstOrNull { it.name == n } },
                     instructions = e.instructions, tips = e.tips, animationKey = e.animationKey,
-                    mediaUri = e.media?.let { m -> if (m.startsWith("http")) m else media[m] },
-                    isBuiltIn = false, isFavorite = e.isFavorite, isArchived = e.isArchived, updatedAt = now,
+                    demoSpec = e.demoSpec,
+                    mediaUri = e.media?.let { m -> if (m.startsWith("http")) m else media[m] } ?: prev?.mediaUri?.takeIf { mode == ImportMode.MERGE },
+                    isBuiltIn = builtIn,
+                    isModified = if (builtIn) e.isModified || (e.modifiedFields.isNotBlank()) else false,
+                    modifiedFields = if (builtIn) e.modifiedFields else "",
+                    isFavorite = e.isFavorite, isArchived = e.isArchived, updatedAt = now,
                 )
             })
             file.favoriteBuiltIns.forEach { exerciseDao.setFavorite(it, true) }
 
-            // Make sure everything the file references exists; recreate lost custom exercises from their names.
+            // Make sure everything referenced by programs, routines, or workouts exists; recreate lost custom exercises from their names.
             val known = exerciseDao.getAll()
             val knownIds = known.mapTo(HashSet()) { it.id }
             val matcher = ExerciseMatcher(known)
@@ -278,11 +376,26 @@ class DataManager(
             fun resolve(id: String, name: String): String = idMap.getOrPut(id) {
                 if (id in knownIds) id
                 else matcher.match(name)?.id ?: run {
-                    placeholders.add(ExerciseEntity(id = id, name = name.ifBlank { "Unknown exercise" }, equipment = Equipment.OTHER, updatedAt = now))
+                    placeholders.add(ExerciseEntity(id = id, name = name.ifBlank { id.replace('_', ' ') }, equipment = Equipment.OTHER, updatedAt = now))
                     knownIds.add(id)
                     recreated++
                     id
                 }
+            }
+
+            val programsToSave = file.programs.map { p ->
+                val days = Programs.decodeDays(p.daysJson)
+                val resolvedDays = days.map { day ->
+                    day.copy(
+                        exercises = day.exercises.map { ex ->
+                            ex.copy(exerciseId = resolve(ex.exerciseId, ex.exerciseId.replace('_', ' ')))
+                        },
+                    )
+                }
+                val resolvedJson = if (resolvedDays.isNotEmpty() || p.daysJson.trim() == "[]") {
+                    Programs.encodeDays(resolvedDays)
+                } else p.daysJson
+                ProgramEntity(p.id, p.name, p.groupName, p.summary, resolvedJson, p.isBuiltIn, p.isRemoved, p.updatedAt)
             }
 
             val routines = file.routines.map { r ->
@@ -299,6 +412,7 @@ class DataManager(
                 )
             }
             if (placeholders.isNotEmpty()) exerciseDao.upsertAll(placeholders)
+            if (programsToSave.isNotEmpty()) programDao.upsertAll(programsToSave)
 
             workoutDao.upsertWorkouts(workouts.map { WorkoutEntity(it.id, it.name, it.startedAt, it.finishedAt ?: it.startedAt, it.notes, it.routineId) })
             workoutDao.upsertEntries(entries)
@@ -309,10 +423,13 @@ class DataManager(
             }
             if (mode == ImportMode.REPLACE && file.settings.isNotEmpty()) settings.restoreSnapshot(file.settings)
         }
+        val activeProgramId = settings.current().activeProgramId
+        Programs.setOverrides(db.programDao().getAll())
+        if (activeProgramId != null) ProgramSync.sync(db, activeProgramId, forceRefresh = true)
         if (recreated > 0) warnings.add("$recreated exercise(s) referenced by the file were missing and were re-created from their names.")
         return ImportReport(
             workouts = file.workouts.size, sets = setCount, exercisesCreated = newCustom + recreated,
-            routines = file.routines.size, warnings = warnings,
+            routines = file.routines.size, programs = file.programs.size, warnings = warnings,
         )
     }
 

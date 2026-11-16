@@ -26,14 +26,23 @@ data class ImportReport(
     val sets: Int = 0,
     val exercisesCreated: Int = 0,
     val routines: Int = 0,
+    val programs: Int = 0,
     val skippedRows: Int = 0,
     val warnings: List<String> = emptyList(),
 ) {
     val summary: String
         get() = buildString {
-            append("$workouts workout${if (workouts == 1) "" else "s"}, $sets set${if (sets == 1) "" else "s"}")
-            if (routines > 0) append(", $routines routine${if (routines == 1) "" else "s"}")
-            if (exercisesCreated > 0) append(", $exercisesCreated new exercise${if (exercisesCreated == 1) "" else "s"}")
+            val parts = ArrayList<String>()
+            if (workouts > 0 || (routines == 0 && programs == 0 && exercisesCreated == 0)) {
+                parts += "$workouts workout${if (workouts == 1) "" else "s"}"
+                parts += "$sets set${if (sets == 1) "" else "s"}"
+            } else if (sets > 0) {
+                parts += "$sets set${if (sets == 1) "" else "s"}"
+            }
+            if (programs > 0) parts += "$programs program${if (programs == 1) "" else "s"}"
+            if (routines > 0) parts += "$routines routine${if (routines == 1) "" else "s"}"
+            if (exercisesCreated > 0) parts += "$exercisesCreated new exercise${if (exercisesCreated == 1) "" else "s"}"
+            append(parts.joinToString(", "))
             if (skippedRows > 0) append(" ($skippedRows rows skipped)")
         }
 }

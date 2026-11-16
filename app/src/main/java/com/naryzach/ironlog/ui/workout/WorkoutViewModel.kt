@@ -98,6 +98,10 @@ class WorkoutViewModel(private val c: AppContainer, val workoutId: String) : Vie
     fun leaveSuperset(entryId: String) = viewModelScope.launch { c.workouts.leaveSuperset(workoutId, entryId) }
     fun moveEntry(entryId: String, delta: Int) = viewModelScope.launch { c.workouts.moveEntry(workoutId, entryId, delta) }
     fun reorderEntries(orderedEntryIds: List<String>) = viewModelScope.launch { c.workouts.reorderEntries(workoutId, orderedEntryIds) }
+    fun setTrainingMax(entryId: String, exerciseId: String, kg: Double, saveAsDefault: Boolean = false) = viewModelScope.launch {
+        val savedToRoutine = c.workouts.updateEntryTrainingMax(entryId, kg, saveAsDefault)
+        if (saveAsDefault && !savedToRoutine && kg > 0.0) c.settings.setTrainingMaxKg(exerciseId, kg)
+    }
     fun addSet(entryId: String) = viewModelScope.launch { c.workouts.addSet(entryId) }
     fun addWarmup(entryId: String) = viewModelScope.launch { c.workouts.addWarmup(entryId) }
     fun updateSet(set: SetEntity) = viewModelScope.launch { c.workouts.updateSet(set) }

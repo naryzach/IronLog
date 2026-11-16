@@ -15,8 +15,10 @@ data class ExportFile(
     val appVersion: String = "",
     val settings: Map<String, String> = emptyMap(),
     val exercises: List<ExportExercise> = emptyList(),
-    /** Built-in exercises the user starred (built-ins themselves are not exported - they ship with the app). */
+    /** Built-in exercises the user starred (kept for backwards compatibility with older exports). */
     val favoriteBuiltIns: List<String> = emptyList(),
+    /** Custom programs and modifications/removals to built-in preset programs. */
+    val programs: List<ExportProgram> = emptyList(),
     val routines: List<ExportRoutine> = emptyList(),
     val workouts: List<ExportWorkout> = emptyList(),
 ) {
@@ -37,10 +39,26 @@ data class ExportExercise(
     val instructions: String = "",
     val tips: String = "",
     val animationKey: String? = null,
+    val demoSpec: String? = null,
     /** Either an http(s) URL, or a file name inside the zip's media/ folder. */
     val media: String? = null,
+    val isBuiltIn: Boolean = false,
+    val isModified: Boolean = false,
+    val modifiedFields: String = "",
     val isFavorite: Boolean = false,
     val isArchived: Boolean = false,
+)
+
+@Serializable
+data class ExportProgram(
+    val id: String,
+    val name: String,
+    val groupName: String = "Custom",
+    val summary: String = "",
+    val daysJson: String = "[]",
+    val isBuiltIn: Boolean = false,
+    val isRemoved: Boolean = false,
+    val updatedAt: Long = 0L,
 )
 
 @Serializable

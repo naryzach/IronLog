@@ -21,11 +21,19 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import com.naryzach.ironlog.data.Muscle
 import com.naryzach.ironlog.ui.theme.extra
 
 /** The looping cartoon demo of an exercise movement. */
 @Composable
-fun ExerciseFigure(anim: FigureAnim, modifier: Modifier = Modifier, loopMillis: Int = (anim.loopSeconds * 1000).toInt()) {
+fun ExerciseFigure(
+    anim: FigureAnim,
+    modifier: Modifier = Modifier,
+    loopMillis: Int = (anim.loopSeconds * 1000).toInt(),
+    primaryMuscles: Collection<Muscle>? = null,
+    secondaryMuscles: Collection<Muscle>? = null,
+    isStretch: Boolean = FigureAnimations.isStretchAnimation(anim.key),
+) {
     val transition = rememberInfiniteTransition(label = "figure")
     val t = transition.animateFloat(
         initialValue = 0f, targetValue = 1f,
@@ -33,10 +41,13 @@ fun ExerciseFigure(anim: FigureAnim, modifier: Modifier = Modifier, loopMillis: 
         label = "figureT",
     )
     val colors = rememberFigureColors()
+    val (primaryParts, secondaryParts) = remember(anim.key, anim.accent, primaryMuscles, secondaryMuscles, isStretch) {
+        FigureRenderer.partsForMuscles(primaryMuscles, secondaryMuscles, anim.accent, isStretch)
+    }
     Canvas(modifier.aspectRatio(1f)) {
         val s = size.width / 100f
         // t is read here, inside the draw phase, so each animation tick only redraws instead of recomposing.
-        for (prim in FigureRenderer.frame(anim, t.value)) drawPrim(prim, s, colors)
+        for (prim in FigureRenderer.frame(anim, t.value, primaryParts, secondaryParts)) drawPrim(prim, s, colors)
     }
 }
 
@@ -50,6 +61,8 @@ internal fun rememberFigureColors(): Map<Role, Color> {
         Role.BODY_FAR to lerp(scheme.onSurface, scheme.surfaceContainerLowest, 0.62f),
         Role.ACCENT to extra.muscleHot,
         Role.ACCENT_FAR to lerp(extra.muscleHot, scheme.surfaceContainerLowest, 0.55f),
+        Role.SECONDARY to extra.muscleWarm,
+        Role.SECONDARY_FAR to lerp(extra.muscleWarm, scheme.surfaceContainerLowest, 0.55f),
         Role.PROP to scheme.secondary,
         Role.PROP_SOFT to scheme.outlineVariant,
         Role.GROUND to scheme.outlineVariant,
@@ -83,10 +96,18 @@ internal fun DrawScope.drawPrim(prim: Prim, s: Float, colors: Map<Role, Color>) 
  * figure and its equipment, so a lying exercise is as legible as a standing one.
  */
 @Composable
-fun ExerciseStill(anim: FigureAnim, modifier: Modifier = Modifier) {
+fun ExerciseStill(
+    anim: FigureAnim,
+    modifier: Modifier = Modifier,
+    primaryMuscles: Collection<Muscle>? = null,
+    secondaryMuscles: Collection<Muscle>? = null,
+    isStretch: Boolean = FigureAnimations.isStretchAnimation(anim.key),
+) {
     val colors = rememberFigureColors()
-    val framed = remember(anim) {
-        val prims = FigureRenderer.frame(anim, FigureRenderer.keyTimes(anim).last()).filter { it.roleOf() != Role.GROUND }
+    val framed = remember(anim, primaryMuscles, secondaryMuscles, isStretch) {
+        val (primaryParts, secondaryParts) = FigureRenderer.partsForMuscles(primaryMuscles, secondaryMuscles, anim.accent, isStretch)
+        val prims = FigureRenderer.frame(anim, FigureRenderer.keyTimes(anim).last(), primaryParts, secondaryParts)
+            .filter { it.roleOf() != Role.GROUND }
         prims to bounds(prims)
     }
     Canvas(modifier.aspectRatio(1f)) {

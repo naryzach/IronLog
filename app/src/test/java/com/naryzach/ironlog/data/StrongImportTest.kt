@@ -1,5 +1,6 @@
 package com.naryzach.ironlog.data
 
+import com.naryzach.ironlog.data.ExerciseLibrary
 import com.naryzach.ironlog.data.SetType
 import com.naryzach.ironlog.data.io.Csv
 import com.naryzach.ironlog.data.io.CsvImporter
@@ -10,6 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /** The shape of a Strong app export: semicolon separated, quoted text, per-row weight unit, "1h 5m" durations. */
 class StrongImportTest {
@@ -119,5 +121,29 @@ class StrongImportTest {
         assertEquals(SetType.NORMAL, p("", "2"))
         assertEquals(SetType.NORMAL, p("normal", "1"))
         assertEquals(SetType.NORMAL, p("", ""))
+    }
+
+    @Test fun fullLibraryMatcherDoesNotConfusePlainLiftsWithBandOrChainVariants() {
+        val libText = listOf("src/main/assets/exercise_library.json", "app/src/main/assets/exercise_library.json")
+            .map(::File)
+            .first { it.exists() }
+            .readText()
+        // Reverse order to prove matching never depends on SQLite row order!
+        val fullCatalog = (ExerciseSeed.all + ExerciseLibrary.parse(libText)).reversed()
+        val m = ExerciseMatcher(fullCatalog)
+
+        assertEquals("barbell_back_squat", m.match("Squat (Barbell)")?.id)
+        assertEquals("barbell_back_squat", m.match("Squat")?.id)
+        assertEquals("barbell_bench_press", m.match("Bench Press (Barbell)")?.id)
+        assertEquals("barbell_bench_press", m.match("Bench Press")?.id)
+        assertEquals("conventional_deadlift", m.match("Deadlift (Barbell)")?.id)
+        assertEquals("conventional_deadlift", m.match("Deadlift")?.id)
+        assertEquals("x_sumo_deadlift", m.match("Sumo Deadlift (Barbell)")?.id)
+        assertEquals("x_sumo_deadlift", m.match("Sumo Deadlift")?.id)
+        assertEquals("x_box_squat", m.match("Box Squat")?.id)
+        assertEquals("pull_up", m.match("Pull Up")?.id)
+        assertEquals("pull_up", m.match("Pull Up (Assisted)")?.id)
+        assertEquals("band_chest_fly", m.match("Chest Fly (Band)")?.id)
+        assertEquals("x_squat_with_bands", m.match("Squat with Bands")?.id)
     }
 }

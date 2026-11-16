@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -50,7 +51,8 @@ import com.naryzach.ironlog.data.equipmentLabel
 import com.naryzach.ironlog.ui.components.EmptyState
 import com.naryzach.ironlog.ui.components.ExerciseRow
 
-private val FAVORITES = "favorites"
+private const val FAVORITES = "favorites"
+private const val MOST_USED = "most_used"
 
 private fun splitWords(text: String): List<String> = text.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
 
@@ -64,34 +66,51 @@ fun ExerciseBrowser(
     exercises: List<ExerciseEntity>,
     modifier: Modifier = Modifier,
     recentExercises: List<ExerciseEntity> = emptyList(),
+    workoutCounts: Map<String, Int> = emptyMap(),
     selected: Set<String>? = null,
     onClick: (ExerciseEntity) -> Unit,
     onLongClick: ((ExerciseEntity) -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(bottom = 88.dp),
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    var filter by rememberSaveable { mutableStateOf<String?>(null) } // MuscleGroup name or FAVORITES
+    var filter by rememberSaveable { mutableStateOf<String?>(null) } // MuscleGroup name, FAVORITES, or MOST_USED
     var equipment by rememberSaveable { mutableStateOf<String?>(null) }
     var showArchived by rememberSaveable { mutableStateOf(false) }
     var equipmentMenu by remember { mutableStateOf(false) }
 
-    val filtered = remember(exercises, query, filter, equipment, showArchived) {
+    val filtered = remember(exercises, workoutCounts, query, filter, equipment, showArchived) {
         // every word typed has to start a word of the name, equipment or muscles, so "dumbbell bench" finds
         // "Bench Press · Dumbbell" and "row" does not find "Throw"
         val words = splitWords(query)
-        exercises.filter { e ->
+        val matches = exercises.filter { e ->
             val tokens = splitWords((listOf(e.name, e.displayName, e.equipmentLabel, e.equipment.label) +
                 (e.primaryMuscles + e.secondaryMuscles).map { it.label }).joinToString(" "))
+            val count = workoutCounts[e.id] ?: 0
             (showArchived || !e.isArchived) &&
                 words.all { w -> tokens.any { it.startsWith(w) } } &&
-                (filter == null || (filter == FAVORITES && e.isFavorite) ||
+                (filter == null ||
+                    (filter == FAVORITES && e.isFavorite) ||
+                    (filter == MOST_USED && count > 0) ||
                     e.primaryMuscles.any { it.group.name == filter }) &&
                 (equipment == null || e.equipment.name == equipment)
-        }.sortedWith(compareByDescending<ExerciseEntity> { it.isFavorite }.thenBy { it.displayName.lowercase() }.thenBy { it.equipmentLabel })
+        }
+        if (filter == MOST_USED) {
+            matches.sortedWith(
+                compareByDescending<ExerciseEntity> { workoutCounts[it.id] ?: 0 }
+                    .thenByDescending { it.isFavorite }
+                    .thenBy { it.displayName.lowercase() },
+            )
+        } else {
+            matches.sortedWith(
+                compareByDescending<ExerciseEntity> { it.isFavorite }
+                    .thenBy { it.displayName.lowercase() }
+                    .thenBy { it.equipmentLabel },
+            )
+        }
     }
 
-    val matchingRecent = remember(recentExercises, query, filter, equipment, showArchived) {
-        if (query.isNotEmpty() || recentExercises.isEmpty()) emptyList()
+    val matchingRecent = remember(recentExercises, workoutCounts, query, filter, equipment, showArchived) {
+        if (query.isNotEmpty() || recentExercises.isEmpty() || filter == MOST_USED) emptyList()
         else {
             recentExercises.filter { e ->
                 (showArchived || !e.isArchived) &&
@@ -119,8 +138,18 @@ fun ExerciseBrowser(
             item {
                 FilterChip(
                     selected = filter == FAVORITES, onClick = { filter = if (filter == FAVORITES) null else FAVORITES },
-                    label = { Text("Favourites") }, leadingIcon = { Icon(Icons.Filled.Star, null, Modifier.padding(0.dp)) },
+                    label = { Text("Favourites", maxLines = 1, softWrap = false) }, leadingIcon = { Icon(Icons.Filled.Star, null, Modifier.padding(0.dp)) },
                 )
+            }
+            if (workoutCounts.isNotEmpty()) {
+                item {
+                    FilterChip(
+                        selected = filter == MOST_USED,
+                        onClick = { filter = if (filter == MOST_USED) null else MOST_USED },
+                        label = { Text("Most used", maxLines = 1, softWrap = false) },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.TrendingUp, null, Modifier.size(18.dp)) },
+                    )
+                }
             }
             items(MuscleGroup.entries) { g ->
                 FilterChip(selected = filter == g.name, onClick = { filter = if (filter == g.name) null else g.name }, label = { Text(g.label) })
@@ -167,6 +196,8 @@ fun ExerciseBrowser(
                                 { Checkbox(checked = ex.id in selected, onCheckedChange = { onClick(ex) }) }
                             } else null,
                             trailing = {
+                                val count = workoutCounts[ex.id] ?: 0
+                                val labelText = if (count > 0) "Recent · ${count}×" else "Recent"
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = MaterialTheme.colorScheme.primaryContainer,
@@ -183,10 +214,12 @@ fun ExerciseBrowser(
                                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                         )
                                         Text(
-                                            "Recent",
+                                            labelText,
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            maxLines = 1,
+                                            softWrap = false,
                                         )
                                     }
                                 }
@@ -205,6 +238,7 @@ fun ExerciseBrowser(
                     }
                 }
                 items(filtered, key = { it.id }) { ex ->
+                    val count = workoutCounts[ex.id] ?: 0
                     ExerciseRow(
                         exercise = ex,
                         onClick = { onClick(ex) },
@@ -213,9 +247,28 @@ fun ExerciseBrowser(
                         leading = if (selected != null) {
                             { Checkbox(checked = ex.id in selected, onCheckedChange = { onClick(ex) }) }
                         } else null,
-                        trailing = if (ex.isArchived) {
-                            { Text("archived", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline) }
-                        } else null,
+                        trailing = when {
+                            ex.isArchived -> ({
+                                Text("archived", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                            })
+                            count > 0 -> ({
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                ) {
+                                    Text(
+                                        "${count}×",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            })
+                            else -> null
+                        },
                     )
                     HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 }

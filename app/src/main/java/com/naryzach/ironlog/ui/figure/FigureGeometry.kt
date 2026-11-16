@@ -22,9 +22,9 @@ data class Pt(val x: Float, val y: Float) {
 
 enum class FigureView { SIDE, FRONT }
 
-enum class Part { TORSO_UPPER, TORSO_LOWER, UPPER_ARM, FOREARM, THIGH, SHIN }
+enum class Part { TORSO_UPPER, TORSO_LOWER, SHOULDER, PELVIS, UPPER_ARM, FOREARM, THIGH, SHIN }
 
-enum class Role { BODY, BODY_FAR, ACCENT, ACCENT_FAR, PROP, PROP_SOFT, GROUND }
+enum class Role { BODY, BODY_FAR, ACCENT, ACCENT_FAR, SECONDARY, SECONDARY_FAR, PROP, PROP_SOFT, GROUND }
 
 /** Drawing primitives in a 100 x 100 box. */
 sealed interface Prim {

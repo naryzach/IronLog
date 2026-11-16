@@ -64,7 +64,7 @@ fun SettingsScreen(
             NavRow(
                 Icons.Filled.AutoAwesome,
                 "Preset programs",
-                settings.activeProgram?.let { "${it.fullLabel} · Active" }
+                settings.activeProgramInfo?.let { "${it.fullLabel} · Active" }
                     ?: "None active · GZCLP, 5/3/1, StrongLifts, Madcow & more",
                 onPrograms,
             )

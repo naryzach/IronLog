@@ -222,6 +222,11 @@ class SettingsRepository(private val context: Context) {
         if (kg > 0.0) current[exerciseId] = kg else current.remove(exerciseId)
         prefs[K.trainingMaxes] = encodeTrainingMaxes(current)
     }
+    suspend fun setProgramOneRmKg(exerciseId: String, kg: Double) = store.edit { prefs ->
+        val current = prefs[K.programOneRmKg]?.let(::decodeTrainingMaxes).orEmpty().toMutableMap()
+        if (kg > 0.0) current[exerciseId] = kg else current.remove(exerciseId)
+        prefs[K.programOneRmKg] = encodeTrainingMaxes(current)
+    }
     suspend fun setAllTrainingMaxesKg(maxes: Map<String, Double>) = store.edit {
         it[K.trainingMaxes] = encodeTrainingMaxes(maxes.filterValues { v -> v > 0.0 })
     }

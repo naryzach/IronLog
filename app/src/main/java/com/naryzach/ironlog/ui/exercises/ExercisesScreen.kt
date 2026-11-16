@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Button
@@ -64,7 +65,9 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExercisesScreen(onBack: () -> Unit, onOpen: (String) -> Unit, onCreate: () -> Unit) {
-    val exercises by container().exercises.exercises.collectAsState(initial = emptyList())
+    val c = container()
+    val exercises by c.exercises.exercises.collectAsState(initial = emptyList())
+    val workoutCounts by c.workouts.exerciseWorkoutCounts.collectAsState(initial = emptyMap())
     Scaffold(
         topBar = {
             TopAppBar(
@@ -77,7 +80,7 @@ fun ExercisesScreen(onBack: () -> Unit, onOpen: (String) -> Unit, onCreate: () -
         },
     ) { padding ->
         Column(Modifier.padding(padding)) {
-            ExerciseBrowser(exercises = exercises, onClick = { onOpen(it.id) })
+            ExerciseBrowser(exercises = exercises, workoutCounts = workoutCounts, onClick = { onOpen(it.id) })
         }
     }
 }
@@ -121,7 +124,11 @@ fun ExerciseDetailScreen(
                     Box {
                         IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
                         DropdownMenu(menu, { menu = false }) {
-                            if (ex.isArchived) DropdownMenuItem(text = { Text("Restore exercise") }, onClick = { menu = false; scope.launch { c.exercises.restore(ex.id) } })
+                            if (ex.isArchived) DropdownMenuItem(
+                                text = { Text("Restore exercise") },
+                                leadingIcon = { Icon(Icons.Filled.Restore, null) },
+                                onClick = { menu = false; scope.launch { c.exercises.restore(ex.id) } },
+                            )
                             else DropdownMenuItem(
                                 text = { Text(if (ex.isBuiltIn) "Hide exercise" else "Delete exercise") },
                                 leadingIcon = { Icon(Icons.Filled.Delete, null) },

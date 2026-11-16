@@ -87,6 +87,7 @@ fun DataScreen(onBack: () -> Unit) {
     }
 
     val exportJson = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { export(it, "data as JSON") { out -> c.dataManager.writeJson(out) } }
+    val exportTemplates = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { export(it, "routines & programs") { out -> c.dataManager.writeTemplatesJson(out) } }
     val exportZip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { export(it, "full backup") { out -> c.dataManager.writeBackupZip(out) } }
     val exportCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { export(it, "workout log as CSV") { out -> c.dataManager.writeCsv(out, settings.unit) } }
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { pendingImport = it }
@@ -103,11 +104,14 @@ fun DataScreen(onBack: () -> Unit) {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
 
             Text("Export", style = MaterialTheme.typography.titleMedium)
-            ExportCard("Full backup (.zip)", "Everything - workouts, routines, custom exercises, your GIFs/videos and settings. Best for moving to a new phone.") {
+            ExportCard("Full backup (.zip)", "Everything - workouts, routines, custom & modified programs, custom exercises, your GIFs/videos and settings. Best for moving to a new phone.") {
                 exportZip.launch("ironlog-backup-$today.zip")
             }
-            ExportCard("Data as JSON", "Workouts, routines and custom exercises in an open, readable format (no media files).") {
+            ExportCard("Data as JSON", "Workouts, routines, custom & modified programs, and custom exercises in an open, readable format (no media files).") {
                 exportJson.launch("ironlog-data-$today.json")
+            }
+            ExportCard("Routines & programs (.json)", "Custom routines, custom programs, and modified stock programs — share or move templates without workout logs.") {
+                exportTemplates.launch("ironlog-templates-$today.json")
             }
             ExportCard("Workout log as CSV", "One row per set, in ${settings.unit.label}. Opens in Excel / Google Sheets and works for analysis in other tools.") {
                 exportCsv.launch("ironlog-workouts-$today.csv")
@@ -115,7 +119,7 @@ fun DataScreen(onBack: () -> Unit) {
 
             SectionTitle("Import")
             Text(
-                "Load a JSON file, a full-backup .zip, or a CSV workout log - including exports from other tracking apps (columns for date, exercise, weight and reps are detected automatically).",
+                "Load a JSON export, a routines & programs file, a full-backup .zip, or a CSV workout log - including exports from other tracking apps.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Button(onClick = { importPicker.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth()) {
@@ -123,7 +127,7 @@ fun DataScreen(onBack: () -> Unit) {
             }
             OutlinedButton(onClick = { showPasteRoutines = true }, Modifier.fillMaxWidth()) {
                 Icon(Icons.Filled.ContentPaste, null)
-                Text("Paste routine JSON (from Claude / screenshots)", Modifier.padding(start = 8.dp))
+                Text("Paste routine / program JSON", Modifier.padding(start = 8.dp))
             }
             OutlinedButton(
                 onClick = {
@@ -179,12 +183,10 @@ fun DataScreen(onBack: () -> Unit) {
                 scope.launch {
                     busy = true
                     message = try {
-                        val report = c.routineImporter.importText(raw, unit)
-                        val detail = "${report.routines} routine${if (report.routines == 1) "" else "s"} imported (${report.sets} sets" +
-                            (if (report.exercisesCreated > 0) ", ${report.exercisesCreated} new exercises" else "") + ")."
-                        "Routines imported" to detail
+                        val report = c.dataManager.importText(raw, ImportMode.MERGE, unit)
+                        "Import complete" to (report.summary + report.warnings.joinToString("") { "\n\n$it" })
                     } catch (e: Exception) {
-                        "Routine import failed" to (e.message ?: "Unknown error")
+                        "Import failed" to (e.message ?: "Unknown error")
                     }
                     busy = false
                 }
@@ -233,7 +235,7 @@ private fun ImportDialog(defaultUnit: WeightUnit, onDismiss: () -> Unit, onImpor
                 OptionRow(unit == WeightUnit.KG, "Kilograms") { unit = WeightUnit.KG }
                 OptionRow(unit == WeightUnit.LB, "Pounds") { unit = WeightUnit.LB }
                 if (mode == ImportMode.REPLACE) Text(
-                    "Replace deletes your current workouts, routines and custom exercises first.",
+                    "Replace deletes your current workouts, routines, custom/modified programs and custom exercises first.",
                     color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp),
                 )
             }
@@ -262,18 +264,18 @@ private fun PasteRoutinesDialog(
     val clipboard = LocalClipboardManager.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Paste routine JSON") },
+        title = { Text("Paste routine / program JSON") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Paste JSON produced from your routine screenshots (supports single routine, arrays, or {\"routines\": [...]}).",
+                    "Paste JSON from an exported Routines & Programs file or Claude routine screenshots (supports routines, programs, arrays, or {\"routines\": [...]}).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
-                    label = { Text("Routine JSON") },
+                    label = { Text("Routine or program JSON") },
                     minLines = 5,
                     maxLines = 9,
                     modifier = Modifier.fillMaxWidth(),

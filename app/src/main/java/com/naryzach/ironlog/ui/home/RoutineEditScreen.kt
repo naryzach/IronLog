@@ -1,4 +1,4 @@
-package com.naryzach.ironlog.ui.home
+﻿package com.naryzach.ironlog.ui.home
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -31,6 +33,9 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.ViewHeadline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -44,6 +49,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -79,6 +85,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.naryzach.ironlog.AppContainer
+import com.naryzach.ironlog.data.Equipment
 import com.naryzach.ironlog.data.SetType
 import com.naryzach.ironlog.data.WeightUnit
 import com.naryzach.ironlog.data.db.ExerciseEntity
@@ -89,18 +96,26 @@ import com.naryzach.ironlog.data.repo.RoutineDraftItem
 import com.naryzach.ironlog.data.repo.toDetailed
 import com.naryzach.ironlog.data.repo.toSimple
 import com.naryzach.ironlog.data.settings.AppSettings
+import com.naryzach.ironlog.domain.OneRepMax
+import com.naryzach.ironlog.domain.PercentBase
 import com.naryzach.ironlog.domain.PlannedSet
+import com.naryzach.ironlog.domain.SetStructure
 import com.naryzach.ironlog.ui.components.AppCard
 import com.naryzach.ironlog.ui.components.CenteredProgress
+import com.naryzach.ironlog.ui.components.ExercisePercentRefs
+import com.naryzach.ironlog.ui.components.SetPlanDetailedEditor
 import com.naryzach.ironlog.ui.components.appViewModel
+import com.naryzach.ironlog.ui.components.computeExercisePercentRefs
 import com.naryzach.ironlog.ui.components.container
 import com.naryzach.ironlog.ui.exercises.ExercisePickerDialog
 import com.naryzach.ironlog.ui.workout.CompactField
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 class RoutineEditViewModel(private val c: AppContainer, private val routineId: String?) : ViewModel() {
     var name by mutableStateOf("")
@@ -110,6 +125,11 @@ class RoutineEditViewModel(private val c: AppContainer, private val routineId: S
 
     val exercises: StateFlow<Map<String, ExerciseEntity>> =
         c.exercises.exercises.map { l -> l.associateBy { it.id } }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    val percentRefsKg: StateFlow<Map<String, ExercisePercentRefs>> =
+        combine(c.workouts.setRecords, c.settings.settings) { records, settings ->
+            computeExercisePercentRefs(records, settings)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     private var notes = ""
 
@@ -144,6 +164,10 @@ class RoutineEditViewModel(private val c: AppContainer, private val routineId: S
     /** Puts every exercise of the routine into detailed (every set spelled out) or simple (sets and reps) mode. */
     fun setAllDetailed(detailed: Boolean) { items = items.map { if (detailed) it.toDetailed() else it.toSimple() } }
 
+    fun setFallbackOneRmKg(exerciseId: String, kg: Double) {
+        viewModelScope.launch { c.settings.setProgramOneRmKg(exerciseId, kg) }
+    }
+
     fun save(onDone: (String) -> Unit) {
         if (saving) return
         saving = true
@@ -156,6 +180,7 @@ class RoutineEditViewModel(private val c: AppContainer, private val routineId: S
 fun RoutineEditScreen(routineId: String?, onBack: () -> Unit, onCreateExercise: () -> Unit) {
     val vm = appViewModel(key = "routine-${routineId ?: "new"}") { RoutineEditViewModel(it, routineId) }
     val exercises by vm.exercises.collectAsStateWithLifecycle()
+    val percentRefsKg by vm.percentRefsKg.collectAsStateWithLifecycle()
     val settings by container().settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
     var picker by remember { mutableStateOf(false) }
     var replacingIndex by remember { mutableStateOf<Int?>(null) }
@@ -259,8 +284,16 @@ fun RoutineEditScreen(routineId: String?, onBack: () -> Unit, onCreateExercise: 
                     Box {
                         IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
                         DropdownMenu(menu, { menu = false }) {
-                            DropdownMenuItem(text = { Text("Every exercise: detailed") }, onClick = { menu = false; vm.setAllDetailed(true) })
-                            DropdownMenuItem(text = { Text("Every exercise: simple") }, onClick = { menu = false; vm.setAllDetailed(false) })
+                            DropdownMenuItem(
+                                text = { Text("Every exercise: detailed") },
+                                leadingIcon = { Icon(Icons.Filled.Tune, null) },
+                                onClick = { menu = false; vm.setAllDetailed(true) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Every exercise: simple") },
+                                leadingIcon = { Icon(Icons.Filled.ViewHeadline, null) },
+                                onClick = { menu = false; vm.setAllDetailed(false) },
+                            )
                         }
                     }
                 },
@@ -294,7 +327,7 @@ fun RoutineEditScreen(routineId: String?, onBack: () -> Unit, onCreateExercise: 
                 ) {
                     if (draggingUid != null) {
                         Text(
-                            "Reordering routine · drag up or down and release",
+                            "Reordering routine Â· drag up or down and release",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold,
@@ -317,8 +350,11 @@ fun RoutineEditScreen(routineId: String?, onBack: () -> Unit, onCreateExercise: 
                                 index = index,
                                 name = ex?.displayName ?: "Unknown exercise",
                                 equipment = ex?.equipmentLabel,
+                                equipmentType = ex?.equipment,
                                 item = item,
-                                unit = settings.unit,
+                                settings = settings,
+                                autoRefs = percentRefsKg[item.exerciseId] ?: ExercisePercentRefs(),
+                                onSetFallbackOneRm = { kg -> vm.setFallbackOneRmKg(item.exerciseId, kg) },
                                 canUp = index > 0,
                                 canDown = index < vm.items.lastIndex,
                                 isReordering = isReordering,
@@ -388,8 +424,11 @@ private fun RoutineItemCard(
     index: Int,
     name: String,
     equipment: String?,
+    equipmentType: Equipment?,
     item: RoutineDraftItem,
-    unit: WeightUnit,
+    settings: AppSettings,
+    autoRefs: ExercisePercentRefs,
+    onSetFallbackOneRm: (Double) -> Unit,
     canUp: Boolean,
     canDown: Boolean,
     isReordering: Boolean,
@@ -461,7 +500,7 @@ private fun RoutineItemCard(
                     if (equipment != null) {
                         val setCount = item.plan?.size ?: item.targetSets
                         Text(
-                            text = if (isReordering) "$equipment · $setCount set${if (setCount == 1) "" else "s"}" else equipment,
+                            text = if (isReordering) "$equipment Â· $setCount set${if (setCount == 1) "" else "s"}" else equipment,
                             style = MaterialTheme.typography.labelMedium,
                             color = muted,
                         )
@@ -484,8 +523,8 @@ private fun RoutineItemCard(
 
             if (!isReordering) {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    SegmentedButton(!detailed, { onChange(item.toSimple()) }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Simple") }
-                    SegmentedButton(detailed, { onChange(item.toDetailed()) }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Detailed") }
+                    SegmentedButton(!detailed, { onChange(item.toSimple()) }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Simple", maxLines = 1, softWrap = false) }
+                    SegmentedButton(detailed, { onChange(item.toDetailed()) }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Detailed", maxLines = 1, softWrap = false) }
                 }
                 Text(
                     if (detailed) "Every set spelled out. Leave a weight or reps empty to use what you did last time."
@@ -494,7 +533,16 @@ private fun RoutineItemCard(
                 )
 
                 if (item.plan != null) {
-                    DetailedSets(item.plan, unit) { onChange(item.copy(plan = it)) }
+                    SetPlanDetailedEditor(
+                        itemUid = item.uid,
+                        exerciseName = name,
+                        plan = item.plan,
+                        equipment = equipmentType,
+                        settings = settings,
+                        autoRefs = autoRefs,
+                        onSetFallbackOneRm = onSetFallbackOneRm,
+                        onChange = { onChange(item.copy(plan = it)) },
+                    )
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Sets", Modifier.width(52.dp), color = muted)
@@ -529,103 +577,6 @@ private fun RoutineItemCard(
                     Text("seconds", color = muted)
                 }
             }
-        }
-    }
-}
-
-/** The sets of a detailed exercise: warm-ups, working sets, drop sets and failure sets, each with an optional weight and reps. */
-@Composable
-private fun DetailedSets(plan: List<PlannedSet>, unit: WeightUnit, onChange: (List<PlannedSet>) -> Unit) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val label = MaterialTheme.typography.labelSmall
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("SET", Modifier.width(48.dp), style = label, color = muted, textAlign = TextAlign.Center)
-            Text(unit.label.uppercase(), Modifier.weight(1f), style = label, color = muted, textAlign = TextAlign.Center)
-            Text("REPS", Modifier.weight(1f), style = label, color = muted, textAlign = TextAlign.Center)
-            Spacer(Modifier.width(40.dp))
-        }
-        var working = 0
-        plan.forEachIndexed { i, set ->
-            if (set.type != SetType.WARMUP) working++
-            PlannedSetRow(
-                index = i, number = working, set = set, unit = unit, planSize = plan.size,
-                onChange = { updated -> onChange(plan.toMutableList().also { it[i] = updated }) },
-                onDelete = { onChange(plan.toMutableList().also { it.removeAt(i) }) },
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton({
-                // a new warm-up goes after the warm-ups that are already there
-                val at = plan.takeWhile { it.type == SetType.WARMUP }.size
-                onChange(plan.toMutableList().also { it.add(at, PlannedSet(SetType.WARMUP)) })
-            }) { Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Text("Warm-up", Modifier.padding(start = 4.dp)) }
-            TextButton({
-                val last = plan.lastOrNull { it.type != SetType.WARMUP }
-                onChange(plan + PlannedSet(SetType.NORMAL, last?.weightKg, last?.reps))
-            }) { Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Text("Set", Modifier.padding(start = 4.dp)) }
-        }
-    }
-}
-
-@Composable
-private fun PlannedSetRow(
-    index: Int,
-    number: Int,
-    set: PlannedSet,
-    unit: WeightUnit,
-    planSize: Int,
-    onChange: (PlannedSet) -> Unit,
-    onDelete: () -> Unit,
-) {
-    var menu by remember { mutableStateOf(false) }
-    // typed text is kept locally so "8." or an emptied box isn't fought by the model; rows that come and go reset it
-    var weight by remember(index, planSize, unit) { mutableStateOf(set.weightKg?.let { formatWeight(unit.fromKg(it)) } ?: "") }
-    var reps by remember(index, planSize) { mutableStateOf(set.reps?.toString() ?: "") }
-    val typeColor = when (set.type) {
-        SetType.WARMUP -> MaterialTheme.colorScheme.tertiary
-        SetType.DROP -> MaterialTheme.colorScheme.secondary
-        SetType.FAILURE -> MaterialTheme.colorScheme.error
-        SetType.NORMAL -> MaterialTheme.colorScheme.onSurface
-    }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(48.dp)) {
-            Box(
-                Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(10.dp))
-                    .then(Modifier.clickable { menu = true }),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(if (set.type == SetType.NORMAL) "$number" else set.type.short, fontWeight = FontWeight.Bold, color = typeColor)
-            }
-            DropdownMenu(menu, { menu = false }) {
-                SetType.entries.forEach { t ->
-                    DropdownMenuItem(
-                        text = { Text(t.label) },
-                        onClick = { menu = false; onChange(set.copy(type = t)) },
-                        trailingIcon = if (t == set.type) ({ Icon(Icons.Filled.Check, null) }) else null,
-                    )
-                }
-            }
-        }
-        CompactField(
-            weight,
-            { raw ->
-                weight = raw.filter { it.isDigit() || it == '.' || it == ',' }
-                val kg = weight.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }?.let { unit.toKg(it) }
-                onChange(set.copy(weightKg = kg))
-            },
-            Modifier.weight(1f), placeholder = "last", keyboardType = KeyboardType.Decimal,
-        )
-        CompactField(
-            reps,
-            { raw ->
-                reps = raw.filter { it.isDigit() }.take(3)
-                onChange(set.copy(reps = reps.toIntOrNull()?.takeIf { it > 0 }))
-            },
-            Modifier.weight(1f), placeholder = "last", keyboardType = KeyboardType.Number,
-        )
-        IconButton(onDelete, Modifier.size(40.dp), enabled = planSize > 1) {
-            Icon(Icons.Filled.Close, "Remove this set", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

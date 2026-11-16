@@ -20,7 +20,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -53,10 +56,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.naryzach.ironlog.AppContainer
 import com.naryzach.ironlog.IronLogApp
+import com.naryzach.ironlog.data.SetType
 import com.naryzach.ironlog.data.WeightUnit
 import com.naryzach.ironlog.data.db.ExerciseEntity
 import com.naryzach.ironlog.data.displayName
 import com.naryzach.ironlog.data.equipmentLabel
+import com.naryzach.ironlog.ui.figure.DemoBuilder
 import com.naryzach.ironlog.ui.figure.ExerciseStill
 import com.naryzach.ironlog.ui.figure.FigureAnimations
 import com.naryzach.ironlog.data.formatDuration
@@ -262,12 +267,25 @@ fun ExerciseEntity.muscleSummary(max: Int = 3): String =
 /** The movement of an exercise as a small still picture, so two versions of the same name can be told apart at a glance. */
 @Composable
 fun ExerciseThumb(exercise: ExerciseEntity, modifier: Modifier = Modifier, size: Dp = 52.dp) {
-    val anim = remember(exercise.animationKey) { FigureAnimations.get(exercise.animationKey) }
+    val anim = remember(exercise.animationKey, exercise.demoSpec) {
+        DemoBuilder.resolveAnims(exercise).firstOrNull() ?: FigureAnimations.get(exercise.animationKey)
+    }
+    val isStretch = remember(exercise.id, exercise.name, exercise.animationKey) {
+        exercise.id == "stretching" ||
+            "stretch" in exercise.name.lowercase() ||
+            FigureAnimations.isStretchAnimation(exercise.animationKey)
+    }
     Box(
         modifier.size(size).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
         contentAlignment = Alignment.Center,
     ) {
-        if (anim != null) ExerciseStill(anim, Modifier.fillMaxSize().padding(2.dp))
+        if (anim != null) ExerciseStill(
+            anim = anim,
+            modifier = Modifier.fillMaxSize().padding(2.dp),
+            primaryMuscles = exercise.primaryMuscles,
+            secondaryMuscles = exercise.secondaryMuscles,
+            isStretch = isStretch,
+        )
         else Icon(Icons.Filled.FitnessCenter, null, Modifier.size(size / 2.4f), tint = MaterialTheme.colorScheme.outline)
     }
 }
@@ -309,4 +327,16 @@ fun CenteredProgress() {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         androidx.compose.material3.CircularProgressIndicator()
     }
+}
+
+/** Shared leading icon for [SetType] dropdown menu items so set-type pickers stay visually consistent. */
+@Composable
+fun SetTypeMenuItemIcon(type: SetType) {
+    val (icon, tint) = when (type) {
+        SetType.WARMUP -> Icons.Filled.LocalFireDepartment to MaterialTheme.colorScheme.tertiary
+        SetType.NORMAL -> Icons.Filled.FitnessCenter to MaterialTheme.colorScheme.onSurface
+        SetType.DROP -> Icons.Filled.ArrowDownward to MaterialTheme.colorScheme.secondary
+        SetType.FAILURE -> Icons.Filled.Bolt to MaterialTheme.colorScheme.error
+    }
+    Icon(icon, null, tint = tint)
 }

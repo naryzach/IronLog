@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Scale
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.LocalTextStyle
@@ -85,6 +87,7 @@ fun FocusView(
     onAddWarmup: (String) -> Unit = {},
     onReplace: (String) -> Unit = {},
     onPlates: (entryId: String, setId: String) -> Unit,
+    onEditTrainingMax: (String) -> Unit = {},
     onOpenExercise: (String) -> Unit = {},
     onAddExercise: () -> Unit = {},
     onOneRmCalculator: () -> Unit = {},
@@ -203,14 +206,32 @@ fun FocusView(
             ) {
                 Text(exercise?.displayName ?: "Exercise", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.primary)
                 if (exercise != null) Text(exercise.equipmentLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    
+                current.entry.trainingMaxKg?.let { tmKg ->
+                    val tmText = if (tmKg > 0.0) "TM: ${formatWeight(settings.unit.fromKg(tmKg))} ${settings.unit.label}" else "Set Training Max"
+                    Surface(
+                        onClick = { onEditTrainingMax(current.entry.id) },
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier.padding(top = 4.dp),
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(Icons.Filled.Tune, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                            Text(tmText, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        }
+                    }
+                }
+
             }
 
             if (current.entry.notes.isNotBlank()) Text(
                 current.entry.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, modifier = Modifier.padding(vertical = 2.dp),
             )
-            val setTypeLabel = when (set.type) {
+            val baseTypeLabel = when (set.type) {
                 SetType.WARMUP -> {
                     val wIdx = ordered.take(setIndex + 1).count { it.type == SetType.WARMUP }
                     val wTotal = ordered.count { it.type == SetType.WARMUP }
@@ -223,6 +244,11 @@ fun FocusView(
                     val totalWork = ordered.count { it.type != SetType.WARMUP }
                     "Set $workIdx of $totalWork"
                 }
+            }
+            val setTypeLabel = when {
+                set.isTrainingWeight -> "Training Weight · $baseTypeLabel"
+                set.trainingWeightPercent != null -> "$baseTypeLabel · ${formatWeight(set.trainingWeightPercent)}% TW"
+                else -> baseTypeLabel
             }
             Text(
                 setTypeLabel,

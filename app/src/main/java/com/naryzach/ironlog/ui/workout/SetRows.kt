@@ -58,6 +58,7 @@ import com.naryzach.ironlog.data.db.SetEntity
 import com.naryzach.ironlog.data.formatWeight
 import com.naryzach.ironlog.domain.OneRepMax
 import com.naryzach.ironlog.domain.SetFill
+import com.naryzach.ironlog.ui.components.SetTypeMenuItemIcon
 import com.naryzach.ironlog.ui.components.FitText
 import kotlin.math.abs
 
@@ -191,19 +192,28 @@ fun SetRow(
                 SetType.FAILURE -> MaterialTheme.colorScheme.error
                 SetType.NORMAL -> MaterialTheme.colorScheme.onSurface
             }
+            val badgeBg = if (set.isTrainingWeight) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface.copy(alpha = 0f)
+            val badgeColor = if (set.isTrainingWeight) MaterialTheme.colorScheme.onPrimaryContainer else typeColor
             Box(
-                Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).clickable { menu = true },
+                Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(badgeBg).clickable { menu = true },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    if (set.type == SetType.NORMAL) "$index" else set.type.short,
-                    fontWeight = FontWeight.Bold, color = typeColor,
+                    when {
+                        set.isTrainingWeight -> "TW"
+                        set.type == SetType.NORMAL -> "$index"
+                        else -> set.type.short
+                    },
+                    fontWeight = FontWeight.Bold,
+                    color = badgeColor,
+                    style = if (set.isTrainingWeight) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyLarge,
                 )
             }
             DropdownMenu(menu, { menu = false }) {
                 SetType.entries.forEach { t ->
                     DropdownMenuItem(
                         text = { Text(t.label) },
+                        leadingIcon = { SetTypeMenuItemIcon(t) },
                         onClick = { menu = false; onChange(set.copy(type = t)) },
                         trailingIcon = if (t == set.type) ({ Icon(Icons.Filled.Check, null) }) else null,
                     )
@@ -241,6 +251,11 @@ fun SetRow(
         }
 
         if (showWeight) {
+            val weightHint = when {
+                set.trainingWeightPercent != null -> "${formatWeight(set.trainingWeightPercent)}%"
+                set.isTrainingWeight && (placeholder == null || placeholder.weightKg <= 0.0) -> "TW"
+                else -> weightPlaceholder(placeholder, unit, track)
+            }
             CompactField(
                 value = weightText,
                 onValueChange = { raw ->
@@ -248,8 +263,9 @@ fun SetRow(
                     weightText = cleaned
                     onChange(set.copy(weightKg = unit.toKg((parseNumber(cleaned) ?: 0.0).coerceAtLeast(0.0))))
                 },
-                placeholder = weightPlaceholder(placeholder, unit, track),
+                placeholder = weightHint,
                 keyboardType = KeyboardType.Decimal,
+                highlight = set.isTrainingWeight && !done,
                 modifier = Modifier.width(if (canShowPlates && weightFocused) 96.dp else 72.dp).onFocusChanged { weightFocused = it.isFocused },
                 trailing = if (canShowPlates && weightFocused) ({
                     Icon(

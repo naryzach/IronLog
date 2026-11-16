@@ -1,6 +1,9 @@
 package com.naryzach.ironlog.ui.figure
 
+import com.naryzach.ironlog.data.Equipment
 import com.naryzach.ironlog.data.ExerciseSeed
+import com.naryzach.ironlog.data.Muscle
+import com.naryzach.ironlog.data.db.ExerciseEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,6 +25,8 @@ class FigurePreviewTest {
         Role.BODY_FAR -> "#9aa0ad"
         Role.ACCENT -> "#e5484d"
         Role.ACCENT_FAR -> "#f0a0a3"
+        Role.SECONDARY -> "#f5a524"
+        Role.SECONDARY_FAR -> "#f7cc7f"
         Role.PROP -> "#64748b"
         Role.PROP_SOFT -> "#cbd5e1"
         Role.GROUND -> "#b8b0a8"
@@ -163,5 +168,66 @@ class FigurePreviewTest {
     fun noFigureSinksIntoTheFloorOrLeavesTheCanvas() {
         val found = problems()
         assertEquals("animation geometry problems:\n" + found.joinToString("\n"), 0, found.size)
+    }
+
+    @Test
+    fun everyAnimationKeyHasAnAnalyzedDemoCatalogEntry() {
+        val allKeys = FigureAnimations.all.keys
+        val missing = allKeys - DemoBuilder.byKey.keys
+        assertTrue("animations missing from DemoBuilder catalog: $missing", missing.isEmpty())
+    }
+
+    @Test
+    fun connectedMuscleColorationHighlightsPrimaryAndSecondaryParts() {
+        val anim = FigureAnimations.get("bench_press")!!
+        val (primParts, secParts) = FigureRenderer.partsForMuscles(
+            primary = listOf(Muscle.CHEST),
+            secondary = listOf(Muscle.TRICEPS, Muscle.FRONT_DELTS),
+            fallback = anim.accent,
+        )
+        assertEquals(setOf(Part.TORSO_UPPER), primParts)
+        assertEquals(setOf(Part.UPPER_ARM, Part.SHOULDER), secParts)
+
+        val prims = FigureRenderer.frame(anim, 0.5f, primParts, secParts)
+        assertTrue(prims.any { it.roleOfTest() == Role.ACCENT })
+        assertTrue(prims.any { it.roleOfTest() == Role.SECONDARY })
+    }
+
+    @Test
+    fun demoBuilderDynamicSynthesisPreservesGeometryInvariants() {
+        val specs = listOf(
+            DemoBuildSpec(DemoOrientation.SEATED, DemoMovement.CURL, DemoWeight.DUMBBELL, DemoSetup.FLAT_BENCH),
+            DemoBuildSpec(DemoOrientation.SEATED, DemoMovement.PRESS, DemoWeight.DUMBBELL, DemoSetup.FLAT_BENCH, unilateral = true, preferredView = FigureView.FRONT),
+            DemoBuildSpec(DemoOrientation.LYING_SUPINE, DemoMovement.PRESS, DemoWeight.KETTLEBELL, DemoSetup.FLAT_BENCH),
+            DemoBuildSpec(DemoOrientation.LYING_SUPINE, DemoMovement.PRESS, DemoWeight.BARBELL, DemoSetup.RACK_SMITH),
+            DemoBuildSpec(DemoOrientation.STANDING, DemoMovement.FLY_RAISE, DemoWeight.CABLE, DemoSetup.CABLE_HIGH, unilateral = true, preferredView = FigureView.FRONT),
+            DemoBuildSpec(DemoOrientation.BENT_OVER, DemoMovement.ROW_PULL, DemoWeight.KETTLEBELL, DemoSetup.FLOOR_FREE),
+        )
+        for (spec in specs) {
+            val anims = DemoBuilder.buildAnimsForSpec(spec)
+            assertTrue("expected non-empty anims for $spec", anims.isNotEmpty())
+            for (anim in anims) {
+                for (step in 0..20) {
+                    val j = Skeleton.solve(FigureRenderer.poseAt(anim, step / 20f), anim.view, anim.kneeSide, anim.elbowSide, anim.seatedFront)
+                    val pts = listOf(j.head, j.neck, j.pelvis, j.shoulderL, j.shoulderR, j.wristL, j.wristR, j.ankleL, j.ankleR)
+                    for (pt in pts) {
+                        assertTrue("dynamic demo out of bounds ($spec): $pt", pt.x in 1f..99f && pt.y in 1f..98f)
+                    }
+                }
+            }
+        }
+        val analyzed = DemoBuilder.specForExercise(
+            ExerciseEntity(id = "barbell_bench_press", name = "Bench Press", equipment = Equipment.BARBELL, animationKey = "bench_press"),
+        )
+        assertEquals(DemoOrientation.LYING_SUPINE, analyzed.orientation)
+        assertEquals(DemoMovement.PRESS, analyzed.movement)
+        assertEquals(DemoWeight.BARBELL, analyzed.weight)
+        assertEquals(DemoSetup.FLAT_BENCH, analyzed.setup)
+    }
+
+    private fun Prim.roleOfTest(): Role = when (this) {
+        is Prim.Seg -> role
+        is Prim.Dot -> role
+        is Prim.Poly -> role
     }
 }

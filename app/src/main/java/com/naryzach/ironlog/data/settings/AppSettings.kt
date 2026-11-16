@@ -5,6 +5,8 @@ import com.naryzach.ironlog.data.Muscle
 import com.naryzach.ironlog.data.WeightUnit
 import com.naryzach.ironlog.domain.OneRmFormula
 import com.naryzach.ironlog.domain.PresetProgram
+import com.naryzach.ironlog.domain.ProgramInfo
+import com.naryzach.ironlog.domain.Programs
 import java.time.DayOfWeek
 import java.time.temporal.WeekFields
 import java.util.Locale
@@ -131,6 +133,9 @@ data class AppSettings(
 ) {
     val activeProgram: PresetProgram?
         get() = PresetProgram.entries.firstOrNull { it.id == activeProgramId }
+
+    val activeProgramInfo: ProgramInfo?
+        get() = Programs.findProgram(activeProgramId)
 
     fun color(slot: ColorSlot): Long = colors[slot] ?: slot.default
 

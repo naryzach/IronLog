@@ -35,6 +35,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.naryzach.ironlog.data.db.ExerciseEntity
+import com.naryzach.ironlog.ui.figure.DemoBuilder
 import com.naryzach.ironlog.ui.figure.ExerciseFigure
 import com.naryzach.ironlog.ui.figure.FigureAnimations
 import com.naryzach.ironlog.ui.figure.FigureView
@@ -76,10 +77,15 @@ fun UserMedia(source: String, modifier: Modifier = Modifier) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExerciseDemo(exercise: ExerciseEntity, modifier: Modifier = Modifier) {
-    // a movement can have a side view, a front view, or both; the cartoon shows one at a time
-    val views = remember(exercise.animationKey) { FigureAnimations.views(exercise.animationKey) }
-    var view by rememberSaveable(exercise.id) { mutableStateOf(views.firstOrNull() ?: FigureView.SIDE) }
-    val anim = FigureAnimations.get(exercise.animationKey, view) ?: FigureAnimations.get(exercise.animationKey)
+    val anims = remember(exercise.animationKey, exercise.demoSpec) { DemoBuilder.resolveAnims(exercise) }
+    val views = remember(anims) { anims.map { it.view }.distinct().sortedBy { it.ordinal } }
+    var view by rememberSaveable(exercise.id, views) { mutableStateOf(views.firstOrNull() ?: FigureView.SIDE) }
+    val anim = anims.firstOrNull { it.view == view } ?: anims.firstOrNull()
+    val isStretch = remember(exercise.id, exercise.name, exercise.animationKey, exercise.demoSpec) {
+        exercise.id == "stretching" ||
+            "stretch" in exercise.name.lowercase() ||
+            FigureAnimations.isStretchAnimation(exercise.animationKey)
+    }
     val media = exercise.mediaUri?.takeIf { it.isNotBlank() }
     var showMedia by rememberSaveable(exercise.id, media) { mutableStateOf(media != null) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -92,7 +98,13 @@ fun ExerciseDemo(exercise: ExerciseEntity, modifier: Modifier = Modifier) {
             Box(Modifier.padding(8.dp), contentAlignment = Alignment.Center) {
                 when {
                     media != null && (showMedia || anim == null) -> UserMedia(media, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)))
-                    anim != null -> ExerciseFigure(anim, Modifier.fillMaxHeight())
+                    anim != null -> ExerciseFigure(
+                        anim = anim,
+                        modifier = Modifier.fillMaxHeight(),
+                        primaryMuscles = exercise.primaryMuscles,
+                        secondaryMuscles = exercise.secondaryMuscles,
+                        isStretch = isStretch,
+                    )
                     else -> Text(
                         "No demo yet - attach a GIF or video from the edit screen.",
                         style = MaterialTheme.typography.bodyMedium,

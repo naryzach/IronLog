@@ -57,6 +57,7 @@ fun ExercisePickerDialog(
     val c = container()
     val exercises by c.exercises.exercises.collectAsState(initial = emptyList())
     val recentIds by c.workouts.recentExerciseIds.collectAsState(initial = emptyList())
+    val workoutCounts by c.workouts.exerciseWorkoutCounts.collectAsState(initial = emptyMap())
     val recentExercises = remember(recentIds, exercises, alreadyAdded) {
         val exerciseMap = exercises.associateBy { it.id }
         recentIds.filter { it !in alreadyAdded }.mapNotNull { exerciseMap[it] }.take(RECENT_SHOWN)
@@ -89,6 +90,7 @@ fun ExercisePickerDialog(
             ExerciseBrowser(
                 exercises = exercises,
                 recentExercises = recentExercises,
+                workoutCounts = workoutCounts,
                 modifier = Modifier.weight(1f),
                 selected = if (selecting) selected.toSet() else null,
                 onClick = { ex ->
