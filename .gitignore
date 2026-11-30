@@ -26,3 +26,8 @@
 /keystore/
 /keystore.properties
 *.aab
+
+# Never commit signing material, local config, build outputs or local data
+*.hprof
+*.db
+/dist/
