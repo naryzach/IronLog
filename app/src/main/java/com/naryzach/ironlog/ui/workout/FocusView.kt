@@ -1,5 +1,6 @@
 package com.naryzach.ironlog.ui.workout
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Scale
 import androidx.compose.material.icons.filled.Tune
@@ -81,6 +83,11 @@ fun FocusView(
     previous: Map<String, List<SetEntity>>,
     settings: AppSettings,
     rest: RestState? = null,
+    duration: String = "",
+    volume: String? = null,
+    completedSets: Int? = null,
+    heartRateBpm: Int? = null,
+    onTogglePinStats: (Boolean) -> Unit = {},
     onChange: (SetEntity) -> Unit,
     onDone: (WorkoutExerciseFull, SetEntity) -> Unit,
     onAddSet: (String) -> Unit,
@@ -173,25 +180,87 @@ fun FocusView(
     val step = if (unit == WeightUnit.LB) 5.0 else 2.5
     var editing by remember { mutableStateOf<String?>(null) }
 
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(entries) { _, e ->
-                val done = e.sets.all { it.completed }
-                FilterChip(
-                    selected = e.entry.id == current.entry.id,
-                    onClick = { pinned = e.entry.id },
-                    enabled = !done,
-                    label = {
-                        val ex = exercises[e.entry.exerciseId]
-                        val name = ex?.displayName ?: "Exercise"
-                        // two exercises with the same name (Bent Over Row, dumbbell and smith machine) need their equipment to be told apart
-                        val twin = entries.count { exercises[it.entry.exerciseId]?.displayName == name } > 1
-                        Text(if (twin && ex != null) "$name · ${ex.equipmentLabel}" else name, maxLines = 1)
-                    },
-                    leadingIcon = if (Supersets.runOf(entries, e.entry.id) != null) ({ Icon(Icons.Filled.Link, null, Modifier.size(16.dp)) }) else null,
+    val doneSets = entries.flatMap { it.sets }.filter { it.completed }
+    val resolvedSetsCount = completedSets ?: doneSets.size
+    val resolvedVolume = volume ?: Fmt.volume(
+        doneSets.filter { it.type != SetType.WARMUP }.sumOf { it.weightKg * it.reps },
+        unit,
+    )
+    val resolvedDuration = duration.ifBlank {
+        Fmt.durationShort((System.currentTimeMillis() - workout.workout.startedAt).coerceAtLeast(0))
+    }
+    val pinnedStats = settings.pinFocusStats
+
+    Column(modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                LazyRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    itemsIndexed(entries) { _, e ->
+                        val done = e.sets.all { it.completed }
+                        FilterChip(
+                            selected = e.entry.id == current.entry.id,
+                            onClick = { pinned = e.entry.id },
+                            enabled = !done,
+                            label = {
+                                val ex = exercises[e.entry.exerciseId]
+                                val name = ex?.displayName ?: "Exercise"
+                                // two exercises with the same name (Bent Over Row, dumbbell and smith machine) need their equipment to be told apart
+                                val twin = entries.count { exercises[it.entry.exerciseId]?.displayName == name } > 1
+                                Text(if (twin && ex != null) "$name · ${ex.equipmentLabel}" else name, maxLines = 1)
+                            },
+                            leadingIcon = if (Supersets.runOf(entries, e.entry.id) != null) ({ Icon(Icons.Filled.Link, null, Modifier.size(16.dp)) }) else null,
+                        )
+                    }
+                }
+                Surface(
+                    onClick = { onTogglePinStats(!pinnedStats) },
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (pinnedStats) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                    border = if (!pinnedStats) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.PushPin,
+                            contentDescription = if (pinnedStats) "Unpin workout totals bar" else "Pin workout totals bar",
+                            tint = if (pinnedStats) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+            if (pinnedStats) {
+                WorkoutStats(
+                    duration = resolvedDuration,
+                    volume = resolvedVolume,
+                    sets = resolvedSetsCount,
+                    heartRateBpm = heartRateBpm,
+                    pinned = true,
+                    onTogglePin = { onTogglePinStats(false) },
+                    showPinBadge = false,
                 )
             }
         }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
             if (run != null) Text(
                 "SUPERSET · ${run.indexOfFirst { it.entry.id == current.entry.id } + 1} of ${run.size}",
@@ -314,6 +383,7 @@ fun FocusView(
             Text("1RM calculator", Modifier.padding(start = 6.dp))
         }
         Spacer(Modifier.height(80.dp))
+        }
     }
 
     editing?.let { which ->

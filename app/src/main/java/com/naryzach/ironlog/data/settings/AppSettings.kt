@@ -83,6 +83,8 @@ data class AppSettings(
     val notificationRest: Boolean = true,
     /** The duration / volume / sets tiles stay at the top of the workout while you scroll. */
     val pinWorkoutStats: Boolean = true,
+    /** Pins the Volume / Reps / Sets bar at the top of Focus Mode. */
+    val pinFocusStats: Boolean = false,
     /** The History tab shows compact cards (first few exercise names) instead of the full summary of every exercise. */
     val historyCompact: Boolean = false,
     /** The tab last used on an exercise's page (0 = Demo, 1 = Muscles, 2 = History); the next exercise opens on it. */

@@ -401,6 +401,11 @@ fun WorkoutScreen(
         } else if (isActive && settings.focusMode) {
             FocusView(
                 workout = workout, exercises = exercises, previous = previous, settings = settings,
+                duration = Fmt.durationShort(elapsed),
+                volume = Fmt.volume(volumeKg, settings.unit),
+                completedSets = doneSets.size,
+                heartRateBpm = liveBpm,
+                onTogglePinStats = { pin -> vm.setPinFocusStats(pin) },
                 onChange = vm::updateSet,
                 onDone = { entry, set -> vm.toggleSet(entry, set, exercises[entry.entry.exerciseId]) },
                 onAddSet = vm::addSet,
@@ -923,13 +928,14 @@ private fun SwipeToDeleteSet(onDelete: () -> Unit, content: @Composable () -> Un
 /** Duration, volume and sets. Long press to pin them to the top of the workout or let them scroll away. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun WorkoutStats(
+internal fun WorkoutStats(
     duration: String,
     volume: String,
     sets: Int,
     heartRateBpm: Int?,
     pinned: Boolean,
     onTogglePin: () -> Unit,
+    showPinBadge: Boolean = true,
 ) {
     val haptics = LocalHapticFeedback.current
     Box(
@@ -946,7 +952,7 @@ private fun WorkoutStats(
             StatTile("Sets", "$sets", Modifier.weight(1f))
             if (heartRateBpm != null) StatTile("HR", "$heartRateBpm bpm", Modifier.weight(1f))
         }
-        if (pinned) Icon(
+        if (pinned && showPinBadge) Icon(
             Icons.Filled.PushPin, "Pinned", Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 5.dp).size(12.dp),
             tint = MaterialTheme.colorScheme.outline,
         )

@@ -38,6 +38,7 @@ class SettingsRepository(private val context: Context) {
         val notif = booleanPreferencesKey("workout_notification")
         val notifRest = booleanPreferencesKey("notification_rest")
         val pinStats = booleanPreferencesKey("pin_workout_stats")
+        val pinFocusStats = booleanPreferencesKey("pin_focus_stats")
         val historyCompact = booleanPreferencesKey("history_compact")
         val exerciseTab = intPreferencesKey("exercise_tab")
         val confirmFinish = booleanPreferencesKey("confirm_finish_workout")
@@ -113,6 +114,7 @@ class SettingsRepository(private val context: Context) {
             workoutNotification = this[K.notif] ?: true,
             notificationRest = this[K.notifRest] ?: true,
             pinWorkoutStats = this[K.pinStats] ?: true,
+            pinFocusStats = this[K.pinFocusStats] ?: false,
             historyCompact = this[K.historyCompact] ?: false,
             exerciseTab = (this[K.exerciseTab] ?: 0).coerceIn(0, 2),
             confirmFinishWorkout = this[K.confirmFinish] ?: true,
@@ -176,6 +178,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setWorkoutNotification(on: Boolean) = store.edit { it[K.notif] = on }
     suspend fun setNotificationRest(on: Boolean) = store.edit { it[K.notifRest] = on }
     suspend fun setPinWorkoutStats(on: Boolean) = store.edit { it[K.pinStats] = on }
+    suspend fun setPinFocusStats(on: Boolean) = store.edit { it[K.pinFocusStats] = on }
     suspend fun setHistoryCompact(on: Boolean) = store.edit { it[K.historyCompact] = on }
     suspend fun setExerciseTab(tab: Int) = store.edit { it[K.exerciseTab] = tab.coerceIn(0, 2) }
     suspend fun setConfirmFinishWorkout(on: Boolean) = store.edit { it[K.confirmFinish] = on }
