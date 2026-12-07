@@ -97,7 +97,7 @@ fun FocusView(
     onEditTrainingMax: (String) -> Unit = {},
     onOpenExercise: (String) -> Unit = {},
     onAddExercise: () -> Unit = {},
-    onOneRmCalculator: () -> Unit = {},
+    onOneRmCalculator: (weightKg: Double, reps: Int) -> Unit = { _, _ -> },
     onFinish: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -221,6 +221,22 @@ fun FocusView(
                                 Text(if (twin && ex != null) "$name · ${ex.equipmentLabel}" else name, maxLines = 1)
                             },
                             leadingIcon = if (Supersets.runOf(entries, e.entry.id) != null) ({ Icon(Icons.Filled.Link, null, Modifier.size(16.dp)) }) else null,
+                        )
+                    }
+                }
+                Surface(
+                    onClick = { onOneRmCalculator(shown.weightKg, shown.reps) },
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Calculate,
+                            contentDescription = "1RM calculator",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
@@ -377,10 +393,6 @@ fun FocusView(
             TextButton({ onAddSet(current.entry.id) }) { Text("Add a set") }
             TextButton({ onReplace(current.entry.id) }) { Text("Replace exercise") }
             TextButton(onAddExercise) { Text("Add exercise") }
-        }
-        OutlinedButton(onClick = onOneRmCalculator, Modifier.fillMaxWidth()) {
-            Icon(Icons.Filled.Calculate, null)
-            Text("1RM calculator", Modifier.padding(start = 6.dp))
         }
         Spacer(Modifier.height(80.dp))
         }

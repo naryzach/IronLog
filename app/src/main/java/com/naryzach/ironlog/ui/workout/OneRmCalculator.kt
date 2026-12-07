@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +56,11 @@ import com.naryzach.ironlog.domain.OneRepMax
 import com.naryzach.ironlog.domain.OneRmFormula
 import com.naryzach.ironlog.ui.components.AppCard
 
+private fun defaultWeightText(weightKg: Double, unit: WeightUnit): String =
+    if (weightKg > 0.0) formatWeight(unit.fromKg(weightKg)) else if (unit == WeightUnit.KG) "60" else "135"
+
+private fun defaultRepsText(reps: Int): String = if (reps > 0) "$reps" else "5"
+
 /**
  * 1RM Calculator embedded card, designed to sit cleanly below "Add exercise" in the workout view.
  */
@@ -64,15 +70,33 @@ fun OneRmCalculatorCard(
     defaultFormula: OneRmFormula = OneRmFormula.EPLEY,
     initialWeight: Double = 0.0,
     initialReps: Int = 5,
+    seedKey: Any? = null,
+    forceCollapsed: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    var weightText by rememberSaveable {
-        mutableStateOf(if (initialWeight > 0.0) formatWeight(unit.fromKg(initialWeight)) else if (unit == WeightUnit.KG) "60" else "135")
-    }
-    var repsText by rememberSaveable { mutableStateOf(if (initialReps > 0) "$initialReps" else "5") }
+    var userEdited by rememberSaveable { mutableStateOf(false) }
+    var weightText by rememberSaveable { mutableStateOf(defaultWeightText(initialWeight, unit)) }
+    var repsText by rememberSaveable { mutableStateOf(defaultRepsText(initialReps)) }
     var formula by rememberSaveable { mutableStateOf(defaultFormula) }
 
+    LaunchedEffect(forceCollapsed) {
+        if (forceCollapsed) {
+            expanded = false
+            userEdited = false
+        }
+    }
+    LaunchedEffect(seedKey) {
+        userEdited = false
+    }
+    LaunchedEffect(initialWeight, initialReps, unit, expanded, userEdited) {
+        if (!expanded || !userEdited) {
+            weightText = defaultWeightText(initialWeight, unit)
+            repsText = defaultRepsText(initialReps)
+        }
+    }
+
+    val isExpanded = expanded && !forceCollapsed
     val parsedWeight = weightText.replace(',', '.').toDoubleOrNull() ?: 0.0
     val parsedReps = repsText.toIntOrNull() ?: 0
     val oneRm = if (parsedWeight > 0.0 && parsedReps > 0) {
@@ -89,7 +113,11 @@ fun OneRmCalculatorCard(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable { expanded = !expanded }
+                    .clickable(enabled = !forceCollapsed) {
+                        val next = !expanded
+                        expanded = next
+                        if (!next) userEdited = false
+                    }
                     .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -115,25 +143,27 @@ fun OneRmCalculatorCard(
                         }
                     }
                     Icon(
-                        if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                        contentDescription = if (expanded) "Collapse" else "Expand",
+                        if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = if (isExpanded) "Collapse" else "Expand",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
 
-            AnimatedVisibility(visible = expanded) {
-                Column(Modifier.padding(top = 12.dp)) {
-                    OneRmCalculatorContent(
-                        weightText = weightText,
-                        onWeightChange = { weightText = it },
-                        repsText = repsText,
-                        onRepsChange = { repsText = it },
-                        formula = formula,
-                        onFormulaChange = { formula = it },
-                        unit = unit,
-                        oneRm = oneRm,
-                    )
+            if (!forceCollapsed) {
+                AnimatedVisibility(visible = expanded) {
+                    Column(Modifier.padding(top = 12.dp)) {
+                        OneRmCalculatorContent(
+                            weightText = weightText,
+                            onWeightChange = { userEdited = true; weightText = it },
+                            repsText = repsText,
+                            onRepsChange = { userEdited = true; repsText = it },
+                            formula = formula,
+                            onFormulaChange = { formula = it },
+                            unit = unit,
+                            oneRm = oneRm,
+                        )
+                    }
                 }
             }
         }
@@ -152,10 +182,12 @@ fun OneRmCalculatorSheet(
     initialReps: Int = 5,
     onDismiss: () -> Unit,
 ) {
-    var weightText by rememberSaveable {
-        mutableStateOf(if (initialWeight > 0.0) formatWeight(unit.fromKg(initialWeight)) else if (unit == WeightUnit.KG) "60" else "135")
+    var weightText by rememberSaveable(initialWeight, unit) {
+        mutableStateOf(defaultWeightText(initialWeight, unit))
     }
-    var repsText by rememberSaveable { mutableStateOf(if (initialReps > 0) "$initialReps" else "5") }
+    var repsText by rememberSaveable(initialReps) {
+        mutableStateOf(defaultRepsText(initialReps))
+    }
     var formula by rememberSaveable { mutableStateOf(defaultFormula) }
 
     val parsedWeight = weightText.replace(',', '.').toDoubleOrNull() ?: 0.0

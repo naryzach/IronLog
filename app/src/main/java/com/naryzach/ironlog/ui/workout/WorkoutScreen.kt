@@ -175,6 +175,7 @@ fun WorkoutScreen(
 
     var picker by remember { mutableStateOf(false) }
     var showOneRmSheet by remember { mutableStateOf(false) }
+    var oneRmSheetSeed by remember { mutableStateOf<Pair<Double, Int>?>(null) }
     var replacingEntryId by remember { mutableStateOf<String?>(null) }
     var plateTarget by remember { mutableStateOf<PlateTarget?>(null) }
     var editingTmEntryId by remember { mutableStateOf<String?>(null) }
@@ -289,6 +290,28 @@ fun WorkoutScreen(
     val doneSets = workout.entries.flatMap { it.sets }.filter { it.completed }
     val volumeKg = doneSets.filter { it.type != SetType.WARMUP }.sumOf { it.weightKg * it.reps }
 
+    val nextSetInfo = remember(workout, exercises, previous) {
+        val orderedEntries = workout.orderedEntries
+        val firstOpen = orderedEntries.firstOrNull { e -> e.sets.any { !it.completed } }
+        val nextEntry = firstOpen?.let { e -> Supersets.runOf(orderedEntries, e.entry.id)?.let { Supersets.next(it) } ?: e }
+        val openSet = nextEntry?.let { entry ->
+            val ordered = entry.orderedSets
+            val nextSet = ordered.firstOrNull { !it.completed } ?: return@let null
+            val idx = ordered.indexOf(nextSet)
+            val track = exercises[entry.entry.exerciseId]?.trackType ?: TrackType.WEIGHT_REPS
+            val filled = SetFill.fill(nextSet, SetFill.placeholder(idx, ordered, previous[entry.entry.id].orEmpty()), track)
+            Triple(nextSet.id as Any?, filled.weightKg, filled.reps)
+        }
+        if (openSet != null) {
+            openSet
+        } else {
+            val lastDone = orderedEntries.asReversed()
+                .flatMap { it.orderedSets.asReversed() }
+                .firstOrNull { it.completed && it.weightKg > 0.0 && it.reps > 0 }
+            Triple(lastDone?.id as Any?, lastDone?.weightKg ?: 0.0, lastDone?.reps ?: 5)
+        }
+    }
+
     val hr by container().wearSync.latestHeartRate.collectAsStateWithLifecycle()
     val hrReceivedAt by container().wearSync.latestHeartRateReceivedAt.collectAsStateWithLifecycle()
     val liveBpm = if (isActive && hr != null && (now - hrReceivedAt) in 0L..30_000L) hr?.bpm else null
@@ -362,7 +385,7 @@ fun WorkoutScreen(
                             DropdownMenuItem(
                                 text = { Text("1RM calculator") },
                                 leadingIcon = { Icon(Icons.Filled.Calculate, null) },
-                                onClick = { menu = false; showOneRmSheet = true },
+                                onClick = { menu = false; oneRmSheetSeed = null; showOneRmSheet = true },
                             )
                             DropdownMenuItem(
                                 text = { Text("Save as routine") },
@@ -415,7 +438,7 @@ fun WorkoutScreen(
                 onEditTrainingMax = { entryId -> editingTmEntryId = entryId },
                 onOpenExercise = onOpenExercise,
                 onAddExercise = { picker = true },
-                onOneRmCalculator = { showOneRmSheet = true },
+                onOneRmCalculator = { w, r -> oneRmSheetSeed = w to r; showOneRmSheet = true },
                 onFinish = ::requestFinish,
                 modifier = Modifier.padding(padding),
             )
@@ -545,7 +568,14 @@ fun WorkoutScreen(
                 }
             }
             item {
-                OneRmCalculatorCard(unit = settings.unit, defaultFormula = settings.oneRmFormula)
+                OneRmCalculatorCard(
+                    unit = settings.unit,
+                    defaultFormula = settings.oneRmFormula,
+                    initialWeight = nextSetInfo.second,
+                    initialReps = nextSetInfo.third,
+                    seedKey = nextSetInfo.first,
+                    forceCollapsed = draggingEntryId != null,
+                )
             }
         }
     }
@@ -574,10 +604,14 @@ fun WorkoutScreen(
     }
 
     if (showOneRmSheet) {
+        val seedWeight = oneRmSheetSeed?.first ?: nextSetInfo.second
+        val seedReps = oneRmSheetSeed?.second ?: nextSetInfo.third
         OneRmCalculatorSheet(
             unit = settings.unit,
             defaultFormula = settings.oneRmFormula,
-            onDismiss = { showOneRmSheet = false },
+            initialWeight = seedWeight,
+            initialReps = seedReps,
+            onDismiss = { showOneRmSheet = false; oneRmSheetSeed = null },
         )
     }
 
