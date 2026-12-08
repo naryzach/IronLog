@@ -18,7 +18,7 @@ val hasUploadKey = keystoreProps.getProperty("storeFile")?.let { rootProject.fil
 // Play wants version codes unique across the phone and watch bundles of one listing, so the phone always
 // uses even codes (2 * buildNumber) and the watch odd ones (2 * buildNumber + 1, see wear/build.gradle.kts).
 // Bump buildNumber by 1 for every phone upload; the two modules never need to move together.
-val buildNumber = 6
+val buildNumber = 7
 
 android {
     namespace = "com.naryzach.ironlog"

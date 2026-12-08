@@ -6,7 +6,7 @@ What I could not do for you: anything that needs your Google Play developer acco
 
 ## 0. Before you start
 
-1. **Back up the upload key.** `keystore/ironlog-upload.jks` and its passwords in `keystore.properties` exist only on this PC (both are git-ignored). Copy both to a password manager or an offline drive. With Play App Signing (step 3) a lost upload key can be reset through Google support, but it costs days.
+1. **Sign with the right upload key, and back it up.** The bundles of 15 November 2026 (`app/release`, `wear/release`) are signed with your own key, certificate `CN=Ryan Gustafson` (SHA-256 in step 3), so that is the one Play expects. `keystore/ironlog-upload.jks`, made earlier, is a different key: a command-line build signs with it as long as `keystore.properties` points there, and Play rejects such a bundle. Either build with Android Studio's Generate Signed App Bundle and your own key, or point `keystore.properties` at that key. Keep a copy of the key and its passwords somewhere other than this PC. With Play App Signing a lost upload key can be reset through Google support, but it costs days.
 2. **Account type matters.** If your developer account is a *personal* account created after November 2023, Google requires a closed test with **at least 12 testers opted in for 14 continuous days** before it lets you apply for production. Organisation accounts are exempt. Check the exact current rule in Play Console under Testing > Closed testing; I could only confirm it from third-party summaries.
 3. **Privacy policy URL.** Play requires a public web page. `store/PRIVACY.md` is the text; fill in the two placeholders and host it somewhere public (a GitHub Pages site, a public gist, or your own page). The GitHub repo is private, so its files can't be used directly.
 
@@ -26,9 +26,11 @@ Play Console > Create app: name **IronLog**, default language English (United St
 
 ## 3. Release signing
 
-Test track > Create new release > when asked, **use Play App Signing** (recommended) and upload the `.aab`. Google then re-signs the app with its own key; the upload key above only proves the upload is yours. Upload certificate SHA-256 for reference:
+Test track > Create new release > when asked, **use Play App Signing** (recommended) and upload the `.aab`. Google then re-signs the app with its own key; the upload key above only proves the upload is yours. Upload certificate SHA-256, as read from the 15 November bundles (compare with Play Console > App integrity > Upload key certificate):
 
-`A2:C4:0F:3E:74:BC:00:2A:70:90:01:28:65:A8:8A:FF:97:03:F6:D6:99:A2:C5:78:B3:5B:B2:CE:E5:EF:31:8A`
+`EE:92:40:F3:D5:1B:B1:39:43:B7:76:F5:22:6F:C9:C8:AF:1B:79:1B:E9:43:CE:82:40:5A:77:78:A7:B8:1C:D9`
+
+Check any bundle before uploading it: `keytool -printcert -jarfile path\to\bundle.aab` must show that SHA-256.
 
 ## 4. App content (Policy > App content)
 
@@ -102,7 +104,7 @@ Raise `buildNumber` in `app/build.gradle.kts` (and `versionName` if you want a n
 
 The watch app is the `:wear` module. It uses the same application id as the phone app, so it belongs in the **same Play listing** as a separate Wear OS release (Google recommends this: it shares the reviews and ratings). Google's guide: https://developer.android.com/training/wearables/packaging. I could not click through the Play Console for you, so the menu names below follow that guide and may have moved.
 
-1. **Build:** `gradlew.bat :wear:bundleRelease` gives `wear/build/outputs/bundle/release/wear-release.aab`. It is signed with the same upload key as the phone bundle (same certificate SHA-256 as in section 3, checked), so Play re-signs both with the one app-signing key. In Android Studio: Gradle panel > IronLog > :wear > Tasks > build > bundleRelease.
+1. **Build:** `gradlew.bat :wear:bundleRelease` gives `wear/build/outputs/bundle/release/wear-release.aab`. Sign it with the same upload key as the phone bundle (the certificate in section 3), so Play re-signs both with the one app-signing key. In Android Studio: Gradle panel > IronLog > :wear > Tasks > build > bundleRelease.
 2. **Version code:** Play needs version codes that are unique across all form factors of the listing, so the watch can never reuse a number a phone upload has used. The scheme: **phone = even, watch = odd.** Each module has a `buildNumber` at the top of its `build.gradle.kts`; the phone's code is `2 * buildNumber` and the watch's is `2 * buildNumber + 1`. Raise the watch's `buildNumber` by 1 for every watch upload (`wear/build.gradle.kts`), and the phone's for every phone upload; they move independently and cannot collide. Today: phone 12, watch 13. If you ever upload a bundle outside this scheme, make sure its code is not one the scheme will reach later.
 3. **Add the form factor:** Test and release > Advanced settings > Form factors > Add form factor > Wear OS.
 4. **Upload** `wear-release.aab` as a release for the Wear OS form factor on the same track as the phone app. Once a release is in closed testing, opt in to Wear OS and accept the Wear OS review policy in Advanced settings, then start the rollout. The phone and watch releases are uploaded and reviewed separately.
