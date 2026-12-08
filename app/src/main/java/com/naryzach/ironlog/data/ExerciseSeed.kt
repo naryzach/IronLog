@@ -34,8 +34,11 @@ import com.naryzach.ironlog.data.db.ExerciseEntity
 
 /** The built-in exercise library. Bump [VERSION] whenever this list changes so installs re-sync. */
 object ExerciseSeed {
-    /** 3: added plate-loaded and missing equipment variations plus improved Strong exercise matching. */
-    const val VERSION = 7
+    /**
+     * 3: added plate-loaded and missing equipment variations plus improved Strong exercise matching.
+     * 8: the ab roller and wrist roller are strength exercises again (they were treated as foam rolling).
+     */
+    const val VERSION = 8
 
     /** Imported exercises' auto-picked demos and built-in matches were recomputed when upgrading past this version. */
     const val DEMOS_REFRESHED_IN = 6

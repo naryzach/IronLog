@@ -31,7 +31,7 @@ Kotlin, Jetpack Compose (Material 3), Room, DataStore, WorkManager, OkHttp. No a
 | **Focus mode** | Flip the target icon in a workout (or turn it on in More): logs one set at a time with big steppers and a Done button, then a full-screen rest countdown, and the next set is ready when it ends. A small + in the corner adds an exercise without leaving focus mode; supersets alternate between their exercises. The compact table stays the default. |
 | **Colors** | Settings > Appearance & colors: light / dark / system, Warm / Neutral / Pure (OLED black) backgrounds, and your own accent, secondary and muscle-highlight colors (presets or any hex). The whole app re-themes live. |
 | **Backup** | To a folder via the system picker (Google Drive, Dropbox, OneDrive, Nextcloud, local), or to any WebDAV server (Synology, QNAP, TrueNAS, Unraid, OpenMediaVault, Nextcloud). Manual, after every workout, daily or weekly (WorkManager, optionally Wi-Fi only), keep-last-N pruning, one-tap restore. |
-| **Wear OS watch** | An optional watch app (the `:wear` module, same application id as the phone app so Play can ship them together). While a workout is running it shows the next set with weight and rep steppers and a Done button, then a rest countdown with -15 / +15 / skip that buzzes when the rest ends, plus your live heart rate while the app is on screen (it asks for the heart-rate permission the first time). The phone stays the one place the workout is stored; the watch mirrors it and sends taps back. The screen stays on only while a workout is in progress. |
+| **Wear OS watch** | An optional watch app (the `:wear` module, same application id as the phone app so Play can ship them together). While a workout is running it shows the next set with weight and rep steppers and a Done button, then a rest countdown with -15 / +15 / skip that buzzes when the rest ends, plus your live heart rate while the app is on screen, which the phone's workout screen shows too and never saves (the watch asks for the heart-rate permission the first time). The phone stays the one place the workout is stored; the watch mirrors it and sends taps back. The screen stays on only while a workout is in progress. |
 
 ## Build and run
 
@@ -41,7 +41,7 @@ On Linux or macOS use `sh ./gradlew` in place of `gradlew.bat`.
 
 ```
 gradlew.bat :app:assembleDebug        # APK: app/build/outputs/apk/debug/app-debug.apk
-gradlew.bat :app:testDebugUnitTest    # 166 unit tests
+gradlew.bat :app:testDebugUnitTest    # 205 unit tests
 gradlew.bat :app:installDebug         # install on a connected device / emulator
 gradlew.bat :wear:installDebug        # install the watch app on a connected Wear OS watch / emulator
 gradlew.bat :wear:testDebugUnitTest   # 9 watch tests (guards that the two WearProtocol.kt copies match)

@@ -18,7 +18,8 @@ import kotlinx.serialization.encodeToString
  *
  *   adb shell am broadcast -n <package>/com.naryzach.ironlog.wear.HarnessReceiver --es kind bench
  *
- * kinds: bench, rest (--ei sec N), ohp, squat, pullup, plank, done, idle
+ * kinds: bench, rest (--ei sec N), ohp, squat, pullup, plank, done, idle, and full (the most crowded set screen,
+ * for checking the layout; not a store screenshot)
  */
 class HarnessReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -28,7 +29,15 @@ class HarnessReceiver : BroadcastReceiver() {
         val bench = lifting("Bench Press", "Barbell", setNumber = 3, totalSets = 4, weight = "185", reps = 6, previous = "180 lb × 6")
         val state = when (kind) {
             "idle" -> WearWorkoutState(hasActiveWorkout = false)
-            "done" -> WearWorkoutState(hasActiveWorkout = true, workoutId = "demo", workoutName = "Push Day", isAllDone = true)
+            "done" -> WearWorkoutState(
+                hasActiveWorkout = true, workoutId = "demo", workoutName = "Push Day", isAllDone = true,
+                completedSets = 14, workoutTotalSets = 14,
+            )
+            "full" -> lifting("Incline Dumbbell Bench Press", "Dumbbell", setNumber = 1, totalSets = 6, weight = "185", reps = 12, previous = "180 lb × 12")
+                .copy(
+                    setType = "warmup", setLabel = "Warm-up 1 of 3", supersetLabel = "Superset 1 of 2",
+                    notes = "Keep elbows tucked and pause one second on the chest every rep",
+                )
             "rest" -> {
                 val sec = intent.getIntExtra("sec", 120)
                 bench.copy(
@@ -36,7 +45,7 @@ class HarnessReceiver : BroadcastReceiver() {
                     restTotalSec = 120,
                     restRemainingSec = sec,
                     restEndsAtWall = now + sec * 1000L,
-                    upNextSummary = "Set 4/4 · Bench Press · 185 lb × 6",
+                    upNextSummary = "Set 4 of 4 · Bench Press · 185 lb × 6",
                 )
             }
             "ohp" -> lifting("Overhead Press", "Barbell", setNumber = 2, totalSets = 3, weight = "95", reps = 8, previous = "95 lb × 7")
@@ -66,6 +75,9 @@ class HarnessReceiver : BroadcastReceiver() {
             equipmentLabel = equipment,
             setIndex = setNumber - 1,
             totalSets = totalSets,
+            setLabel = "Set $setNumber of $totalSets",
+            completedSets = 6,
+            workoutTotalSets = 14,
             weightKg = (weight.toDoubleOrNull() ?: 0.0) / 2.2046,
             weightDisplay = weight,
             weightStep = 5.0,

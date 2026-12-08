@@ -117,16 +117,22 @@ fun WearRestScreen(
                 }
 
                 // Up next preview summary
-                if (state.upNextSummary != null) {
-                    Text(
-                        text = state.upNextSummary,
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colors.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp, bottom = 4.dp, start = 10.dp, end = 10.dp),
-                    )
+                state.upNextSummary?.let { summary ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 4.dp, start = 18.dp, end = 18.dp),
+                    ) {
+                        upNextLines(summary).forEach { line ->
+                            Text(
+                                text = line,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colors.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
 
                 // Action controls: -15s, Skip, +15s
@@ -173,4 +179,14 @@ fun WearRestScreen(
             }
         }
     }
+}
+
+/**
+ * The phone sends "Set 4 of 4 · Bench Press · 185 lb × 6". The name goes on its own line, the set and its numbers
+ * on the next, so neither breaks in the middle on a round screen.
+ */
+internal fun upNextLines(summary: String): List<String> {
+    val parts = summary.split(" · ")
+    if (parts.size < 3) return listOf(summary)
+    return listOf(parts.subList(1, parts.size - 1).joinToString(" · "), "${parts.first()} · ${parts.last()}")
 }

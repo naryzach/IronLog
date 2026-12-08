@@ -51,7 +51,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,7 +62,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import com.naryzach.ironlog.AppContainer
 import com.naryzach.ironlog.data.SetType
 import com.naryzach.ironlog.data.db.ExerciseEntity
 import com.naryzach.ironlog.data.displayName
@@ -85,6 +87,7 @@ import com.naryzach.ironlog.ui.components.ConfirmDialog
 import com.naryzach.ironlog.ui.components.ExercisePercentRefs
 import com.naryzach.ironlog.ui.components.SectionTitle
 import com.naryzach.ironlog.ui.components.SetPlanDetailedEditor
+import com.naryzach.ironlog.ui.components.appViewModel
 import com.naryzach.ironlog.ui.components.computeExercisePercentRefs
 import com.naryzach.ironlog.ui.components.container
 import com.naryzach.ironlog.ui.exercises.ExercisePickerDialog
@@ -96,6 +99,41 @@ private val standardProgramGroups = listOf(
     "5/3/1",
     "Hypertrophy progression",
 )
+
+/**
+ * The program being edited. It lives in a ViewModel so that unsaved work survives a rotation, and a trip to
+ * another screen (creating a new exercise from the picker).
+ */
+class ProgramEditViewModel(c: AppContainer, programId: String?) : ViewModel() {
+    var loaded by mutableStateOf(programId == null)
+        private set
+    var name by mutableStateOf("")
+    var group by mutableStateOf("Custom")
+    var customCategoryMode by mutableStateOf(programId == null)
+    var customGroupText by mutableStateOf("Custom")
+    var summary by mutableStateOf("")
+    var days by mutableStateOf(listOf(PresetDay(id = "day_1", name = "Day 1", notes = "", exercises = emptyList())))
+    var isBuiltIn by mutableStateOf(false)
+        private set
+    var isModified by mutableStateOf(false)
+    var expandedExerciseKey by mutableStateOf<String?>(null)
+
+    init {
+        if (programId != null) viewModelScope.launch {
+            c.programs.getInfo(programId)?.let { info ->
+                name = info.label
+                group = info.group
+                customCategoryMode = info.group == "Custom" || info.group.isBlank()
+                customGroupText = if (info.group.isBlank()) "Custom" else info.group
+                summary = info.summary
+                days = info.days.ifEmpty { listOf(PresetDay(id = "day_1", name = "Day 1")) }
+                isBuiltIn = info.isBuiltIn
+                isModified = info.isModified
+            }
+            loaded = true
+        }
+    }
+}
 
 /**
  * Full multi-day program editor supporting both clean Simple progressions and expandable Advanced
@@ -122,42 +160,21 @@ fun ProgramEditScreen(
         (standardProgramGroups + fromCatalog).distinct()
     }
 
-    var loaded by remember { mutableStateOf(programId == null) }
-    var name by remember { mutableStateOf("") }
-    var group by remember { mutableStateOf("Custom") }
-    var customCategoryMode by remember { mutableStateOf(programId == null) }
-    var customGroupText by remember { mutableStateOf("Custom") }
-    var summary by remember { mutableStateOf("") }
-    var days by remember {
-        mutableStateOf(
-            listOf(
-                PresetDay(id = "day_1", name = "Day 1", notes = "", exercises = emptyList()),
-            ),
-        )
-    }
-    var isBuiltIn by remember { mutableStateOf(false) }
-    var isModified by remember { mutableStateOf(false) }
+    val vm = appViewModel(key = "program-${programId ?: "new"}") { ProgramEditViewModel(it, programId) }
+    val loaded = vm.loaded
+    var name by vm::name
+    var group by vm::group
+    var customCategoryMode by vm::customCategoryMode
+    var customGroupText by vm::customGroupText
+    var summary by vm::summary
+    var days by vm::days
+    val isBuiltIn = vm.isBuiltIn
+    var isModified by vm::isModified
+    var expandedExerciseKey by vm::expandedExerciseKey
 
     var pickerForDayIndex by remember { mutableStateOf<Int?>(null) }
     var confirmRemove by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
-    var expandedExerciseKey by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(programId) {
-        if (programId != null) {
-            c.programs.getInfo(programId)?.let { info ->
-                name = info.label
-                group = info.group
-                customCategoryMode = info.group == "Custom" || info.group.isBlank()
-                customGroupText = if (info.group.isBlank()) "Custom" else info.group
-                summary = info.summary
-                days = info.days.ifEmpty { listOf(PresetDay(id = "day_1", name = "Day 1")) }
-                isBuiltIn = info.isBuiltIn
-                isModified = info.isModified
-            }
-            loaded = true
-        }
-    }
 
     if (!loaded) { CenteredProgress(); return }
 
@@ -340,7 +357,7 @@ fun ProgramEditScreen(
                     }
                 }
             },
-            onCreateNew = onCreateExercise,
+            onCreateNew = { pickerForDayIndex = null; onCreateExercise() },
             onDismiss = { pickerForDayIndex = null },
             allowSuperset = false,
             alreadyAdded = currentDay?.exercises?.mapTo(HashSet()) { it.exerciseId }.orEmpty(),

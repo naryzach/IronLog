@@ -79,6 +79,9 @@ fun OneRmCalculatorCard(
     var weightText by rememberSaveable { mutableStateOf(defaultWeightText(initialWeight, unit)) }
     var repsText by rememberSaveable { mutableStateOf(defaultRepsText(initialReps)) }
     var formula by rememberSaveable { mutableStateOf(defaultFormula) }
+    // The card is a lazy list item, so its effects start over every time it scrolls back into view. Typed values are
+    // only given up when the next set really changes, which means remembering which one they were typed against.
+    var seenSeed by rememberSaveable { mutableStateOf(seedKey?.toString()) }
 
     LaunchedEffect(forceCollapsed) {
         if (forceCollapsed) {
@@ -87,7 +90,10 @@ fun OneRmCalculatorCard(
         }
     }
     LaunchedEffect(seedKey) {
-        userEdited = false
+        if (seenSeed != seedKey?.toString()) {
+            seenSeed = seedKey?.toString()
+            userEdited = false
+        }
     }
     LaunchedEffect(initialWeight, initialReps, unit, expanded, userEdited) {
         if (!expanded || !userEdited) {

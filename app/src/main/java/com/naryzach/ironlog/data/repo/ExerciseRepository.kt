@@ -153,7 +153,10 @@ class ExerciseRepository(
             for (id in toDelete) dao.delete(id)
         }
 
+        // Built-ins that were just reseeded are already right: writing their old row back would undo the refresh.
+        val reseeded = rows.mapTo(HashSet()) { it.id }
         for (e in existing.values) {
+            if (e.id in reseeded) continue
             val isStretch = e.id == "stretching" || e.name.contains("stretch", ignoreCase = true) || FigureAnimations.isStretchAnimation(e.animationKey)
             if (isStretch && !e.isModified && (e.primaryMuscles.isNotEmpty() || e.secondaryMuscles.isNotEmpty())) {
                 customUpdates[e.id] = (customUpdates[e.id] ?: e).copy(primaryMuscles = emptyList(), secondaryMuscles = emptyList(), updatedAt = now)

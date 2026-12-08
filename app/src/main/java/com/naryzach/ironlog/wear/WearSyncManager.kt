@@ -315,7 +315,8 @@ class WearSyncManager(
     private suspend fun finishWorkoutFromWatch() {
         val workoutId = container.workouts.activeId() ?: return
         container.restTimer.stop()
-        container.workouts.finish(workoutId, completeAll = false)
+        // the same steps as finishing on the phone (WorkoutViewModel.finish), or "back up after every workout" misses it
+        if (container.workouts.finish(workoutId, completeAll = false) != null) container.backups.onWorkoutFinished()
     }
 
     private suspend fun adjustCurrentSetWeight(deltaUnits: Double) {

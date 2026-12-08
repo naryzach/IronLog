@@ -3,6 +3,7 @@ package com.naryzach.ironlog.wear.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,7 +51,8 @@ fun WearIdleScreen(
     onFinishWorkout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val listState = rememberScalingLazyListState()
+    // starts at the top for the same reason as WearFocusScreen: centring on the button pushes the tick under the clock
+    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     Scaffold(
         timeText = { TimeText() },
         positionIndicator = if (isAllDone) ({ PositionIndicator(scalingLazyListState = listState) }) else null,
@@ -62,6 +64,8 @@ fun WearIdleScreen(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
+                autoCentering = null,
+                contentPadding = PaddingValues(top = 8.dp, bottom = 30.dp),
             ) {
                 item {
                     Column(

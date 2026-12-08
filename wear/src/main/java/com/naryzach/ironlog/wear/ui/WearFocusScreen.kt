@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -57,7 +58,8 @@ fun WearFocusScreen(
     onCompleteSet: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val listState = rememberScalingLazyListState()
+    // Open at the top: centring on a later item pushes a tall header (superset, two-line name) under the clock.
+    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
 
     Scaffold(
         timeText = { TimeText() },
@@ -68,12 +70,14 @@ fun WearFocusScreen(
             state = listState,
             modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
+            autoCentering = null,
+            contentPadding = PaddingValues(top = 21.dp, bottom = 40.dp),
         ) {
             // Exercise Title & Equipment Header
             item {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     if (!state.supersetLabel.isNullOrBlank()) {
                         Text(
@@ -100,18 +104,6 @@ fun WearFocusScreen(
                             style = MaterialTheme.typography.caption2,
                             color = MaterialTheme.colors.onSurfaceVariant,
                             textAlign = TextAlign.Center,
-                        )
-                    }
-                    if (state.notes.isNotBlank()) {
-                        Text(
-                            text = state.notes,
-                            style = MaterialTheme.typography.caption2,
-                            fontStyle = FontStyle.Italic,
-                            color = MaterialTheme.colors.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 2.dp, start = 8.dp, end = 8.dp),
                         )
                     }
                     val label = state.setLabel.ifBlank {
@@ -241,6 +233,19 @@ fun WearFocusScreen(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
                 ) {
+                    // below Done, so a long note never pushes the steppers off the screen
+                    if (state.notes.isNotBlank()) {
+                        Text(
+                            text = state.notes,
+                            style = MaterialTheme.typography.caption2,
+                            fontStyle = FontStyle.Italic,
+                            color = MaterialTheme.colors.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(bottom = 4.dp, start = 12.dp, end = 12.dp),
+                        )
+                    }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,

@@ -43,7 +43,7 @@ SEE YOUR PROGRESS
 ON YOUR WRIST (WEAR OS)
 • The watch app shows your next set with big weight and reps buttons and a Done button, so you can log between sets without taking your phone out.
 • A rest countdown with -15, +15 and skip, and a buzz on your wrist when the rest is over.
-• Live heart rate on the watch while the app is open. It stays on the watch and is not saved or sent anywhere.
+• Live heart rate on the watch, and on your phone's workout screen. It is only displayed, never saved.
 • The watch follows the workout running on your phone, so it needs the IronLog phone app.
 
 YOUR DATA IS YOURS

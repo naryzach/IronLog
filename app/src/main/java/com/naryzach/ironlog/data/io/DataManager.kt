@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.room.withTransaction
 import com.naryzach.ironlog.data.Equipment
 import com.naryzach.ironlog.data.Muscle
-import com.naryzach.ironlog.data.SetType
 import com.naryzach.ironlog.data.TrackType
 import com.naryzach.ironlog.data.WeightUnit
 import com.naryzach.ironlog.data.db.AppDatabase
@@ -84,15 +83,7 @@ class DataManager(
             workouts = db.workoutDao().getAllFull().filter { it.workout.finishedAt != null }.map { w ->
                 ExportWorkout(
                     w.workout.id, w.workout.name, w.workout.startedAt, w.workout.finishedAt, w.workout.notes, w.workout.routineId,
-                    w.orderedEntries.map { e ->
-                        ExportWorkoutExercise(
-                            e.entry.id, e.entry.exerciseId, nameById[e.entry.exerciseId].orEmpty(), e.entry.position, e.entry.notes, e.entry.restSeconds,
-                            e.orderedSets.map { s ->
-                                ExportSet(s.id, s.position, s.weightKg, s.reps, s.durationSec, s.rpe, s.type.name, s.completed, s.completedAt)
-                            },
-                            e.entry.supersetId,
-                        )
-                    },
+                    w.orderedEntries.map { e -> e.entry.toExport(nameById[e.entry.exerciseId].orEmpty(), e.orderedSets) },
                 )
             },
         )
@@ -246,7 +237,7 @@ class DataManager(
                 val trimmed = text.trimStart()
                 when {
                     trimmed.startsWith("{") -> importJsonTextOrRoutines(text, mode, emptyMap(), csvUnit)
-                    trimmed.startsWith("[") || trimmed.startsWith("```") -> RoutineImporter(db).importText(text, csvUnit)
+                    trimmed.startsWith("[") || trimmed.startsWith("```") -> importRoutines(text, mode, csvUnit)
                     else -> csvImporter.import(text, csvUnit)
                 }
             }
@@ -289,7 +280,7 @@ class DataManager(
         val trimmed = cleaned.trimStart()
         when {
             trimmed.startsWith("{") -> importJsonTextOrRoutines(cleaned, mode, emptyMap(), assumedUnit)
-            trimmed.startsWith("[") -> RoutineImporter(db).importText(cleaned, assumedUnit)
+            trimmed.startsWith("[") -> importRoutines(cleaned, mode, assumedUnit)
             else -> csvImporter.import(cleaned, assumedUnit)
         }
     }
@@ -308,15 +299,22 @@ class DataManager(
         media: Map<String, String>,
         assumedUnit: WeightUnit,
     ): ImportReport {
-        val decoded = runCatching { ExportJson.decodeFromString(ExportFile.serializer(), text) }.getOrNull()
-        if (decoded != null && (decoded.format == ExportFile.FORMAT || decoded.programs.isNotEmpty() || decoded.workouts.isNotEmpty())) {
-            return importJsonText(text, mode, media)
-        }
-        val routines = runCatching { RoutineImporter.parse(text, assumedUnit) }.getOrNull()
-        if (!routines.isNullOrEmpty()) {
-            return RoutineImporter(db).importText(text, assumedUnit)
+        // A file that names itself an IronLog export is one. Anything else is read as routines if it looks like them.
+        if (!ImportGuard.isIronLogExport(text)) {
+            val decoded = runCatching { ExportJson.decodeFromString(ExportFile.serializer(), text) }.getOrNull()
+            val logOrPrograms = decoded != null && (decoded.workouts.isNotEmpty() || decoded.programs.isNotEmpty())
+            if (!logOrPrograms && !runCatching { RoutineImporter.parse(text, assumedUnit) }.getOrNull().isNullOrEmpty()) {
+                return importRoutines(text, mode, assumedUnit)
+            }
         }
         return importJsonText(text, mode, media)
+    }
+
+    /** Routine files only ever add to what is here, so say so if the user had asked to replace everything. */
+    private suspend fun importRoutines(text: String, mode: ImportMode, unit: WeightUnit): ImportReport {
+        val report = RoutineImporter(db).importText(text, unit)
+        return if (mode != ImportMode.REPLACE) report
+        else report.copy(warnings = report.warnings + "This was a routine file, so it was added to what you have. Nothing was replaced.")
     }
 
     suspend fun importJsonText(text: String, mode: ImportMode, media: Map<String, String>): ImportReport {
@@ -325,9 +323,9 @@ class DataManager(
         } catch (e: Exception) {
             throw ImportException("That file isn't valid IronLog data (${e.message?.take(120)}).")
         }
-        if (file.format != ExportFile.FORMAT && file.programs.isEmpty() && file.routines.isEmpty()) {
-            throw ImportException("That file isn't an IronLog export.")
-        }
+        // before the transaction below: "replace everything" deletes first and reads the file second
+        ImportGuard.refusal(file, ImportGuard.isIronLogExport(text), mode, db.workoutDao().finishedCount())
+            ?.let { throw ImportException(it) }
         if (file.schemaVersion > ExportFile.SCHEMA_VERSION) {
             throw ImportException("This file was created by a newer version of IronLog (schema ${file.schemaVersion}). Update the app and try again.")
         }
@@ -406,10 +404,8 @@ class DataManager(
             val entries = ArrayList<WorkoutExerciseEntity>()
             val sets = ArrayList<SetEntity>()
             for (w in workouts) for (e in w.exercises) {
-                entries.add(WorkoutExerciseEntity(e.id, w.id, resolve(e.exerciseId, e.exerciseName), e.position, e.notes, e.restSeconds, e.supersetId))
-                for (s in e.sets) sets.add(
-                    SetEntity(s.id, e.id, s.position, s.weightKg, s.reps, s.durationSec, s.rpe, enumOr(s.type, SetType.NORMAL), s.completed, s.completedAt)
-                )
+                entries.add(e.toEntity(w.id, resolve(e.exerciseId, e.exerciseName)))
+                for (s in e.sets) sets.add(s.toEntity(e.id))
             }
             if (placeholders.isNotEmpty()) exerciseDao.upsertAll(placeholders)
             if (programsToSave.isNotEmpty()) programDao.upsertAll(programsToSave)

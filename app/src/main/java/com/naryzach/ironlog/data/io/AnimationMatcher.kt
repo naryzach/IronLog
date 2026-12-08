@@ -44,7 +44,8 @@ object AnimationMatcher {
     // First match wins.
     private val rules: List<Rule> = listOf(
         // ============================================================ foam rolling / SMR
-        r("""\bsmr\b|foam|roller|massage|lacrosse""") { "foam_roll" },
+        // an ab roller and a wrist roller are strength tools, not self-massage: they fall through to their own rules
+        r("""\bsmr\b|foam|(?<!\bab )(?<!\bwrist )roller|massage|lacrosse""") { "foam_roll" },
 
         // ============================================================ cardio machines & conditioning
         k("""bicycling|stationary bike|recumbent|cycling|indoor cycling|spin bike""", "stationary_bike"),

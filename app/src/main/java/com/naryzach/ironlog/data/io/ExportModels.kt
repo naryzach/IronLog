@@ -108,6 +108,8 @@ data class ExportWorkoutExercise(
     val sets: List<ExportSet> = emptyList(),
     /** Exercises of one workout that share this id are a superset. */
     val supersetId: String? = null,
+    val trainingMaxKg: Double? = null,
+    val defaultTrainingMaxKg: Double? = null,
 )
 
 @Serializable
@@ -121,6 +123,9 @@ data class ExportSet(
     val type: String = "NORMAL",
     val completed: Boolean = true,
     val completedAt: Long? = null,
+    val isTrainingWeight: Boolean = false,
+    val trainingWeightPercent: Double? = null,
+    val trainingMaxPercent: Double? = null,
 )
 
 val ExportJson = Json {

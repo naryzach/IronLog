@@ -21,14 +21,15 @@ function A { & $adb -s $Serial @args }
 
 # name, harness kind, heart rate to inject, optional rest seconds. Consecutive heart rates must differ (the sensor only
 # reports changes). The weight-and-reps screens are shot WITHOUT a heart rate on purpose: the extra chip pushes the
-# Done button off the bottom of the round screen and clips the reps stepper. Don't add scrolled frames either: the
-# clock is drawn over whatever scrolls under it.
+# Done button off the bottom of the round screen and clips the reps stepper. The all-done screen is too: the chip is
+# the last item and the screen edge cuts it in half. Don't add scrolled frames either: the clock is drawn over
+# whatever scrolls under it.
 $shots = @(
     @{ Name = "1-set";          Kind = "bench" },
     @{ Name = "2-rest";         Kind = "rest";   Hr = 118; Sec = 106 },
     @{ Name = "3-bodyweight";   Kind = "pullup" },
     @{ Name = "4-timed";        Kind = "plank";  Hr = 136 },
-    @{ Name = "5-all-done";     Kind = "done";   Hr = 112 },
+    @{ Name = "5-all-done";     Kind = "done" },
     @{ Name = "6-idle";         Kind = "idle";   Hr = 74 }
 )
 

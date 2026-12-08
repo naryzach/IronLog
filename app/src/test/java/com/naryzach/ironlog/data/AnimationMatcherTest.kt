@@ -19,6 +19,13 @@ class AnimationMatcherTest {
     private fun demo(name: String, eq: Equipment? = null, muscles: List<Muscle> = emptyList(), stretch: Boolean = false) =
         AnimationMatcher.animationFor(name, eq, muscles, stretch)
 
+    @Test fun `ab and wrist rollers are strength work, not foam rolling`() {
+        assertEquals("ab_rollout", demo("Ab Roller", muscles = listOf(Muscle.ABS)))
+        assertEquals("wrist_curl", demo("Wrist Roller", muscles = listOf(Muscle.FOREARMS)))
+        assertEquals("foam_roll", demo("Foam Roller Quadriceps"))
+        assertEquals("foam_roll", demo("Roller Calf Massage"))
+    }
+
     @Test fun `order matters - specific movements beat general ones`() {
         // these used to fall through to the wrong rule (walking = cardio, kickback = glutes, ...)
         assertEquals("barbell_lunge", demo("Barbell Walking Lunge", BARBELL))
