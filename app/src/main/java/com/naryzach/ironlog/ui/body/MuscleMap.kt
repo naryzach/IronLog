@@ -56,7 +56,7 @@ sealed interface MuscleTint {
     data class Heat(val level: Float) : MuscleTint
 }
 
-/** Draws a left-half shape and, when [mirror] is set, its reflection about the body centre line. */
+/** Draws a left-half shape and, when [mirror] is set, its reflection about the body center line. */
 private fun DrawScope.bothSides(mirror: Boolean, block: DrawScope.() -> Unit) {
     block()
     if (mirror) withTransform({ translate(BodyShapes.WIDTH, 0f); scale(-1f, 1f, Offset.Zero) }) { block() }

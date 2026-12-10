@@ -51,7 +51,7 @@ fun ExerciseFigure(
     }
 }
 
-/** The theme's colours for each part of a figure. */
+/** The theme's colors for each part of a figure. */
 @Composable
 internal fun rememberFigureColors(): Map<Role, Color> {
     val scheme = MaterialTheme.colorScheme
@@ -91,7 +91,7 @@ internal fun DrawScope.drawPrim(prim: Prim, s: Float, colors: Map<Role, Color>) 
 }
 
 /**
- * One frozen frame of a movement: the most recognisable position (the end of the rep), for places that need to say
+ * One frozen frame of a movement: the most recognizable position (the end of the rep), for places that need to say
  * "this is the version" at a glance without the cost of an animation per row. The picture is zoomed to fit the
  * figure and its equipment, so a lying exercise is as legible as a standing one.
  */

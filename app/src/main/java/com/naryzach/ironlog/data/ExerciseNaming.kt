@@ -14,7 +14,7 @@ data class ExerciseTitle(val name: String, val equipment: String)
 object ExerciseNaming {
     private val trailing = Regex("""^(.*\S)\s*\(([^()]+)\)\s*$""")
 
-    /** Parenthesised words that are equipment, not part of the movement (lower case, '-' and '_' read as spaces). */
+    /** Parenthesized words that are equipment, not part of the movement (lower case, '-' and '_' read as spaces). */
     private val equipmentTerms = mapOf(
         "barbell" to "Barbell",
         "dumbbell" to "Dumbbell", "dumbbells" to "Dumbbell",

@@ -118,7 +118,7 @@ fun ExerciseDetailScreen(
                 navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 actions = {
                     IconButton({ scope.launch { c.exercises.setFavorite(ex.id, !ex.isFavorite) } }) {
-                        Icon(if (ex.isFavorite) Icons.Filled.Star else Icons.Filled.StarBorder, "Favourite", tint = if (ex.isFavorite) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface)
+                        Icon(if (ex.isFavorite) Icons.Filled.Star else Icons.Filled.StarBorder, "Favorite", tint = if (ex.isFavorite) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface)
                     }
                     IconButton({ onEdit(ex.id) }) { Icon(Icons.Filled.Edit, "Edit") }
                     Box {

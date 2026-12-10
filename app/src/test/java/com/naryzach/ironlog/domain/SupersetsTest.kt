@@ -16,7 +16,7 @@ class SupersetsTest {
         (0 until total).map { SetEntity("$id-$it", id, it, completed = it < done) },
     )
 
-    @Test fun `neighbours with the same id form a superset`() {
+    @Test fun `neighbors with the same id form a superset`() {
         val list = listOf(entry("a", 0, null), entry("b", 1, "g"), entry("c", 2, "g"), entry("d", 3, null))
         val runs = Supersets.runs(list)
         assertEquals(1, runs.size)

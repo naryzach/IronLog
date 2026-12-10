@@ -149,7 +149,7 @@ fun PlateSheet(
                             }
                         }
                         Text(
-                            "Load heaviest first, closest to the centre. Both ends the same.",
+                            "Load heaviest first, closest to the center. Both ends the same.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }

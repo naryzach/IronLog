@@ -11,13 +11,13 @@ import kotlin.math.sqrt
  * previewed in a browser during development and parsed by Compose's PathParser at runtime.
  */
 internal object PathGeometry {
-    /** A centre-line point with the half-width of the limb at that point. */
+    /** A center-line point with the half-width of the limb at that point. */
     data class TP(val x: Float, val y: Float, val w: Float)
 
     private fun f(v: Float) = String.format(Locale.US, "%.1f", v)
     private fun pt(x: Float, y: Float) = "${f(x)} ${f(y)}"
 
-    /** A smooth tapered tube (limb / muscle belly) following the given centre line, with rounded ends. */
+    /** A smooth tapered tube (limb / muscle belly) following the given center line, with rounded ends. */
     fun tube(vararg points: TP): String {
         require(points.size >= 2)
         val first = points.first(); val second = points[1]
@@ -62,7 +62,7 @@ internal object PathGeometry {
         return sb.toString()
     }
 
-    /** Ellipse, optionally rotated [deg] degrees clockwise about its centre. */
+    /** Ellipse, optionally rotated [deg] degrees clockwise about its center. */
     fun ellipse(cx: Float, cy: Float, rx: Float, ry: Float, deg: Float = 0f): String {
         val k = 0.5522847f
         val a = deg * PI.toFloat() / 180f

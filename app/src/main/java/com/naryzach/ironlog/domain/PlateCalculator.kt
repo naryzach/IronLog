@@ -31,7 +31,7 @@ data class PlateLoad(
  * Works out plate loads from the plates you actually own.
  *
  * Uses the fewest plates possible; when several combinations need the same number of plates it picks the one
- * with the heaviest plates closest to the centre (25+5+1.25, not 15+15+1.25) - the way people load a bar.
+ * with the heaviest plates closest to the center (25+5+1.25, not 15+15+1.25) - the way people load a bar.
  */
 object PlateCalculator {
     private const val SCALE = 100 // work in 1/100ths so 1.25 / 2.5 / 0.5 plates are exact integers

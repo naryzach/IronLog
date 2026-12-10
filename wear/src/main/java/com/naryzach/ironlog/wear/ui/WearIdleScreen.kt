@@ -51,7 +51,7 @@ fun WearIdleScreen(
     onFinishWorkout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // starts at the top for the same reason as WearFocusScreen: centring on the button pushes the tick under the clock
+    // starts at the top for the same reason as WearFocusScreen: centering on the button pushes the tick under the clock
     val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     Scaffold(
         timeText = { TimeText() },

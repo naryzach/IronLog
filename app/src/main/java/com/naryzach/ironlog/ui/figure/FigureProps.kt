@@ -6,7 +6,7 @@ import kotlin.math.sqrt
 sealed interface Prop {
     fun draw(j: Joints, out: MutableList<Prim>)
 
-    /** A barbell plate seen end-on, centred on the hands (side view of a barbell). */
+    /** A barbell plate seen end-on, centered on the hands (side view of a barbell). */
     data class PlateAtHands(val r: Float = 5.2f) : Prop {
         override fun draw(j: Joints, out: MutableList<Prim>) {
             val c = Pt((j.wristL.x + j.wristR.x) / 2, (j.wristL.y + j.wristR.y) / 2)
@@ -69,7 +69,7 @@ sealed interface Prop {
         }
     }
 
-    /** A dumbbell held upright by its top end against the chest (goblet), centred between the hands. */
+    /** A dumbbell held upright by its top end against the chest (goblet), centered between the hands. */
     data class GobletBell(val length: Float = 11f) : Prop {
         override fun draw(j: Joints, out: MutableList<Prim>) {
             val m = Pt((j.wristL.x + j.wristR.x) / 2, (j.wristL.y + j.wristR.y) / 2)

@@ -14,7 +14,7 @@ class ExerciseNamingTest {
         assertEquals("Chest Fly" to "Band", title("Chest Fly (Band)", Equipment.BAND))
     }
 
-    @Test fun `the parenthesised equipment wins over a vaguer stored type`() {
+    @Test fun `the parenthesized equipment wins over a vaguer stored type`() {
         assertEquals("Seated Calf Raise" to "Plate loaded", title("Seated Calf Raise (Plate Loaded)", Equipment.OTHER))
         assertEquals("Squat" to "Bodyweight", title("Squat (Bodyweight)", Equipment.BODYWEIGHT))
         assertEquals("Press" to "Smith machine", title("Press (Smith Machine)", Equipment.SMITH))

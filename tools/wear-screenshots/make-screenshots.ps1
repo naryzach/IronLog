@@ -88,8 +88,8 @@ A shell settings put global auto_time 1 | Out-Null
 # check what Play checks: square, at least 384 px, 24-bit PNG without alpha
 foreach ($f in Get-ChildItem $OutDir -Filter *.png) {
     $img = [System.Drawing.Image]::FromFile($f.FullName)
-    $colorType = [IO.File]::ReadAllBytes($f.FullName)[25]   # PNG IHDR colour type: 2 = RGB, 6 = RGBA
+    $colorType = [IO.File]::ReadAllBytes($f.FullName)[25]   # PNG IHDR color type: 2 = RGB, 6 = RGBA
     $ok = ($img.Width -eq $img.Height) -and ($img.Width -ge 384) -and ($colorType -eq 2)
-    "{0,-20} {1}x{2}  colour type {3}  {4}" -f $f.Name, $img.Width, $img.Height, $colorType, $(if ($ok) { "OK" } else { "NOT OK" })
+    "{0,-20} {1}x{2}  color type {3}  {4}" -f $f.Name, $img.Width, $img.Height, $colorType, $(if ($ok) { "OK" } else { "NOT OK" })
     $img.Dispose()
 }

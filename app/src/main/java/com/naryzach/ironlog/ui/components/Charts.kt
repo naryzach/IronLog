@@ -61,7 +61,7 @@ private fun compact(v: Double): String = when {
     else -> formatWeight(v)
 }
 
-/** Simple vertical bar chart; the last bar is emphasised (the current period). */
+/** Simple vertical bar chart; the last bar is emphasized (the current period). */
 @Composable
 fun BarChart(
     points: List<ChartPoint>,

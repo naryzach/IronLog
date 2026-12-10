@@ -7,7 +7,7 @@ What I could not do for you: anything that needs your Google Play developer acco
 ## 0. Before you start
 
 1. **Sign with the right upload key, and back it up.** The bundles of 15 November 2026 (`app/release`, `wear/release`) are signed with your own key, certificate `CN=Ryan Gustafson` (SHA-256 in step 3), so that is the one Play expects. `keystore/ironlog-upload.jks`, made earlier, is a different key: a command-line build signs with it as long as `keystore.properties` points there, and Play rejects such a bundle. Either build with Android Studio's Generate Signed App Bundle and your own key, or point `keystore.properties` at that key. Keep a copy of the key and its passwords somewhere other than this PC. With Play App Signing a lost upload key can be reset through Google support, but it costs days.
-2. **Account type matters.** If your developer account is a *personal* account created after November 2023, Google requires a closed test with **at least 12 testers opted in for 14 continuous days** before it lets you apply for production. Organisation accounts are exempt. Check the exact current rule in Play Console under Testing > Closed testing; I could only confirm it from third-party summaries.
+2. **Account type matters.** If your developer account is a *personal* account created after November 2023, Google requires a closed test with **at least 12 testers opted in for 14 continuous days** before it lets you apply for production. Organization accounts are exempt. Check the exact current rule in Play Console under Testing > Closed testing; I could only confirm it from third-party summaries.
 3. **Privacy policy URL.** Play requires a public web page. `store/PRIVACY.md` is the text; fill in the two placeholders and host it somewhere public (a GitHub Pages site, a public gist, or your own page). The GitHub repo is private, so its files can't be used directly.
 
 ## 1. Build the bundle
@@ -63,7 +63,7 @@ The app has no server and no SDKs that send anything to the developer or to thir
 
 The service type is `specialUse` (property `workout_in_progress_notification`). Play will ask you to describe it. Suggested text:
 
-> While a workout is in progress, IronLog shows an ongoing notification with the current exercise, weight and reps, a rest-timer countdown, and Complete set and Skip rest buttons, so the user can log a set without opening the app. It runs only while a workout is active, starts only from the user starting a workout, and stops when the workout is finished or cancelled. It does no background work beyond keeping that notification current, and the user can switch it off in More.
+> While a workout is in progress, IronLog shows an ongoing notification with the current exercise, weight and reps, a rest-timer countdown, and Complete set and Skip rest buttons, so the user can log a set without opening the app. It runs only while a workout is active, starts only from the user starting a workout, and stops when the workout is finished or canceled. It does no background work beyond keeping that notification current, and the user can switch it off in More.
 
 If Play asks for a demonstration video, record: start a workout from a routine, pull down the notification, tap Complete set, watch the rest countdown, finish the workout and see the notification disappear.
 

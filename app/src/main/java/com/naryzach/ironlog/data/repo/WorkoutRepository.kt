@@ -280,7 +280,7 @@ class WorkoutRepository(
         }
     }
 
-    /** Logs a workout that already happened (empty - add exercises to it afterwards). */
+    /** Logs a workout that already happened (empty - add exercises to it afterward). */
     suspend fun createPast(startedAt: Long, name: String = "Workout"): String {
         val workoutId = id()
         dao.upsertWorkout(WorkoutEntity(workoutId, name, startedAt, finishedAt = startedAt + 45 * 60_000L))
@@ -394,7 +394,7 @@ class WorkoutRepository(
         if (i < 0) return@withTransaction
         val next = entries.getOrNull(i + 1) ?: return@withTransaction
         val group = entries[i].supersetId ?: next.supersetId ?: id()
-        // the neighbour's old group (if different) is merged in so no one is left behind
+        // the neighbor's old group (if different) is merged in so no one is left behind
         val absorbed = setOfNotNull(entries[i].supersetId, next.supersetId)
         dao.upsertEntries(entries.filter { it.id == entryId || it.id == next.id || it.supersetId in absorbed }.map { it.copy(supersetId = group) })
         clearBrokenSupersets(workoutId)

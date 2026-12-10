@@ -170,7 +170,7 @@ private fun NavHostController.goToTab(route: String) = navigate(route) {
     restoreState = true
 }
 
-/** The raised centre button: starts a workout from anywhere, or resumes the one in progress. */
+/** The raised center button: starts a workout from anywhere, or resumes the one in progress. */
 @Composable
 private fun StartButton(inProgress: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val primary = MaterialTheme.colorScheme.primary
@@ -257,7 +257,7 @@ fun AppNav(openWorkout: StateFlow<String?>, onOpenHandled: () -> Unit) {
                 if (a != null && route != Routes.WORKOUT && !onTab) {
                     val now by produceState(System.currentTimeMillis()) { while (true) { value = System.currentTimeMillis(); delay(1000) } }
                     Surface(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().clickable { nav.navigate(Routes.workout(a.id)) }) {
-                        // the bar's own colour runs behind the system bar; the text and button stay clear of the gesture pill
+                        // the bar's own color runs behind the system bar; the text and button stay clear of the gesture pill
                         Row(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 "${a.name} · ${Fmt.duration(now - a.startedAt)}", Modifier.weight(1f),

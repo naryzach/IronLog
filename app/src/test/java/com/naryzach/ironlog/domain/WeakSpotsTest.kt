@@ -66,7 +66,7 @@ class WeakSpotsTest {
         assertEquals("custom_usual", s.exercises.first().second.id)
     }
 
-    @Test fun `a favourite wins a tie`() {
+    @Test fun `a favorite wins a tie`() {
         val plain = ex("a_plain", equipment = Equipment.DUMBBELL)
         val fav = ex("b_fav", equipment = Equipment.DUMBBELL, favorite = true)
         assertEquals("b_fav", WeakSpots.suggest(onlyWeak(Muscle.TRAPS to 0.0), listOf(plain, fav), emptyMap(), 10.0).exercises.single().second.id)

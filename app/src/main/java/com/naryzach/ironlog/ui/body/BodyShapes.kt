@@ -6,7 +6,7 @@ import com.naryzach.ironlog.ui.body.PathGeometry.ellipse
 import com.naryzach.ironlog.ui.body.PathGeometry.roundRect
 import com.naryzach.ironlog.ui.body.PathGeometry.tube
 
-/** A filled shape; when [mirror] is true it is drawn a second time flipped about the body's centre line (x = 100). */
+/** A filled shape; when [mirror] is true it is drawn a second time flipped about the body's center line (x = 100). */
 internal data class BodyPiece(val d: String, val mirror: Boolean = true)
 
 internal data class MuscleRegion(val muscle: Muscle, val d: String, val mirror: Boolean = true)

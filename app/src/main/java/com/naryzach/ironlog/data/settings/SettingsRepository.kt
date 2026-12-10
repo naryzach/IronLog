@@ -272,7 +272,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setDumbbellPlates(unit: WeightUnit, plates: PlateInventory) =
         store.edit { it[K.plates(unit, "db")] = encodePlates(plates) }
 
-    /** Colour for one plate weight (kg and lb are kept apart). `argb = null` goes back to the standard colour. */
+    /** Color for one plate weight (kg and lb are kept apart). `argb = null` goes back to the standard color. */
     suspend fun setPlateColor(unit: WeightUnit, weight: Double, argb: Long?) = store.edit { prefs ->
         val next = (prefs[K.plateColors(unit)]?.let(::decodePlateColors) ?: emptyMap()).filterKeys { it != weight }
         val updated = if (argb == null) next else next + (weight to argb)

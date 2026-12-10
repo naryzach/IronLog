@@ -310,7 +310,7 @@ fun ExerciseRow(
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(exercise.displayName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (exercise.isFavorite) Icon(Icons.Filled.Star, "Favourite", Modifier.padding(start = 4.dp).size(16.dp), tint = MaterialTheme.colorScheme.tertiary)
+                if (exercise.isFavorite) Icon(Icons.Filled.Star, "Favorite", Modifier.padding(start = 4.dp).size(16.dp), tint = MaterialTheme.colorScheme.tertiary)
             }
             Text(
                 "${exercise.equipmentLabel} · ${exercise.muscleSummary()}",

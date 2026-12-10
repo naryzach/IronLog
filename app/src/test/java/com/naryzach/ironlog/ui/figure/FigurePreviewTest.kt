@@ -115,8 +115,8 @@ class FigurePreviewTest {
                 fun check(a: Pt, b: Pt, len: Float, what: String) =
                     assertTrue("${anim.key}/${anim.view} t=$t $what stretched: ${a.dist(b)} vs $len", kotlin.math.abs(a.dist(b) - len) < 0.05f)
                 // front-view legs with explicit knees / seated machines are deliberately foreshortened
-                val stylisedLegs = anim.seatedFront || pose.kneeL != null
-                if (!stylisedLegs) {
+                val stylizedLegs = anim.seatedFront || pose.kneeL != null
+                if (!stylizedLegs) {
                     check(j.hipL, j.kneeL, Body.THIGH, "thigh"); check(j.kneeL, j.ankleL, Body.SHIN, "shin")
                     check(j.hipR, j.kneeR, Body.THIGH, "far thigh"); check(j.kneeR, j.ankleR, Body.SHIN, "far shin")
                 }

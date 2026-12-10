@@ -27,7 +27,7 @@ enum class ProgramStartMode(val label: String) {
 /** CLEAN: white / near-black with hairline-outlined cards. WARM and NEUTRAL tint the surfaces; PURE is white in light mode and true black (OLED) in dark mode. */
 enum class BackgroundStyle(val label: String) { CLEAN("Clean"), WARM("Warm"), NEUTRAL("Neutral"), PURE("Pure") }
 
-/** The four colours the user can change. Stored as ARGB longs. */
+/** The four colors the user can change. Stored as ARGB longs. */
 enum class ColorSlot(val label: String, val default: Long) {
     ACCENT("Accent", 0xFF2563EB),
     SECONDARY("Secondary", 0xFF475569),
@@ -51,7 +51,7 @@ enum class AutoBackup(val label: String) {
 /** Plates (and counts owned) for one unit system. Count is the TOTAL number of plates of that weight. */
 typealias PlateInventory = Map<Double, Int>
 
-/** Plate weight to ARGB colour. */
+/** Plate weight to ARGB color. */
 typealias PlateColors = Map<Double, Long>
 
 data class AppSettings(
@@ -130,7 +130,7 @@ data class AppSettings(
     /** Double Progression rule: true = all sets must hit repsMax; false = first working set hitting repsMax advances weight. */
     val doubleProgressionStrict: Boolean = true,
     val colors: Map<ColorSlot, Long> = emptyMap(),
-    /** Plate colours the user changed, by plate weight in the CURRENT [unit] (ARGB). Plates not listed use the standard colours. */
+    /** Plate colors the user changed, by plate weight in the CURRENT [unit] (ARGB). Plates not listed use the standard colors. */
     val plateColors: PlateColors = emptyMap(),
 ) {
     val activeProgram: PresetProgram?

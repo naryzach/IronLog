@@ -45,7 +45,7 @@ import com.naryzach.ironlog.ui.stats.WeakSpotRoutineDialog
 import kotlinx.coroutines.launch
 
 /**
- * Where a workout is started from (the raised centre button, or "Choose something else" on Today): an empty workout,
+ * Where a workout is started from (the raised center button, or "Choose something else" on Today): an empty workout,
  * a smart weak-spot workout, one of your routines, or a new routine. This is also where routines are managed - edit, duplicate or delete them.
  */
 @OptIn(ExperimentalMaterial3Api::class)

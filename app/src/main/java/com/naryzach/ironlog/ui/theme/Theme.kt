@@ -38,7 +38,7 @@ fun AppSettings.appearance() = Appearance(
     muscleAssist = Color(color(ColorSlot.MUSCLE_SECONDARY)),
 )
 
-/** Colours that aren't part of the Material scheme: muscle highlights and the body chart. */
+/** Colors that aren't part of the Material scheme: muscle highlights and the body chart. */
 data class ExtraColors(
     val muscleHot: Color,
     val muscleWarm: Color,
@@ -58,14 +58,14 @@ val LocalCleanStyle = staticCompositionLocalOf { false }
 val MaterialTheme.extra: ExtraColors
     @Composable get() = LocalExtraColors.current
 
-// ---- colour maths --------------------------------------------------------------------------
+// ---- color math --------------------------------------------------------------------------
 
 private class Tones(val main: Color, val onMain: Color, val container: Color, val onContainer: Color)
 
 private fun hslOf(c: Color): FloatArray = FloatArray(3).also { ColorUtils.colorToHSL(c.toArgb(), it) }
 private fun fromHsl(h: Float, s: Float, l: Float) = Color(ColorUtils.HSLToColor(floatArrayOf(h, s.coerceIn(0f, 1f), l.coerceIn(0f, 1f))))
 
-/** Builds a readable main / container pair from any seed colour, for light or dark surfaces. */
+/** Builds a readable main / container pair from any seed color, for light or dark surfaces. */
 private fun tones(seed: Color, dark: Boolean): Tones {
     val hsl = hslOf(seed)
     val h = hsl[0]

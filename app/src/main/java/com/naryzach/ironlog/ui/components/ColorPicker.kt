@@ -32,7 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** A round colour chip; the selected one gets a heavy outline and a tick. */
+/** A round color chip; the selected one gets a heavy outline and a tick. */
 @Composable
 fun ColorSwatch(argb: Long, selected: Boolean, modifier: Modifier = Modifier, size: Dp = 36.dp, onClick: () -> Unit) {
     val color = Color(argb)
@@ -54,7 +54,7 @@ fun parseHexColor(text: String): Long? =
     text.trim().removePrefix("#").takeIf { it.length == 6 }?.toLongOrNull(16)?.let { 0xFF000000 or it }
 
 /**
- * Pick from [presets] or type a hex value. [onDefault] (if given) shows a "Default" button that puts the colour back to
+ * Pick from [presets] or type a hex value. [onDefault] (if given) shows a "Default" button that puts the color back to
  * whatever the app uses when the user hasn't chosen one.
  */
 @OptIn(ExperimentalLayoutApi::class)

@@ -37,8 +37,9 @@ object ExerciseSeed {
     /**
      * 3: added plate-loaded and missing equipment variations plus improved Strong exercise matching.
      * 8: the ab roller and wrist roller are strength exercises again (they were treated as foam rolling).
+     * 9: American spelling in the exercise instructions.
      */
-    const val VERSION = 8
+    const val VERSION = 9
 
     /** Imported exercises' auto-picked demos and built-in matches were recomputed when upgrading past this version. */
     const val DEMOS_REFRESHED_IN = 6
@@ -121,7 +122,7 @@ object ExerciseSeed {
             "Add weight with a plate or backpack - log it as added weight."),
         ex("chest_dip", "Chest Dip", BODYWEIGHT, listOf(CHEST, TRICEPS), listOf(FRONT_DELTS), "dip",
             "Support yourself on parallel bars with straight arms, leaning your torso forward.|Lower until your upper arms are about parallel to the floor.|Press back up to lockout.",
-            "Lean forward to emphasise the chest; stay upright to emphasise triceps."),
+            "Lean forward to emphasize the chest; stay upright to emphasize triceps."),
 
         // ---- Back ------------------------------------------------------------------------------
         ex("conventional_deadlift", "Deadlift", BARBELL, listOf(GLUTES, HAMSTRINGS, LOWER_BACK), listOf(QUADS, TRAPS, LATS, FOREARMS, UPPER_BACK), "deadlift",
@@ -150,7 +151,7 @@ object ExerciseSeed {
             "Keep your torso still - the movement comes from the arms and shoulder blades."),
         ex("seated_row_machine", "Seated Row (Machine)", MACHINE, listOf(UPPER_BACK, LATS), listOf(REAR_DELTS, BICEPS), "machine_row",
             "Adjust the seat and chest pad so you can just reach the handles with straight arms.|Brace your chest against the pad and pull the handles back until your elbows pass your ribs.|Return under control.",
-            "Pause briefly at peak contraction to maximise upper-back recruitment."),
+            "Pause briefly at peak contraction to maximize upper-back recruitment."),
         ex("seated_row_plate_loaded", "Seated Row (Plate Loaded)", PLATE_LOADED, listOf(UPPER_BACK, LATS), listOf(REAR_DELTS, BICEPS), "machine_row",
             "Load plates onto the machine arms and adjust the seat so the chest pad supports your sternum.|Pull both handles back toward your torso, leading with your elbows.|Lower slowly until your lats are fully stretched.",
             "Can be performed two-armed or one arm at a time for a deeper stretch."),
@@ -179,7 +180,7 @@ object ExerciseSeed {
             "Set the pad just below your hips and cross your arms over your chest.|Lower your torso until you feel a hamstring stretch.|Raise back up until your body forms a straight line - do not hyperextend.",
             "Hold a plate to your chest to make it harder."),
         ex("barbell_shrug", "Shrug (Barbell)", BARBELL, listOf(TRAPS), listOf(FOREARMS), "shrug",
-            "Stand holding the bar in front of your thighs, arms straight.|Shrug your shoulders straight up towards your ears.|Hold for a beat, then lower slowly.",
+            "Stand holding the bar in front of your thighs, arms straight.|Shrug your shoulders straight up toward your ears.|Hold for a beat, then lower slowly.",
             "Do not roll your shoulders."),
         ex("dumbbell_shrug", "Shrug (Dumbbell)", DUMBBELL, listOf(TRAPS), listOf(FOREARMS), "db_shrug",
             "Stand holding a dumbbell in each hand at your sides.|Shrug your shoulders straight up, then lower slowly.",
@@ -350,7 +351,7 @@ object ExerciseSeed {
             "Load plates onto the lunge machine, place your working foot on the front platform, and step your rear leg back.|Grip the handles, hinge slightly forward at the hips, and lower into a deep split-squat stretch.|Drive through your front heel to stand tall.",
             "A slight forward torso lean increases hip flexion and glute recruitment."),
         ex("walking_lunge", "Walking Lunge", DUMBBELL, listOf(QUADS, GLUTES), listOf(HAMSTRINGS, ADDUCTORS), "lunge",
-            "Hold a dumbbell in each hand and step forward into a long stride.|Lower your back knee towards the floor.|Push through your front foot and step through into the next rep.",
+            "Hold a dumbbell in each hand and step forward into a long stride.|Lower your back knee toward the floor.|Push through your front foot and step through into the next rep.",
             "Log the weight of ONE dumbbell."),
         ex("reverse_lunge", "Reverse Lunge", DUMBBELL, listOf(QUADS, GLUTES), listOf(HAMSTRINGS, ADDUCTORS), "lunge",
             "Stand tall holding dumbbells at your sides.|Step back and lower your rear knee toward the floor.|Push through your front heel to return.",
@@ -451,7 +452,7 @@ object ExerciseSeed {
             "Lie on your back with knees bent and rotated to one side, or cross one ankle over the opposite knee.|Curl your opposite shoulder up and across toward your hip.|Lower slowly and repeat for both sides.",
             "Exhale at the top to deepen oblique contraction."),
         ex("bicycle_crunch", "Bicycle Crunch", BODYWEIGHT, listOf(ABS, OBLIQUES), listOf(), "bicycle_crunch",
-            "Lie flat on your back with your lower back pressed into the floor and hands lightly behind your head.|Extend one leg straight out while bringing the opposite knee in and rotating your torso to meet it with your elbow.|Alternate sides in a smooth pedalling motion.",
+            "Lie flat on your back with your lower back pressed into the floor and hands lightly behind your head.|Extend one leg straight out while bringing the opposite knee in and rotating your torso to meet it with your elbow.|Alternate sides in a smooth pedaling motion.",
             "Rotate your whole ribcage toward your knee rather than just swinging your elbows."),
         ex("sit_up", "Sit-Up", BODYWEIGHT, listOf(ABS), listOf(OBLIQUES), "sit_up",
             "Lie on your back, knees bent and feet anchored.|Curl all the way up until your torso is upright.|Lower with control.",

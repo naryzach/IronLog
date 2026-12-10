@@ -28,7 +28,7 @@ ROUTINES YOUR WAY
 
 LOAD THE BAR
 • Tap the scale icon to see which plates go on each end of the bar, using only the plates you own.
-• Set your bars and plates, pick your plate colours, and use kg or lb.
+• Set your bars and plates, pick your plate colors, and use kg or lb.
 
 A LIBRARY THAT SHOWS YOU
 • About 900 exercises with the muscles worked, step-by-step instructions and a looping cartoon demo, with side and front views for many.

@@ -15,7 +15,7 @@ object Csv {
     private fun escape(cell: String): String {
         val needsQuotes = cell.any { it == ',' || it == '"' || it == '\n' || it == '\r' } ||
             cell.startsWith(" ") || cell.endsWith(" ")
-        // Neutralise spreadsheet formula injection for text cells that start with a formula character.
+        // Neutralize spreadsheet formula injection for text cells that start with a formula character.
         val safe = if (cell.isNotEmpty() && cell[0] in "=+@" ) "'$cell" else cell
         return if (needsQuotes || safe != cell) "\"" + safe.replace("\"", "\"\"") + "\"" else safe
     }

@@ -31,19 +31,19 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
-/** The user's own plate colours for the current unit (see Bars & plates); empty means "all standard". */
+/** The user's own plate colors for the current unit (see Bars & plates); empty means "all standard". */
 val LocalPlateColors = compositionLocalOf<PlateColors> { emptyMap() }
 
-/** Colour lookup for plates, honouring the user's overrides. Call from composition, use the result anywhere (e.g. inside a Canvas). */
+/** Color lookup for plates, honoring the user's overrides. Call from composition, use the result anywhere (e.g. inside a Canvas). */
 @Composable
 fun rememberPlateColors(unit: WeightUnit): (Double) -> Color {
     val overrides = LocalPlateColors.current
     return remember(overrides, unit) { { w: Double -> PlateStyle.color(w, unit, overrides) } }
 }
 
-/** Standard plate colours (IWF-style for kg; common gym colours for lb). */
+/** Standard plate colors (IWF-style for kg; common gym colors for lb). */
 object PlateStyle {
-    /** Colour to draw a plate with: the user's override for that weight if there is one, otherwise the standard colour. */
+    /** Color to draw a plate with: the user's override for that weight if there is one, otherwise the standard color. */
     fun color(weight: Double, unit: WeightUnit, overrides: PlateColors): Color =
         overrides.entries.firstOrNull { abs(it.key - weight) < 0.005 }?.let { Color(it.value) } ?: standardColor(weight, unit)
 
@@ -83,7 +83,7 @@ object PlateStyle {
 
 /**
  * Side-on picture of a barbell (or a plate-loaded dumbbell handle) with the plates for [load] on both ends.
- * Plates go on heaviest-first, closest to the centre.
+ * Plates go on heaviest-first, closest to the center.
  */
 @Composable
 fun BarbellDiagram(

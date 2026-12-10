@@ -89,7 +89,7 @@ data class ExerciseStats(
 )
 
 object Analytics {
-    /** Warm-ups never count towards volume, PRs or muscle load. */
+    /** Warm-ups never count toward volume, PRs or muscle load. */
     private fun counts(type: SetType) = type != SetType.WARMUP
 
     fun toDate(millis: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()

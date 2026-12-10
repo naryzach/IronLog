@@ -138,7 +138,7 @@ fun ExerciseBrowser(
             item {
                 FilterChip(
                     selected = filter == FAVORITES, onClick = { filter = if (filter == FAVORITES) null else FAVORITES },
-                    label = { Text("Favourites", maxLines = 1, softWrap = false) }, leadingIcon = { Icon(Icons.Filled.Star, null, Modifier.padding(0.dp)) },
+                    label = { Text("Favorites", maxLines = 1, softWrap = false) }, leadingIcon = { Icon(Icons.Filled.Star, null, Modifier.padding(0.dp)) },
                 )
             }
             if (workoutCounts.isNotEmpty()) {

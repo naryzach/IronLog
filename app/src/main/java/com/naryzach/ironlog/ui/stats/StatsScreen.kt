@@ -284,7 +284,7 @@ fun StatsScreen(
                                 val windowNote = if (selectedDays == 0) "This week resets every $firstDayShort." else if (selectedDays == 7) "Rolling 7-day window." else "Rolling $selectedDays-day average per week (/w)."
                                 "Primary = 1 set, $secNote (warm-ups excluded). $windowNote"
                             } else {
-                                "Colour compares your hard sets (warm-ups excluded) with about ${perWeekTarget.toInt()} per muscle per week."
+                                "Color compares your hard sets (warm-ups excluded) with about ${perWeekTarget.toInt()} per muscle per week."
                             },
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
                         )

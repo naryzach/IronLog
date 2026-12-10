@@ -8,7 +8,7 @@ import com.naryzach.ironlog.data.db.WorkoutExerciseFull
  * members are no longer next to each other, is not a superset any more.
  */
 object Supersets {
-    /** The supersets in [entries] (which must be in workout order): each a run of two or more neighbours. */
+    /** The supersets in [entries] (which must be in workout order): each a run of two or more neighbors. */
     fun runs(entries: List<WorkoutExerciseFull>): List<List<WorkoutExerciseFull>> {
         val out = ArrayList<List<WorkoutExerciseFull>>()
         var i = 0

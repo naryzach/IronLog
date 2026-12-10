@@ -92,7 +92,7 @@ EQUIPMENT_MAP = {
     "medicine ball": "OTHER", "exercise ball": "OTHER", "foam roll": "OTHER",
 }
 
-# ---- name normalisation (same idea as ExerciseMatcher.core in the app) --------------------------------------------
+# ---- name normalization (same idea as ExerciseMatcher.core in the app) --------------------------------------------
 EQUIP_WORDS = {"barbell", "bb", "dumbbell", "dumbell", "db", "cable", "machine", "smith", "ez", "kettlebell",
                "bodyweight", "band", "trap", "hex"}
 NOISE = {"the", "a", "an", "with", "bar", "weighted", "assisted", "on", "of", "and", "straight", "rope", "bent", "over"}
@@ -196,6 +196,7 @@ def map_muscles(name, raw_primary, raw_secondary):
 def split_steps(instructions):
     steps, tips = [], []
     for line in instructions:
+        line = re.sub(r"\btowards\b", "toward", line)  # the source data uses the British form
         parts = re.split(r"\s*Tip:\s*", line.strip())
         head = parts[0].strip()
         if head:

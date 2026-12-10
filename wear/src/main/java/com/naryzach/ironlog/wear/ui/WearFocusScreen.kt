@@ -58,7 +58,7 @@ fun WearFocusScreen(
     onCompleteSet: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Open at the top: centring on a later item pushes a tall header (superset, two-line name) under the clock.
+    // Open at the top: centering on a later item pushes a tall header (superset, two-line name) under the clock.
     val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
 
     Scaffold(

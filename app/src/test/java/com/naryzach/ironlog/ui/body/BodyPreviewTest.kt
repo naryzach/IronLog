@@ -38,7 +38,7 @@ class BodyPreviewTest {
         val chestOnly = svg(BodyShapes.front, mapOf(Muscle.CHEST to "#e5484d", Muscle.FRONT_DELTS to "#f5a524", Muscle.BICEPS to "#f5a524"), false)
         val backOnly = svg(BodyShapes.back, mapOf(Muscle.LATS to "#e5484d", Muscle.UPPER_BACK to "#e5484d", Muscle.REAR_DELTS to "#f5a524", Muscle.TRICEPS to "#f5a524"), false)
         val html = """<!doctype html><html><body style="font-family:sans-serif;background:#faf6f1">
-            <h3>All muscles (distinct colours)</h3><div style="display:flex;gap:16px">${allOn(BodyShapes.front)}${allOn(BodyShapes.back)}</div>
+            <h3>All muscles (distinct colors)</h3><div style="display:flex;gap:16px">${allOn(BodyShapes.front)}${allOn(BodyShapes.back)}</div>
             <div>$legend</div>
             <h3>Highlight samples</h3><div style="display:flex;gap:16px">$chestOnly$backOnly</div>
             </body></html>"""

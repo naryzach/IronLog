@@ -13,7 +13,7 @@ IronLog is a workout tracker that keeps your data on your phone. This policy exp
 ## What the app stores on your phone
 
 - Your workouts, sets (weight, reps, time, effort rating), notes, routines and any exercises you create.
-- Your settings, such as units, colours, bar and plate setup, and backup choices.
+- Your settings, such as units, colors, bar and plate setup, and backup choices.
 - Pictures, GIFs or videos you attach to an exercise (copied into the app's private storage).
 - If you set up a NAS backup, the server address, user name and password. The password is encrypted with a key held in the Android Keystore and is never included in Android's own device backups.
 

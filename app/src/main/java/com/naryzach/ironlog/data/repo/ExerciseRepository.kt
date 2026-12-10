@@ -30,7 +30,7 @@ class ExerciseRepository(
 
     /**
      * Inserts / refreshes the built-in library (the curated list plus the large asset library), preserving the user's
-     * favourites, archive flag and attached media. An exercise the user already has under another id - typically one
+     * favorites, archive flag and attached media. An exercise the user already has under another id - typically one
      * imported from another app - is filled in with the library's steps and demo instead of being duplicated.
      */
     suspend fun syncBuiltIns() = withContext(Dispatchers.IO) {
