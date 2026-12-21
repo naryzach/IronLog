@@ -11,6 +11,7 @@ import com.naryzach.ironlog.data.db.RoutineEntity
 import com.naryzach.ironlog.data.db.RoutineExerciseEntity
 import com.naryzach.ironlog.domain.PercentBase
 import com.naryzach.ironlog.domain.PlannedSet
+import com.naryzach.ironlog.domain.RoutineSupersets
 import com.naryzach.ironlog.domain.SetPlan
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -49,6 +50,8 @@ class RoutineImporter(private val db: AppDatabase) {
         val restSeconds: Int?,
         val notes: String,
         val plannedSets: List<ParsedSet>,
+        /** Neighboring exercises of one routine with the same label are a superset (any text or number works as the label). */
+        val supersetLabel: String? = null,
     )
 
     data class ParsedRoutine(
@@ -94,6 +97,10 @@ class RoutineImporter(private val db: AppDatabase) {
                 )
                 routineDao.deleteItems(routineId)
 
+                // labels in the file become ids of their own, so two routines that both say "A" never mix
+                val supersetIds = RoutineSupersets.normalize(
+                    r.exercises.map { ex -> ex.supersetLabel?.let { deterministicId("routine:$routineId:superset:$it") } },
+                )
                 val items = ArrayList<RoutineExerciseEntity>(r.exercises.size)
                 r.exercises.forEachIndexed { idx, ex ->
                     val resolvedId = when {
@@ -145,6 +152,7 @@ class RoutineImporter(private val db: AppDatabase) {
                             restSeconds = ex.restSeconds,
                             notes = ex.notes,
                             setPlan = encodedPlan,
+                            supersetId = supersetIds[idx],
                         ),
                     )
                 }
@@ -208,6 +216,7 @@ Rules:
 - Set types may be WARMUP, NORMAL, DROP, or FAILURE.
 - If exact weights/reps per set are shown in the screenshot, include the `"sets"` array; otherwise use `"sets"` as a count with `"repsMin"` / `"repsMax"`.
 - If a weight is bodyweight or blank, use `0`.
+- Exercises done as a superset (Strong shows a coloured bar beside them) get the same `"supersetId"` (any text, like "A"), and sit next to each other in the list.
 """.trimIndent()
 
         fun parse(rawText: String, assumedUnit: WeightUnit): List<ParsedRoutine> {
@@ -300,7 +309,19 @@ Rules:
                 restSeconds = rest,
                 notes = notes,
                 plannedSets = parsedSets,
+                supersetLabel = supersetLabel(obj),
             )
+        }
+
+        /** "supersetId" (what an IronLog export writes), "superset" or "supersetGroup": a label, or a number. true/false/empty mean none. */
+        private fun supersetLabel(obj: JsonObject): String? {
+            for (key in listOf("supersetId", "superset", "supersetGroup")) {
+                val p = obj[key] as? JsonPrimitive ?: continue
+                if (p.booleanOrNull != null) continue
+                val text = p.content.trim()
+                if (text.isNotEmpty() && !text.equals("null", ignoreCase = true)) return text
+            }
+            return null
         }
 
         private fun parseSet(obj: JsonObject, fallbackUnit: WeightUnit): ParsedSet {

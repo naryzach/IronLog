@@ -14,6 +14,7 @@ import com.naryzach.ironlog.domain.LoggedSetSnapshot
 import com.naryzach.ironlog.domain.PercentBase
 import com.naryzach.ironlog.domain.PlannedSet
 import com.naryzach.ironlog.domain.Programs
+import com.naryzach.ironlog.domain.RoutineSupersets
 import com.naryzach.ironlog.domain.SetFill
 import com.naryzach.ironlog.domain.SetPlan
 import com.naryzach.ironlog.domain.SetSeed
@@ -72,6 +73,9 @@ class WorkoutRepository(
         val settingsSnapshot = if (needsSettings) currentSettings() else null
         val workoutId = id()
         dao.upsertWorkout(WorkoutEntity(workoutId, routine.routine.name, System.currentTimeMillis(), routineId = routineId))
+        // a routine's superset ids only mean something inside that routine: each workout gets its own
+        val supersetIds = RoutineSupersets.normalize(routine.orderedItems.map { it.supersetId })
+        val supersetGroups = HashMap<String, String>()
         routine.orderedItems.forEachIndexed { index, item ->
             val entryId = id()
             val prev = previousFor(item.exerciseId, workoutId)
@@ -116,6 +120,7 @@ class WorkoutRepository(
             dao.upsertEntry(
                 WorkoutExerciseEntity(
                     entryId, workoutId, item.exerciseId, index, item.notes, item.restSeconds,
+                    supersetId = supersetIds[index]?.let { supersetGroups.getOrPut(it) { id() } },
                     trainingMaxKg = resolved.trainingMaxKg,
                     defaultTrainingMaxKg = resolved.trainingMaxKg,
                 ),
@@ -143,6 +148,8 @@ class WorkoutRepository(
         val settingsSnapshot = if (needsSettings) currentSettings() else null
         val workoutId = id()
         dao.upsertWorkout(WorkoutEntity(workoutId, name, System.currentTimeMillis()))
+        val supersetIds = RoutineSupersets.normalize(items.map { it.supersetId })
+        val supersetGroups = HashMap<String, String>()
         items.forEachIndexed { index, item ->
             val entryId = id()
             val resolved = resolvePlannedSeeds(
@@ -156,6 +163,7 @@ class WorkoutRepository(
             dao.upsertEntry(
                 WorkoutExerciseEntity(
                     entryId, workoutId, item.exerciseId, index, item.notes, item.restSeconds,
+                    supersetId = supersetIds[index]?.let { supersetGroups.getOrPut(it) { id() } },
                     trainingMaxKg = resolved.trainingMaxKg,
                     defaultTrainingMaxKg = resolved.trainingMaxKg,
                 ),
@@ -552,6 +560,7 @@ class WorkoutRepository(
                     repsMax = reps.maxOrNull() ?: 12,
                     restSeconds = e.entry.restSeconds,
                     notes = e.entry.notes,
+                    supersetId = e.entry.supersetId,
                 )
             },
         )

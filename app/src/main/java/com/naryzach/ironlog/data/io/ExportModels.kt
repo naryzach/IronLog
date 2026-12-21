@@ -83,6 +83,8 @@ data class ExportRoutineItem(
     val notes: String = "",
     /** Detailed mode: every set spelled out, as `type:weightKg:reps;...`. Null = just sets and reps. */
     val setPlan: String? = null,
+    /** Neighboring items of one routine that share this id are a superset. Any label works in a hand-written file. */
+    val supersetId: String? = null,
 )
 
 @Serializable

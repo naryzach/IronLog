@@ -1,10 +1,13 @@
 ﻿package com.naryzach.ironlog.ui.home
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,6 +33,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -99,6 +104,7 @@ import com.naryzach.ironlog.data.settings.AppSettings
 import com.naryzach.ironlog.domain.OneRepMax
 import com.naryzach.ironlog.domain.PercentBase
 import com.naryzach.ironlog.domain.PlannedSet
+import com.naryzach.ironlog.domain.RoutineSupersets
 import com.naryzach.ironlog.domain.SetStructure
 import com.naryzach.ironlog.ui.components.AppCard
 import com.naryzach.ironlog.ui.components.CenteredProgress
@@ -143,8 +149,17 @@ class RoutineEditViewModel(private val c: AppContainer, private val routineId: S
         }
     }
 
-    fun addExercises(ids: List<String>) { items = items + ids.map { RoutineDraftItem(it) } }
+    /** Adds exercises to the end; with [superset] (and two or more) they are one superset. */
+    fun addExercises(ids: List<String>, superset: Boolean = false) {
+        val group = if (superset && ids.size > 1) RoutineSupersets.newId() else null
+        items = items + ids.map { RoutineDraftItem(it, supersetId = group) }
+    }
     fun update(index: Int, item: RoutineDraftItem) { items = items.toMutableList().also { it[index] = item } }
+
+    private fun withSupersets(ids: List<String?>) { items = items.mapIndexed { i, it -> it.copy(supersetId = ids[i]) } }
+    /** Joins the exercise with the one below it into a superset (or adds that one to the superset it is already in). */
+    fun joinWithNext(index: Int) = withSupersets(RoutineSupersets.joinWithNext(items.map { it.supersetId }, index))
+    fun leaveSuperset(index: Int) = withSupersets(RoutineSupersets.leave(items.map { it.supersetId }, index))
     fun replaceExercise(index: Int, newExerciseId: String) {
         if (index in items.indices) {
             items = items.toMutableList().also { it[index] = it[index].copy(exerciseId = newExerciseId) }
@@ -335,6 +350,7 @@ fun RoutineEditScreen(routineId: String?, onBack: () -> Unit, onCreateExercise: 
                         )
                     }
                     val currentUids = vm.items.map { it.uid }
+                    val supersetIds = vm.items.map { it.supersetId }
                     vm.items.forEachIndexed { index, item ->
                         key(item.uid) {
                             val ex = exercises[item.exerciseId]
@@ -357,6 +373,9 @@ fun RoutineEditScreen(routineId: String?, onBack: () -> Unit, onCreateExercise: 
                                 onSetFallbackOneRm = { kg -> vm.setFallbackOneRmKg(item.exerciseId, kg) },
                                 canUp = index > 0,
                                 canDown = index < vm.items.lastIndex,
+                                supersetPart = RoutineSupersets.partOf(supersetIds, index),
+                                onJoinNext = { vm.joinWithNext(index) },
+                                onLeaveSuperset = { vm.leaveSuperset(index) },
                                 isReordering = isReordering,
                                 isBeingDragged = isBeingDragged,
                                 dragTranslationY = dragTranslationY,
@@ -398,7 +417,7 @@ fun RoutineEditScreen(routineId: String?, onBack: () -> Unit, onCreateExercise: 
     }
     val inRoutine = vm.items.map { it.exerciseId }.toSet()
     if (picker) ExercisePickerDialog(
-        onPicked = { ids, _ -> vm.addExercises(ids) }, allowSuperset = false, onCreateNew = { picker = false; onCreateExercise() },
+        onPicked = { ids, superset -> vm.addExercises(ids, superset) }, allowSuperset = true, onCreateNew = { picker = false; onCreateExercise() },
         onDismiss = { picker = false }, alreadyAdded = inRoutine,
     )
     if (replacingIndex != null) {
@@ -431,6 +450,10 @@ private fun RoutineItemCard(
     onSetFallbackOneRm: (Double) -> Unit,
     canUp: Boolean,
     canDown: Boolean,
+    /** (position, size) when this exercise is part of a superset. */
+    supersetPart: Pair<Int, Int>?,
+    onJoinNext: () -> Unit,
+    onLeaveSuperset: () -> Unit,
     isReordering: Boolean,
     isBeingDragged: Boolean,
     dragTranslationY: Float,
@@ -469,7 +492,9 @@ private fun RoutineItemCard(
             containerColor = if (isBeingDragged) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerLow,
         ),
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(Modifier.height(IntrinsicSize.Min)) {
+        if (supersetPart != null) Box(Modifier.width(5.dp).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
+        Column(Modifier.weight(1f).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(
                     Modifier
@@ -491,6 +516,10 @@ private fun RoutineItemCard(
                             )
                         },
                 ) {
+                    if (supersetPart != null && !isReordering) Text(
+                        "SUPERSET · ${supersetPart.first} of ${supersetPart.second}",
+                        style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
+                    )
                     Text(
                         text = if (isReordering) "${index + 1}. $name" else name,
                         style = MaterialTheme.typography.titleMedium,
@@ -576,7 +605,23 @@ private fun RoutineItemCard(
                     }, Modifier.width(88.dp), placeholder = "auto", keyboardType = KeyboardType.Number)
                     Text("seconds", color = muted)
                 }
+
+                // supersets: done back to back, one rest after each round (same as in a workout)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (canDown) TextButton(onJoinNext) {
+                        Icon(Icons.Filled.Link, null, Modifier.size(18.dp))
+                        Text(
+                            if (supersetPart == null) "Superset with next" else "Add next to superset",
+                            Modifier.padding(start = 6.dp), maxLines = 1, softWrap = false,
+                        )
+                    }
+                    if (supersetPart != null) TextButton(onLeaveSuperset) {
+                        Icon(Icons.Filled.LinkOff, null, Modifier.size(18.dp))
+                        Text("Remove", Modifier.padding(start = 6.dp), maxLines = 1, softWrap = false)
+                    }
+                }
             }
         }
+      }
     }
 }

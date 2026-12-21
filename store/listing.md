@@ -79,7 +79,7 @@ First test build. Please try: starting a workout from a routine, logging sets (t
 
 ### 1.5.0 release notes, phone (500 chars max)
 
-New: timed sets (planks, holds) get a stopwatch - tap the play button in the seconds box, use Time it in focus mode, or Start timer in the notification. In focus mode, tap a number to type an exact value and tap the small +/- label for finer steps (sizes are in Settings > Workout & logging). The notification shows your rest or timer. Fixes: +/- change the number instantly, the bar diagram no longer waits on the keyboard, and a timed set could show blank after resuming. Tell me what feels off.
+New: routines can hold supersets (a bar and a Superset with next button in the editor; a workout keeps them). Timed sets (planks, holds) get a stopwatch: the play button in the seconds box, Time it in focus mode, or Start timer in the notification. In focus mode, tap a number to type an exact value; the small +/- label sets finer steps (Settings > Workout & logging). The notification shows your rest or timer. Fixes: instant +/- and no keyboard lag before the bar diagram. Tell me what feels off.
 
 ### 1.5.0 release notes, Wear OS (500 chars max)
 

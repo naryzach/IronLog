@@ -145,6 +145,8 @@ data class RoutineExerciseEntity(
      * [targetSets] and the rep range matter. [targetSets] and the reps always describe the working sets either way.
      */
     val setPlan: String? = null,
+    /** Items that share this id and sit next to each other are one superset (done back to back); null = a normal exercise. */
+    val supersetId: String? = null,
 ) {
     /** All the sets the routine starts this exercise with, warm-ups included. */
     val totalSets: Int get() = com.naryzach.ironlog.domain.SetPlan.decode(setPlan)?.size ?: targetSets

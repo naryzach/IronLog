@@ -6,6 +6,7 @@ import com.naryzach.ironlog.data.db.RoutineEntity
 import com.naryzach.ironlog.data.db.RoutineExerciseEntity
 import com.naryzach.ironlog.data.db.RoutineFull
 import com.naryzach.ironlog.domain.PlannedSet
+import com.naryzach.ironlog.domain.RoutineSupersets
 import com.naryzach.ironlog.domain.SetPlan
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
@@ -23,10 +24,13 @@ data class RoutineDraftItem(
     /** The detailed sets of an item switched to simple, so switching back in the editor brings them back. Never saved. */
     val stashedPlan: List<PlannedSet>? = null,
     val uid: String = UUID.randomUUID().toString(),
+    /** Neighbors that share this id are one superset (see [RoutineSupersets]); null = a normal exercise. */
+    val supersetId: String? = null,
 ) {
     companion object {
         fun from(e: RoutineExerciseEntity) = RoutineDraftItem(
             e.exerciseId, e.targetSets, e.repsMin, e.repsMax, e.restSeconds, e.notes, plan = SetPlan.decode(e.setPlan), uid = e.id,
+            supersetId = e.supersetId,
         )
     }
 }
@@ -59,6 +63,7 @@ class RoutineRepository(private val db: AppDatabase) {
             val created = id?.let { dao.get(it)?.routine?.createdAt } ?: now
             dao.upsertRoutine(RoutineEntity(routineId, name.trim().ifBlank { "Untitled routine" }, notes, created, now))
             dao.deleteItems(routineId)
+            val supersets = RoutineSupersets.normalize(items.map { it.supersetId })
             dao.upsertItems(items.mapIndexed { i, it ->
                 // a detailed item keeps the plain numbers in step with its sets, so everything that only knows
                 // "3 sets of 8-12" (the routine list, the start sheet, an export read by an older app) stays right
@@ -78,6 +83,7 @@ class RoutineRepository(private val db: AppDatabase) {
                     restSeconds = it.restSeconds,
                     notes = it.notes,
                     setPlan = plan?.let(SetPlan::encode),
+                    supersetId = supersets[i],
                 )
             })
             routineId

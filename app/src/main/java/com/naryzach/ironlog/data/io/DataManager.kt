@@ -18,6 +18,7 @@ import com.naryzach.ironlog.data.repo.ExerciseRepository
 import com.naryzach.ironlog.data.repo.ProgramSync
 import com.naryzach.ironlog.data.settings.SettingsRepository
 import com.naryzach.ironlog.domain.Programs
+import com.naryzach.ironlog.domain.RoutineSupersets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
@@ -76,7 +77,7 @@ class DataManager(
                 ExportRoutine(
                     r.routine.id, r.routine.name, r.routine.notes, r.routine.createdAt, r.routine.updatedAt,
                     r.orderedItems.map {
-                        ExportRoutineItem(it.exerciseId, nameById[it.exerciseId].orEmpty(), it.position, it.targetSets, it.repsMin, it.repsMax, it.restSeconds, it.notes, it.setPlan)
+                        ExportRoutineItem(it.exerciseId, nameById[it.exerciseId].orEmpty(), it.position, it.targetSets, it.repsMin, it.repsMax, it.restSeconds, it.notes, it.setPlan, it.supersetId)
                     },
                 )
             },
@@ -143,7 +144,7 @@ class DataManager(
                 ExportRoutine(
                     r.routine.id, r.routine.name, r.routine.notes, r.routine.createdAt, r.routine.updatedAt,
                     r.orderedItems.map {
-                        ExportRoutineItem(it.exerciseId, nameById[it.exerciseId].orEmpty(), it.position, it.targetSets, it.repsMin, it.repsMax, it.restSeconds, it.notes, it.setPlan)
+                        ExportRoutineItem(it.exerciseId, nameById[it.exerciseId].orEmpty(), it.position, it.targetSets, it.repsMin, it.repsMax, it.restSeconds, it.notes, it.setPlan, it.supersetId)
                     },
                 )
             },
@@ -398,7 +399,8 @@ class DataManager(
 
             val routines = file.routines.map { r ->
                 RoutineEntity(r.id, r.name, r.notes, r.createdAt, r.updatedAt) to
-                    r.items.map { RoutineExerciseEntity(UUID.randomUUID().toString(), r.id, resolve(it.exerciseId, it.exerciseName), it.position, it.targetSets, it.repsMin, it.repsMax, it.restSeconds, it.notes, it.setPlan) }
+                    r.items.map { RoutineExerciseEntity(UUID.randomUUID().toString(), r.id, resolve(it.exerciseId, it.exerciseName), it.position, it.targetSets, it.repsMin, it.repsMax, it.restSeconds, it.notes, it.setPlan, it.supersetId) }
+                        .let { items -> val ss = RoutineSupersets.normalize(items.map { it.supersetId }); items.mapIndexed { i, e -> e.copy(supersetId = ss[i]) } }
             }
             val workouts = file.workouts
             val entries = ArrayList<WorkoutExerciseEntity>()

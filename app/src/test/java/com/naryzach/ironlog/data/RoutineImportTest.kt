@@ -92,6 +92,35 @@ class RoutineImportTest {
     }
 
     @Test
+    fun readsSupersetLabelsFromAnyOfTheKeys() {
+        val raw = """
+            { "name": "Abs", "exercises": [
+              { "name": "V Up", "sets": 1, "reps": 15, "supersetId": "ss-1" },
+              { "name": "Crunch", "sets": 1, "reps": 25, "superset": 1 },
+              { "name": "Plank", "sets": 1, "reps": 1, "supersetGroup": "A" },
+              { "name": "Stretching", "sets": 1, "reps": 1, "superset": false },
+              { "name": "Row Boats", "sets": 1, "reps": 19, "supersetId": "" },
+              { "name": "Flutter Kicks", "sets": 2, "reps": 30 }
+            ] }
+        """.trimIndent()
+        val labels = RoutineImporter.parse(raw, WeightUnit.KG).single().exercises.map { it.supersetLabel }
+        assertEquals(listOf("ss-1", "1", "A", null, null, null), labels)
+    }
+
+    @Test
+    fun anIronLogExportItemKeepsItsSupersetId() {
+        val item = com.naryzach.ironlog.data.io.ExportRoutineItem("push_up", "Push-Up", 0, 1, 20, 20, null, "", null, "s1")
+        val text = com.naryzach.ironlog.data.io.ExportJson.encodeToString(com.naryzach.ironlog.data.io.ExportRoutineItem.serializer(), item)
+        val back = com.naryzach.ironlog.data.io.ExportJson.decodeFromString(com.naryzach.ironlog.data.io.ExportRoutineItem.serializer(), text)
+        assertEquals("s1", back.supersetId)
+        // a file from before supersets existed has no such key and still loads
+        val old = com.naryzach.ironlog.data.io.ExportJson.decodeFromString(
+            com.naryzach.ironlog.data.io.ExportRoutineItem.serializer(), """{"exerciseId":"push_up","targetSets":3}""",
+        )
+        assertEquals(null, old.supersetId)
+    }
+
+    @Test
     fun parsesPercentOfOneRmSetsInJson() {
         val raw = """
             {
