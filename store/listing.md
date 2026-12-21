@@ -77,6 +77,14 @@ The screenshots show invented training data, not anyone's real history. The Wear
 
 First test build. Please try: starting a workout from a routine, logging sets (tap last time's numbers to copy them), supersets, the Simple/Detailed routine editor, the workout notification (Complete set), and Import & export. Tell me what felt slow, confusing or wrong.
 
-### Wear OS release notes (500 chars max)
+### 1.5.0 release notes, phone (500 chars max)
+
+New: timed sets (planks, holds) get a stopwatch - tap the play button in the seconds box, use Time it in focus mode, or Start timer in the notification. In focus mode, tap a number to type an exact value and tap the small +/- label for finer steps (sizes are in Settings > Workout & logging). The notification shows your rest or timer. Fixes: +/- change the number instantly, the bar diagram no longer waits on the keyboard, and a timed set could show blank after resuming. Tell me what feels off.
+
+### 1.5.0 release notes, Wear OS (500 chars max)
+
+New: a Time it button on timed sets with a live count, and the weight and seconds steps follow your phone's settings (tap the small +/- label for finer steps). Update the phone app too so the two match. Tell me if the watch ever shows an old set, or its timer disagrees with the phone.
+
+### Wear OS release notes, first test build (500 chars max)
 
 First watch test build. You need the IronLog phone app too. Please try: starting a workout on your phone, then logging sets, changing weight and reps, and skipping or adjusting the rest from your watch; the buzz when a rest ends; and the heart rate on screen (the watch asks for permission the first time). Tell me if the watch ever shows an old set or lags behind the phone.
