@@ -105,6 +105,10 @@ import com.naryzach.ironlog.domain.OneRepMax
 import com.naryzach.ironlog.domain.PercentBase
 import com.naryzach.ironlog.domain.PlannedSet
 import com.naryzach.ironlog.domain.RoutineSupersets
+import com.naryzach.ironlog.domain.SupersetMark
+import com.naryzach.ironlog.domain.SupersetMarks
+import com.naryzach.ironlog.ui.theme.supersetColor
+import com.naryzach.ironlog.ui.theme.supersetTint
 import com.naryzach.ironlog.domain.SetStructure
 import com.naryzach.ironlog.ui.components.AppCard
 import com.naryzach.ironlog.ui.components.CenteredProgress
@@ -350,7 +354,7 @@ fun RoutineEditScreen(routineId: String?, onBack: () -> Unit, onCreateExercise: 
                         )
                     }
                     val currentUids = vm.items.map { it.uid }
-                    val supersetIds = vm.items.map { it.supersetId }
+                    val marks = SupersetMarks.of(vm.items.map { it.supersetId })
                     vm.items.forEachIndexed { index, item ->
                         key(item.uid) {
                             val ex = exercises[item.exerciseId]
@@ -373,7 +377,7 @@ fun RoutineEditScreen(routineId: String?, onBack: () -> Unit, onCreateExercise: 
                                 onSetFallbackOneRm = { kg -> vm.setFallbackOneRmKg(item.exerciseId, kg) },
                                 canUp = index > 0,
                                 canDown = index < vm.items.lastIndex,
-                                supersetPart = RoutineSupersets.partOf(supersetIds, index),
+                                supersetPart = marks.getOrNull(index),
                                 onJoinNext = { vm.joinWithNext(index) },
                                 onLeaveSuperset = { vm.leaveSuperset(index) },
                                 isReordering = isReordering,
@@ -450,8 +454,8 @@ private fun RoutineItemCard(
     onSetFallbackOneRm: (Double) -> Unit,
     canUp: Boolean,
     canDown: Boolean,
-    /** (position, size) when this exercise is part of a superset. */
-    supersetPart: Pair<Int, Int>?,
+    /** Where this exercise sits in its superset (and which color it is drawn in), or null when it is not in one. */
+    supersetPart: SupersetMark?,
     onJoinNext: () -> Unit,
     onLeaveSuperset: () -> Unit,
     isReordering: Boolean,
@@ -473,6 +477,8 @@ private fun RoutineItemCard(
     val currentOnDragFingerRootY by rememberUpdatedState(onDragFingerRootY)
     val currentOnEndDrag by rememberUpdatedState(onEndDrag)
 
+    val supersetAccent = supersetPart?.let { supersetColor(it.slot) }
+    val cardColor = MaterialTheme.colorScheme.surfaceContainerLow.let { if (supersetAccent != null) supersetTint(it, supersetAccent) else it }
     AppCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -489,11 +495,11 @@ private fun RoutineItemCard(
             },
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isBeingDragged) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = if (isBeingDragged) MaterialTheme.colorScheme.surfaceContainerHighest else cardColor,
         ),
     ) {
       Row(Modifier.height(IntrinsicSize.Min)) {
-        if (supersetPart != null) Box(Modifier.width(5.dp).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
+        if (supersetAccent != null) Box(Modifier.width(5.dp).fillMaxHeight().background(supersetAccent))
         Column(Modifier.weight(1f).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(
@@ -516,9 +522,9 @@ private fun RoutineItemCard(
                             )
                         },
                 ) {
-                    if (supersetPart != null && !isReordering) Text(
-                        "SUPERSET · ${supersetPart.first} of ${supersetPart.second}",
-                        style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
+                    if (supersetPart != null && supersetAccent != null && !isReordering) Text(
+                        "SUPERSET · ${supersetPart.position} of ${supersetPart.size}",
+                        style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = supersetAccent,
                     )
                     Text(
                         text = if (isReordering) "${index + 1}. $name" else name,

@@ -125,7 +125,11 @@ import com.naryzach.ironlog.data.displayName
 import com.naryzach.ironlog.data.equipmentLabel
 import com.naryzach.ironlog.data.formatWeight
 import com.naryzach.ironlog.domain.SetFill
+import com.naryzach.ironlog.domain.SupersetMark
+import com.naryzach.ironlog.domain.SupersetMarks
 import com.naryzach.ironlog.domain.Supersets
+import com.naryzach.ironlog.ui.theme.supersetColor
+import com.naryzach.ironlog.ui.theme.supersetTint
 import com.naryzach.ironlog.data.db.WorkoutExerciseFull
 import com.naryzach.ironlog.data.settings.AppSettings
 import com.naryzach.ironlog.ui.components.CenteredProgress
@@ -513,7 +517,7 @@ fun WorkoutScreen(
             } else {
                 rawEntries
             }
-            val runs = Supersets.runs(entries)
+            val marks = SupersetMarks.ofEntries(entries)
             item(key = "entries-column") {
                 Column(
                     modifier = Modifier
@@ -526,7 +530,6 @@ fun WorkoutScreen(
                     entries.forEachIndexed { index, entry ->
                         key(entry.entry.id) {
                             val exercise = exercises[entry.entry.exerciseId]
-                            val run = runs.firstOrNull { r -> r.any { it.entry.id == entry.entry.id } }
                             val isReordering = draggingEntryId != null
                             val isBeingDragged = draggingEntryId == entry.entry.id
                             val dragTranslationY = if (isBeingDragged && dragOrderIds.isNotEmpty()) {
@@ -540,7 +543,7 @@ fun WorkoutScreen(
                                 entry = entry, exercise = exercise, previous = previous[entry.entry.id].orEmpty(),
                                 settings = settings, best = if (isActive) bests[entry.entry.exerciseId] else null,
                                 canMoveUp = entries.first() !== entry, canMoveDown = entries.last() !== entry,
-                                supersetPart = run?.let { it.indexOfFirst { e -> e.entry.id == entry.entry.id } + 1 to it.size },
+                                supersetPart = marks.getOrNull(index),
                                 canJoinNext = entries.last() !== entry,
                                 isReordering = isReordering,
                                 isBeingDragged = isBeingDragged,
@@ -737,8 +740,8 @@ private fun ExerciseCard(
     best: ExerciseBest?,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
-    /** (position, size) when this exercise is part of a superset. */
-    supersetPart: Pair<Int, Int>?,
+    /** Where this exercise sits in its superset (and which color it is drawn in), or null when it is not in one. */
+    supersetPart: SupersetMark?,
     canJoinNext: Boolean,
     isReordering: Boolean,
     isBeingDragged: Boolean,
@@ -778,6 +781,8 @@ private fun ExerciseCard(
     val currentOnDragFingerRootY by rememberUpdatedState(onDragFingerRootY)
     val currentOnEndDrag by rememberUpdatedState(onEndDrag)
 
+    val supersetAccent = supersetPart?.let { supersetColor(it.slot) }
+    val cardColor = MaterialTheme.colorScheme.surfaceContainerLow.let { if (supersetAccent != null) supersetTint(it, supersetAccent) else it }
     AppCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -794,11 +799,11 @@ private fun ExerciseCard(
             },
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isBeingDragged) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = if (isBeingDragged) MaterialTheme.colorScheme.surfaceContainerHighest else cardColor,
         ),
     ) {
         Row(Modifier.height(IntrinsicSize.Min)) {
-            if (supersetPart != null) Box(Modifier.width(5.dp).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
+            if (supersetAccent != null) Box(Modifier.width(5.dp).fillMaxHeight().background(supersetAccent))
             Column(Modifier.weight(1f).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(
@@ -822,9 +827,9 @@ private fun ExerciseCard(
                                 )
                             },
                     ) {
-                        if (supersetPart != null && !isReordering) Text(
-                            "SUPERSET · ${supersetPart.first} of ${supersetPart.second}",
-                            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
+                        if (supersetPart != null && supersetAccent != null && !isReordering) Text(
+                            "SUPERSET · ${supersetPart.position} of ${supersetPart.size}",
+                            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = supersetAccent,
                         )
                         Text(
                             text = if (isReordering) "${index + 1}. ${exercise?.displayName ?: "Unknown exercise"}" else (exercise?.displayName ?: "Unknown exercise"),

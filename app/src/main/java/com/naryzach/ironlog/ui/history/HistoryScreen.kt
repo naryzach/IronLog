@@ -4,12 +4,18 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -33,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -47,6 +54,8 @@ import com.naryzach.ironlog.data.db.WorkoutFull
 import com.naryzach.ironlog.data.displayName
 import com.naryzach.ironlog.data.equipmentLabel
 import com.naryzach.ironlog.data.settings.AppSettings
+import com.naryzach.ironlog.domain.SupersetMarks
+import com.naryzach.ironlog.ui.theme.supersetColor
 import com.naryzach.ironlog.ui.components.AppCard
 import com.naryzach.ironlog.ui.components.EmptyState
 import com.naryzach.ironlog.ui.components.Fmt
@@ -143,31 +152,62 @@ private fun WorkoutCard(w: WorkoutFull, exercises: Map<String, ExerciseEntity>, 
             )
             val entries = w.orderedEntries
             val muted = MaterialTheme.colorScheme.onSurfaceVariant
+            val marks = SupersetMarks.ofEntries(entries)
             if (compact) {
-                val names = entries.mapNotNull { exercises[it.entry.exerciseId]?.displayName }
-                if (names.isNotEmpty()) {
+                // the exercises of a superset read as one item, joined in the superset's color: "Bench Press + Row"
+                val palette = List(SupersetMarks.SLOTS) { supersetColor(it) }
+                val groups = ArrayList<MutableList<Int>>()
+                entries.indices.forEach { i ->
+                    if ((marks[i]?.position ?: 1) > 1 && groups.isNotEmpty()) groups.last().add(i) else groups.add(mutableListOf(i))
+                }
+                val named = groups.map { g -> g.mapNotNull { i -> exercises[entries[i].entry.exerciseId]?.displayName?.let { i to it } } }.filter { it.isNotEmpty() }
+                if (named.isNotEmpty()) {
                     Text(
-                        names.take(4).joinToString(" · ") + if (names.size > 4) " +${names.size - 4}" else "",
+                        buildAnnotatedString {
+                            named.take(4).forEachIndexed { gi, group ->
+                                if (gi > 0) append(" · ")
+                                group.forEachIndexed { k, (i, name) ->
+                                    if (k > 0) withStyle(SpanStyle(color = palette[marks[i]?.slot ?: 0], fontWeight = FontWeight.Bold)) { append(" + ") }
+                                    append(name)
+                                }
+                            }
+                            if (named.size > 4) append(" +${named.size - 4}")
+                        },
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                 }
             } else if (entries.isNotEmpty()) {
                 HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                entries.forEach { e ->
-                    val ex = exercises[e.entry.exerciseId]
-                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (e.entry.supersetId != null) Icon(Icons.Filled.Link, "Superset", Modifier.padding(end = 4.dp).size(14.dp), tint = MaterialTheme.colorScheme.primary)
-                        Text(
-                            if (ex == null) AnnotatedString("Unknown exercise") else buildAnnotatedString {
-                                append(ex.displayName)
-                                withStyle(SpanStyle(color = muted)) { append("  "); append(ex.equipmentLabel) }
-                            },
-                            Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            Fmt.count(e.sets.count { it.completed }, "set"),
-                            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
-                        )
+                // a workout with supersets keeps a narrow column on the left for their bars; the rest line up with it
+                val gutter = marks.any { it != null }
+                // no gap between the rows, so the rows of one superset touch and their bars join up into a single one
+                Column(Modifier.fillMaxWidth()) {
+                    entries.forEachIndexed { i, e ->
+                        val ex = exercises[e.entry.exerciseId]
+                        val mark = marks[i]
+                        val accent = mark?.let { supersetColor(it.slot) }
+                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+                            if (gutter) {
+                                val top = if (mark?.position == 1) 2.dp else 0.dp
+                                val bottom = if (mark != null && mark.position == mark.size) 2.dp else 0.dp
+                                Box(Modifier.width(4.dp).fillMaxHeight().background(accent ?: Color.Transparent, RoundedCornerShape(top, top, bottom, bottom)))
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Row(Modifier.weight(1f).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (accent != null) Icon(Icons.Filled.Link, "Superset", Modifier.padding(end = 4.dp).size(14.dp), tint = accent)
+                                Text(
+                                    if (ex == null) AnnotatedString("Unknown exercise") else buildAnnotatedString {
+                                        append(ex.displayName)
+                                        withStyle(SpanStyle(color = muted)) { append("  "); append(ex.equipmentLabel) }
+                                    },
+                                    Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    Fmt.count(e.sets.count { it.completed }, "set"),
+                                    style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+                                )
+                            }
+                        }
                     }
                 }
             }

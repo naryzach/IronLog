@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Notes
@@ -31,6 +31,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -45,11 +47,15 @@ import com.naryzach.ironlog.data.formatDuration
 import com.naryzach.ironlog.data.formatWeight
 import com.naryzach.ironlog.domain.ExerciseSummary
 import com.naryzach.ironlog.domain.PrEvent
+import com.naryzach.ironlog.domain.SupersetMark
+import com.naryzach.ironlog.domain.SupersetMarks
 import com.naryzach.ironlog.domain.WorkoutSummary
 import com.naryzach.ironlog.ui.body.MuscleMap
 import com.naryzach.ironlog.ui.components.AppCard
 import com.naryzach.ironlog.ui.components.Fmt
 import com.naryzach.ironlog.ui.components.StatTile
+import com.naryzach.ironlog.ui.theme.supersetColor
+import com.naryzach.ironlog.ui.theme.supersetTint
 
 /** "185 lb × 8", "BW × 12", "+25 lb × 8", "1:30" - how one set reads in the summary. */
 internal fun setText(set: SetEntity, track: TrackType, unit: WeightUnit, withRpe: Boolean = false): String {
@@ -79,6 +85,7 @@ fun WorkoutSummaryView(
     modifier: Modifier = Modifier,
 ) {
     val summary = remember(workout, exercises, records) { WorkoutSummary.of(workout, exercises, records) }
+    val supersetMarks = remember(summary) { SupersetMarks.of(summary.exercises.map { it.entry.supersetId }) }
     val w = workout.workout
 
     LazyColumn(
@@ -118,8 +125,8 @@ fun WorkoutSummaryView(
                 }
             }
         }
-        items(summary.exercises, key = { it.entry.id }) { ex ->
-            ExerciseSummaryCard(ex, unit, onOpen = { onOpenExercise(ex.entry.exerciseId) })
+        itemsIndexed(summary.exercises, key = { _, ex -> ex.entry.id }) { i, ex ->
+            ExerciseSummaryCard(ex, unit, supersetMarks.getOrNull(i), onOpen = { onOpenExercise(ex.entry.exerciseId) })
         }
         item {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -160,17 +167,24 @@ private fun MusclesWorked(load: Map<Muscle, Double>) {
 }
 
 @Composable
-private fun ExerciseSummaryCard(ex: ExerciseSummary, unit: WeightUnit, onOpen: () -> Unit) {
+private fun ExerciseSummaryCard(ex: ExerciseSummary, unit: WeightUnit, superset: SupersetMark?, onOpen: () -> Unit) {
     val track = ex.exercise?.trackType ?: TrackType.WEIGHT_REPS
+    val accent = superset?.let { supersetColor(it.slot) }
+    val cardColor = MaterialTheme.colorScheme.surfaceContainerLow.let { if (accent != null) supersetTint(it, accent) else it }
     AppCard(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = cardColor),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // a superset's color runs down the left edge of every one of its cards (the card clips it to its corners)
+        val edge = Modifier.fillMaxWidth().drawBehind { if (accent != null) drawRect(accent, size = Size(5.dp.toPx(), size.height)) }
+        Column(edge.padding(start = if (accent != null) 19.dp else 14.dp, top = 14.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth().clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    if (ex.entry.supersetId != null) Text("SUPERSET", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    if (superset != null && accent != null) Text(
+                        "SUPERSET · ${superset.position} of ${superset.size}",
+                        style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = accent,
+                    )
                     Text(ex.exercise?.displayName ?: "Unknown exercise", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     val sub = listOfNotNull(
                         ex.exercise?.equipmentLabel,

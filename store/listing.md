@@ -77,6 +77,10 @@ The screenshots show invented training data, not anyone's real history. The Wear
 
 First test build. Please try: starting a workout from a routine, logging sets (tap last time's numbers to copy them), supersets, the Simple/Detailed routine editor, the workout notification (Complete set), and Import & export. Tell me what felt slow, confusing or wrong.
 
+### 1.5.1 release notes, phone (500 chars max)
+
+New: every superset gets its own color (they take turns, so two back to back never match) in the workout, focus mode, the routine editor and a finished workout. Supersets are now marked in History too, with a colored bar on each card. Tell me if any color is hard to see.
+
 ### 1.5.0 release notes, phone (500 chars max)
 
 New: routines can hold supersets (a bar and a Superset with next button in the editor; a workout keeps them). Timed sets (planks, holds) get a stopwatch: the play button in the seconds box, Time it in focus mode, or Start timer in the notification. In focus mode, tap a number to type an exact value; the small +/- label sets finer steps (Settings > Workout & logging). The notification shows your rest or timer. Fixes: instant +/- and no keyboard lag before the bar diagram. Tell me what feels off.

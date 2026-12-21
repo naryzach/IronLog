@@ -81,7 +81,9 @@ import com.naryzach.ironlog.data.displayName
 import com.naryzach.ironlog.data.equipmentLabel
 import com.naryzach.ironlog.domain.SetFill
 import com.naryzach.ironlog.domain.StepSizes
+import com.naryzach.ironlog.domain.SupersetMarks
 import com.naryzach.ironlog.domain.Supersets
+import com.naryzach.ironlog.ui.theme.supersetColor
 import com.naryzach.ironlog.data.formatWeight
 import com.naryzach.ironlog.data.settings.AppSettings
 import com.naryzach.ironlog.ui.components.Fmt
@@ -125,7 +127,8 @@ fun FocusView(
     // a superset alternates: A set 1, B set 1, A set 2, B set 2 ...
     val firstOpen = entries.firstOrNull { e -> e.sets.any { !it.completed } }
     val current = pinnedEntry ?: firstOpen?.let { e -> Supersets.runOf(entries, e.entry.id)?.let { Supersets.next(it) } ?: e }
-    val run = current?.let { Supersets.runOf(entries, it.entry.id) }
+    val marks = SupersetMarks.ofEntries(entries)
+    val currentMark = current?.let { cur -> marks.getOrNull(entries.indexOfFirst { it.entry.id == cur.entry.id }) }
     val unit = settings.unit
     val c = container()
     val timerRest by c.restTimer.state.collectAsStateWithLifecycle()
@@ -234,7 +237,7 @@ fun FocusView(
                     modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    itemsIndexed(entries) { _, e ->
+                    itemsIndexed(entries) { i, e ->
                         val done = e.sets.all { it.completed }
                         FilterChip(
                             selected = e.entry.id == current.entry.id,
@@ -247,7 +250,7 @@ fun FocusView(
                                 val twin = entries.count { exercises[it.entry.exerciseId]?.displayName == name } > 1
                                 Text(if (twin && ex != null) "$name · ${ex.equipmentLabel}" else name, maxLines = 1)
                             },
-                            leadingIcon = if (Supersets.runOf(entries, e.entry.id) != null) ({ Icon(Icons.Filled.Link, null, Modifier.size(16.dp)) }) else null,
+                            leadingIcon = marks.getOrNull(i)?.let { m -> { Icon(Icons.Filled.Link, null, Modifier.size(16.dp), tint = supersetColor(m.slot)) } },
                         )
                     }
                 }
@@ -305,9 +308,9 @@ fun FocusView(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-            if (run != null) Text(
-                "SUPERSET · ${run.indexOfFirst { it.entry.id == current.entry.id } + 1} of ${run.size}",
-                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
+            if (currentMark != null) Text(
+                "SUPERSET · ${currentMark.position} of ${currentMark.size}",
+                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = supersetColor(currentMark.slot),
             )
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -433,7 +436,7 @@ fun FocusView(
         Button(
             onClick = {
                 // a superset moves on to its next exercise by itself, so a chip you tapped earlier should not hold it back
-                if (run != null) pinned = null
+                if (currentMark != null) pinned = null
                 onDone(current, set)
             },
             modifier = Modifier.fillMaxWidth().height(64.dp),
