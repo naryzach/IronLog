@@ -1,11 +1,7 @@
 package com.naryzach.ironlog
 
 import android.content.Context
-import android.os.Build
 import android.os.SystemClock
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -76,10 +72,5 @@ class RestTimer(private val context: Context, private val scope: CoroutineScope)
         vibrate()
     }
 
-    private fun vibrate() {
-        val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= 31)
-            (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
-        else @Suppress("DEPRECATION") (context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator)
-        vibrator?.takeIf { it.hasVibrator() }?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 250, 120, 250, 120, 400), -1))
-    }
+    private fun vibrate() = context.vibratePattern(longArrayOf(0, 250, 120, 250, 120, 400))
 }

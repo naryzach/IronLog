@@ -42,6 +42,7 @@ class AppContainer(context: Context) {
     )
     val backups = BackupManager(context, dataManager, settings, secrets)
     val restTimer = RestTimer(context, appScope)
+    val stopwatch = SetStopwatch(context, appScope)
     val wearSync = com.naryzach.ironlog.wear.WearSyncManager(context, this)
 }
 
@@ -65,6 +66,13 @@ class IronLogApp : Application(), ImageLoaderFactory {
             container.exercises.syncBuiltIns()
             container.programs.loadIntoCatalog()
             container.backups.applySchedule(container.settings.currentBackup())
+        }
+        // a stopwatch belongs to the workout it was started in: when that one ends (here, or from the watch) it stops
+        container.appScope.launch {
+            container.workouts.activeWorkout.map { it?.id }.distinctUntilChanged().collect { activeId ->
+                val running = container.stopwatch.state.value
+                if (running != null && running.workoutId != activeId) container.stopwatch.stop()
+            }
         }
         // the ongoing notification follows the workout in progress (and the setting that turns it off)
         container.appScope.launch {

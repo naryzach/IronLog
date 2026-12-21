@@ -2,7 +2,18 @@ package com.naryzach.ironlog.ui.settings
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.KeyboardType
+import com.naryzach.ironlog.domain.StepSizes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -45,6 +56,61 @@ import com.naryzach.ironlog.ui.components.SectionTitle
 import com.naryzach.ironlog.ui.components.container
 import kotlinx.coroutines.launch
 
+@Composable
+private fun StepRow(title: String, steps: String, onClick: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = { Text(steps) },
+        trailingContent = { Text("Edit", color = MaterialTheme.colorScheme.primary) },
+        modifier = Modifier.clickable(onClick = onClick),
+    )
+}
+
+/** Up to three step sizes, the first being the one the +/- buttons start on. */
+@Composable
+private fun StepsDialog(
+    title: String,
+    initial: List<String>,
+    decimal: Boolean,
+    onDismiss: () -> Unit,
+    onReset: () -> Unit,
+    onSave: (List<String>) -> Unit,
+) {
+    val fields = remember { mutableStateListOf(*Array(StepSizes.MAX_STEPS) { initial.getOrElse(it) { "" } }) }
+    fun parsed(text: String): Double? = text.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0.0 }
+    val firstOk = parsed(fields[0]) != null
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "The + and - buttons use the first step. Leave the others empty if you only want one.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                fields.forEachIndexed { i, text ->
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { v -> fields[i] = v.filter { ch -> ch.isDigit() || (decimal && (ch == '.' || ch == ',')) } },
+                        label = { Text(if (i == 0) "Step 1 (to start with)" else "Step ${i + 1}") },
+                        singleLine = true,
+                        isError = (i == 0 && !firstOk) || (text.isNotBlank() && parsed(text) == null),
+                        keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton({ onSave(fields.toList()) }, enabled = firstOk) { Text("Save") } },
+        dismissButton = {
+            Row {
+                TextButton(onReset) { Text("Defaults") }
+                TextButton(onDismiss) { Text("Cancel") }
+            }
+        },
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun WorkoutSettingsScreen(onBack: () -> Unit) {
@@ -52,6 +118,29 @@ fun WorkoutSettingsScreen(onBack: () -> Unit) {
     val settings by c.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    var editingSteps by remember { mutableStateOf<String?>(null) }
+
+    editingSteps?.let { which ->
+        val weight = which == "weight"
+        StepsDialog(
+            title = if (weight) "Weight steps (${settings.unit.label})" else "Seconds steps",
+            initial = if (weight) settings.weightSteps.map { StepSizes.label(it) } else settings.secondSteps.map { "$it" },
+            decimal = weight,
+            onDismiss = { editingSteps = null },
+            onReset = {
+                // nothing typed cleans up to the defaults
+                scope.launch { if (weight) c.settings.setWeightSteps(settings.unit, emptyList()) else c.settings.setSecondSteps(emptyList()) }
+                editingSteps = null
+            },
+            onSave = { typed ->
+                scope.launch {
+                    if (weight) c.settings.setWeightSteps(settings.unit, typed.map { it.replace(',', '.').toDoubleOrNull() })
+                    else c.settings.setSecondSteps(typed.map { it.toIntOrNull() })
+                }
+                editingSteps = null
+            },
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -144,6 +233,17 @@ fun WorkoutSettingsScreen(onBack: () -> Unit) {
                 settings.confirmFinishWorkout,
                 "Shows a confirmation dialog before completing a workout.",
             ) { scope.launch { c.settings.setConfirmFinishWorkout(it) } }
+
+            SectionTitle("Plus and minus buttons", Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            StepRow("Weight steps (${settings.unit.label})", settings.weightSteps.joinToString("  ·  ") { StepSizes.label(it) }) { editingSteps = "weight" }
+            StepRow("Seconds steps (timed sets)", settings.secondSteps.joinToString("  ·  ")) { editingSteps = "seconds" }
+            Text(
+                "Focus mode and the watch change a number by the first size. Tap the small step label under the number " +
+                    "(like ±5) to move to the next, finer one. Typing an exact number is always one tap on the number.",
+                Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             SectionTitle("Notifications", Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             SwitchRow(

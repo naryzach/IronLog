@@ -14,6 +14,7 @@ import com.naryzach.ironlog.data.Muscle
 import com.naryzach.ironlog.data.WeightUnit
 import com.naryzach.ironlog.domain.OneRepMax
 import com.naryzach.ironlog.domain.OneRmFormula
+import com.naryzach.ironlog.domain.StepSizes
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -63,6 +64,9 @@ class SettingsRepository(private val context: Context) {
         val texasVolumePercent = intPreferencesKey("texas_volume_pct")
         val doubleProgressionStrict = booleanPreferencesKey("double_prog_strict")
         fun color(slot: ColorSlot) = longPreferencesKey("color_${slot.name.lowercase()}")
+
+        fun weightSteps(u: WeightUnit) = stringPreferencesKey("steps_weight_${u.name}")
+        val secondSteps = stringPreferencesKey("steps_seconds")
 
         fun bar(u: WeightUnit, kind: String) = doublePreferencesKey("bar_${kind}_${u.name}")
         fun plates(u: WeightUnit, kind: String) = stringPreferencesKey("plates_${kind}_${u.name}")
@@ -115,6 +119,8 @@ class SettingsRepository(private val context: Context) {
             notificationRest = this[K.notifRest] ?: true,
             pinWorkoutStats = this[K.pinStats] ?: true,
             pinFocusStats = this[K.pinFocusStats] ?: false,
+            weightSteps = this[K.weightSteps(unit)]?.let(StepSizes::decodeWeight)?.takeIf { it.isNotEmpty() } ?: StepSizes.defaultWeight(unit),
+            secondSteps = this[K.secondSteps]?.let(StepSizes::decodeSeconds)?.takeIf { it.isNotEmpty() } ?: StepSizes.defaultSeconds,
             historyCompact = this[K.historyCompact] ?: false,
             exerciseTab = (this[K.exerciseTab] ?: 0).coerceIn(0, 2),
             confirmFinishWorkout = this[K.confirmFinish] ?: true,
@@ -179,6 +185,11 @@ class SettingsRepository(private val context: Context) {
     suspend fun setNotificationRest(on: Boolean) = store.edit { it[K.notifRest] = on }
     suspend fun setPinWorkoutStats(on: Boolean) = store.edit { it[K.pinStats] = on }
     suspend fun setPinFocusStats(on: Boolean) = store.edit { it[K.pinFocusStats] = on }
+    /** The +/- sizes for [unit]'s weights, first one first; [steps] is cleaned up (see [StepSizes.cleanWeight]). */
+    suspend fun setWeightSteps(unit: WeightUnit, steps: List<Double?>) =
+        store.edit { it[K.weightSteps(unit)] = StepSizes.encodeWeight(StepSizes.cleanWeight(steps, unit)) }
+    suspend fun setSecondSteps(steps: List<Int?>) =
+        store.edit { it[K.secondSteps] = StepSizes.encodeSeconds(StepSizes.cleanSeconds(steps)) }
     suspend fun setHistoryCompact(on: Boolean) = store.edit { it[K.historyCompact] = on }
     suspend fun setExerciseTab(tab: Int) = store.edit { it[K.exerciseTab] = tab.coerceIn(0, 2) }
     suspend fun setConfirmFinishWorkout(on: Boolean) = store.edit { it[K.confirmFinish] = on }

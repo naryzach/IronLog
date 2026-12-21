@@ -1,12 +1,15 @@
 package com.naryzach.ironlog.wear
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import com.naryzach.ironlog.AppContainer
 import com.naryzach.ironlog.RestState
+import com.naryzach.ironlog.StopwatchMath
+import com.naryzach.ironlog.StopwatchState
 import com.naryzach.ironlog.data.SetType
 import com.naryzach.ironlog.data.TrackType
 import com.naryzach.ironlog.data.WeightUnit
@@ -89,14 +92,16 @@ class WearSyncManager(
             // The rest timer ticks every second, but the watch counts down by itself from the end time, so only a
             // new end time or length (rest started, adjusted, finished) is worth building and sending a snapshot for.
             val restFlow = container.restTimer.state.distinctUntilChangedBy { r -> r?.let { it.totalSeconds to it.endsAtWall } }
-            val unitFlow = container.settings.settings.map { it.unit }.distinctUntilChanged()
+            val prefsFlow = container.settings.settings.map { WatchPrefs(it.unit, it.weightSteps, it.secondSteps) }.distinctUntilChanged()
+            // a stopwatch only changes when it starts or stops; the watch counts it up by itself from its start time
+            val stopwatchFlow = container.stopwatch.state
 
-            combine(workoutFlow, restFlow, unitFlow) { w, rest, unit -> Triple(w, rest, unit) }
+            combine(workoutFlow, restFlow, prefsFlow, stopwatchFlow) { w, rest, prefs, sw -> Snapshot(w, rest, prefs, sw) }
                 .conflate()
-                .collect { (w, rest, unit) ->
+                .collect { (w, rest, prefs, sw) ->
                     // the watch is optional: a failure building one snapshot must not take the app down
                     try {
-                        publishState(w, rest, unit)
+                        publishState(w, rest, prefs, sw)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -118,11 +123,18 @@ class WearSyncManager(
         }
     }
 
+    /** The settings the watch shows or follows. */
+    private data class WatchPrefs(val unit: WeightUnit, val weightSteps: List<Double>, val secondSteps: List<Int>)
+
+    private data class Snapshot(val workout: WorkoutFull?, val rest: RestState?, val prefs: WatchPrefs, val stopwatch: StopwatchState?)
+
     private suspend fun publishState(
         workout: WorkoutFull?,
         rest: RestState?,
-        unit: WeightUnit,
+        prefs: WatchPrefs,
+        stopwatch: StopwatchState?,
     ) {
+        val unit = prefs.unit
         val state = if (workout == null || workout.workout.finishedAt != null) {
             WearWorkoutState(hasActiveWorkout = false)
         } else {
@@ -181,8 +193,12 @@ class WearSyncManager(
                     "$setLabel · $exName · $desc"
                 } else null
 
-                val step = if (unit == WeightUnit.LB) 5.0 else 2.5
+                val step = prefs.weightSteps.firstOrNull() ?: if (unit == WeightUnit.LB) 5.0 else 2.5
                 val isResting = rest != null
+                // a stopwatch counting this very set (not one for a later set, nor one still being saved)
+                val timing = stopwatch?.takeIf {
+                    it.workoutId == workout.workout.id && it.setId == next.set.id && it.frozenSec == null
+                }
 
                 WearWorkoutState(
                     hasActiveWorkout = true,
@@ -224,6 +240,13 @@ class WearSyncManager(
                     restTotalSec = rest?.totalSeconds ?: 0,
                     restEndsAtWall = rest?.endsAtWall ?: 0L,
                     isAllDone = false,
+                    weightSteps = prefs.weightSteps,
+                    secondSteps = prefs.secondSteps,
+                    timerRunning = timing != null,
+                    timerStartedAtWall = timing?.let {
+                        StopwatchMath.wallStart(it.startedAt, SystemClock.elapsedRealtime(), System.currentTimeMillis())
+                    } ?: 0L,
+                    timerTargetSec = timing?.targetSec ?: 0,
                 )
             }
         }
@@ -254,6 +277,12 @@ class WearSyncManager(
             }
             WearPaths.ACTION_SKIP_REST -> {
                 container.restTimer.stop()
+            }
+            WearPaths.ACTION_START_TIMER -> {
+                QuickLog.startTimer(container)
+            }
+            WearPaths.ACTION_STOP_TIMER -> {
+                QuickLog.stopTimer(container)
             }
             WearPaths.ACTION_ADJUST_REST -> {
                 val req = runCatching { WearJson.decodeFromString<AdjustRestRequest>(data.decodeToString()) }.getOrNull()

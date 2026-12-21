@@ -37,7 +37,6 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.abs
 import kotlin.math.ceil
-import kotlin.math.roundToLong
 
 private suspend fun <T> Task<T>.awaitTask(): T = suspendCancellableCoroutine { cont ->
     addOnSuccessListener { if (cont.isActive) cont.resume(it) }
@@ -58,7 +57,12 @@ class WearFocusViewModel(application: Application) : AndroidViewModel(applicatio
     private val _localRemainingSeconds = MutableStateFlow(0)
     val localRemainingSeconds: StateFlow<Int> = _localRemainingSeconds.asStateFlow()
 
+    /** Whole seconds on the stopwatch of a timed set, counted here from its start time; 0 when none is running. */
+    private val _localTimerSeconds = MutableStateFlow(0)
+    val localTimerSeconds: StateFlow<Int> = _localTimerSeconds.asStateFlow()
+
     private var restJob: Job? = null
+    private var timerJob: Job? = null
     private var lastVibratedRestEndWall: Long = 0L
     private var inForeground = false
     private var lastSentHrWall: Long = 0L
@@ -136,6 +140,29 @@ class WearFocusViewModel(application: Application) : AndroidViewModel(applicatio
             restJob = null
             _localRemainingSeconds.value = 0
         }
+        if (newState.timerRunning && newState.timerStartedAtWall > 0L) {
+            startLocalTimer(newState.timerStartedAtWall)
+        } else {
+            stopLocalTimer()
+        }
+    }
+
+    private fun startLocalTimer(startedAtWall: Long) {
+        timerJob?.cancel()
+        timerJob = viewModelScope.launch(Dispatchers.Default) {
+            while (isActive) {
+                val now = System.currentTimeMillis()
+                _localTimerSeconds.value = timerSeconds(startedAtWall, now)
+                // wake just after the next whole second on the stopwatch
+                delay(1_005L - ((now - startedAtWall).coerceAtLeast(0L) % 1_000L))
+            }
+        }
+    }
+
+    private fun stopLocalTimer() {
+        timerJob?.cancel()
+        timerJob = null
+        _localTimerSeconds.value = 0
     }
 
     private fun startLocalRestCountdown(endsAtWall: Long, totalSec: Int) {
@@ -173,19 +200,18 @@ class WearFocusViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun completeSet() {
         vibrateClick()
+        // a stopwatch still counting this set is stopped by Done, and the phone keeps the time it counted
+        if (_workoutState.value.timerRunning) {
+            stopLocalTimer()
+            _workoutState.value = _workoutState.value.copy(timerRunning = false, timerStartedAtWall = 0L, timerTargetSec = 0)
+        }
         sendMessage(WearPaths.ACTION_COMPLETE_SET, ByteArray(0))
     }
 
     fun adjustWeight(deltaUnits: Double) {
         vibrateClick()
         val current = _workoutState.value
-        val parsed = current.weightDisplay.toDoubleOrNull() ?: 0.0
-        val newDisplay = ((parsed + deltaUnits).coerceAtLeast(0.0) * 10.0).roundToLong() / 10.0
-        val displayStr = when {
-            current.trackType == "bodyweight_reps" && newDisplay == 0.0 -> "BW"
-            newDisplay % 1.0 == 0.0 -> newDisplay.toLong().toString()
-            else -> newDisplay.toString()
-        }
+        val displayStr = steppedWeightText(current.weightDisplay, deltaUnits, current.trackType == "bodyweight_reps")
         _workoutState.value = current.copy(weightDisplay = displayStr, isWeightSuggested = false)
 
         val req = WearJson.encodeToString(AdjustWeightRequest(deltaUnits)).toByteArray()
@@ -234,6 +260,31 @@ class WearFocusViewModel(application: Application) : AndroidViewModel(applicatio
         }
         val req = WearJson.encodeToString(AdjustRepsRequest(delta)).toByteArray()
         sendMessage(WearPaths.ACTION_ADJUST_REPS, req)
+    }
+
+    /** Starts the stopwatch of the timed set shown; the count begins here at once and the phone confirms it. */
+    fun startTimer() {
+        vibrateClick()
+        val current = _workoutState.value
+        if (current.trackType != "duration" || current.timerRunning) return
+        val now = System.currentTimeMillis()
+        _workoutState.value = current.copy(timerRunning = true, timerStartedAtWall = now, timerTargetSec = current.durationSec)
+        startLocalTimer(now)
+        sendMessage(WearPaths.ACTION_START_TIMER, ByteArray(0))
+    }
+
+    /** Stops it; the time it counted goes into the set (the phone does that, the watch shows it straight away). */
+    fun stopTimer() {
+        vibrateClick()
+        val current = _workoutState.value
+        if (!current.timerRunning) return
+        val counted = timerSeconds(current.timerStartedAtWall, System.currentTimeMillis())
+        stopLocalTimer()
+        _workoutState.value = current.copy(
+            timerRunning = false, timerStartedAtWall = 0L, timerTargetSec = 0,
+            durationSec = if (counted > 0) counted else current.durationSec, isRepsSuggested = current.isRepsSuggested && counted == 0,
+        )
+        sendMessage(WearPaths.ACTION_STOP_TIMER, ByteArray(0))
     }
 
     fun skipRest() {
@@ -288,6 +339,7 @@ class WearFocusViewModel(application: Application) : AndroidViewModel(applicatio
         dataClient.removeListener(this)
         heartRateManager.stopListening()
         restJob?.cancel()
+        timerJob?.cancel()
         super.onCleared()
     }
 }

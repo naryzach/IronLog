@@ -7,6 +7,7 @@ import com.naryzach.ironlog.domain.OneRmFormula
 import com.naryzach.ironlog.domain.PresetProgram
 import com.naryzach.ironlog.domain.ProgramInfo
 import com.naryzach.ironlog.domain.Programs
+import com.naryzach.ironlog.domain.StepSizes
 import java.time.DayOfWeek
 import java.time.temporal.WeekFields
 import java.util.Locale
@@ -85,6 +86,10 @@ data class AppSettings(
     val pinWorkoutStats: Boolean = true,
     /** Pins the Volume / Reps / Sets bar at the top of Focus Mode. */
     val pinFocusStats: Boolean = false,
+    /** What the +/- buttons change a weight by in focus mode and on the watch, in the CURRENT [unit]; the first is the one they start on. */
+    val weightSteps: List<Double> = StepSizes.defaultWeight(unit),
+    /** The same for the seconds of a timed set. */
+    val secondSteps: List<Int> = StepSizes.defaultSeconds,
     /** The History tab shows compact cards (first few exercise names) instead of the full summary of every exercise. */
     val historyCompact: Boolean = false,
     /** The tab last used on an exercise's page (0 = Demo, 1 = Muscles, 2 = History); the next exercise opens on it. */

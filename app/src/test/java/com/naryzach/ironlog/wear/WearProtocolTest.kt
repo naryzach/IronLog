@@ -46,6 +46,28 @@ class WearProtocolTest {
         assertEquals(5.0, WearJson.decodeFromString<AdjustWeightRequest>("""{"deltaUnits":5.0,"note":"x"}""").deltaUnits, 0.0)
     }
 
+    @Test fun `the step sizes and a running timer survive the trip too`() {
+        val state = WearWorkoutState(
+            hasActiveWorkout = true, trackType = "duration", durationSec = 60,
+            weightSteps = listOf(5.0, 2.5, 1.0), secondSteps = listOf(10, 1),
+            timerRunning = true, timerStartedAtWall = 1_700_000_000_000L, timerTargetSec = 60,
+            timestamp = 1_700_000_000_123L,
+        )
+        assertEquals(state, WearJson.decodeFromString<WearWorkoutState>(WearJson.encodeToString(state)))
+    }
+
+    @Test fun `a snapshot from a phone that predates timers and step sizes still reads`() {
+        // an old phone sends none of the new fields: no timer running, and no list of steps (the watch falls back to weightStep)
+        val decoded = WearJson.decodeFromString<WearWorkoutState>(
+            """{"hasActiveWorkout":true,"weightStep":2.5,"trackType":"duration","durationSec":45}""",
+        )
+        assertFalse(decoded.timerRunning)
+        assertEquals(0L, decoded.timerStartedAtWall)
+        assertEquals(emptyList<Double>(), decoded.weightSteps)
+        assertEquals(emptyList<Int>(), decoded.secondSteps)
+        assertEquals(2.5, decoded.weightStep, 0.0)
+    }
+
     @Test fun `fields that are missing take their defaults`() {
         val decoded = WearJson.decodeFromString<WearWorkoutState>("""{"hasActiveWorkout":true}""")
         assertFalse(decoded.isResting)

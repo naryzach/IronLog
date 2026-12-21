@@ -1,6 +1,8 @@
 package com.naryzach.ironlog.wear.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,8 +20,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,10 +64,22 @@ fun WearFocusScreen(
     onCycleSetType: () -> Unit,
     onAddSet: () -> Unit,
     onCompleteSet: () -> Unit,
+    /** Whole seconds on the stopwatch of a timed set (0 when none is running). */
+    timerSeconds: Int = 0,
+    onStartTimer: () -> Unit = {},
+    onStopTimer: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     // Open at the top: centering on a later item pushes a tall header (superset, two-line name) under the clock.
     val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
+
+    // + and - go by the first size (the phone's setting); tapping the small label moves to the next, finer one
+    val weightSteps = weightStepsOf(state)
+    val secondSteps = secondStepsOf(state)
+    var weightStepIx by remember(state.exerciseId) { mutableIntStateOf(0) }
+    var secondStepIx by remember(state.exerciseId) { mutableIntStateOf(0) }
+    val weightStep = weightSteps[weightStepIx % weightSteps.size]
+    val secondStep = secondSteps[secondStepIx % secondSteps.size]
 
     Scaffold(
         timeText = { TimeText() },
@@ -173,8 +193,10 @@ fun WearFocusScreen(
                         label = state.unitLabel,
                         value = state.weightDisplay,
                         suggested = state.isWeightSuggested,
-                        onMinus = { onAdjustWeight(-state.weightStep) },
-                        onPlus = { onAdjustWeight(state.weightStep) },
+                        onMinus = { onAdjustWeight(-weightStep) },
+                        onPlus = { onAdjustWeight(weightStep) },
+                        stepLabel = if (weightSteps.size > 1) "±${stepText(weightStep)}" else null,
+                        onStepClick = { weightStepIx = nextStepIndex(weightStepIx, weightSteps.size) },
                     )
                 }
             }
@@ -182,13 +204,44 @@ fun WearFocusScreen(
             // Reps or Duration Stepper
             item {
                 val isDuration = state.trackType == "duration"
+                // while a stopwatch counts, the number is its count and + / - are off
+                val timing = isDuration && state.timerRunning
                 WearStepper(
-                    label = if (isDuration) "seconds" else "reps",
-                    value = if (isDuration) "${state.durationSec}" else "${state.reps}",
-                    suggested = state.isRepsSuggested,
-                    onMinus = { onAdjustReps(if (isDuration) -5 else -1) },
-                    onPlus = { onAdjustReps(if (isDuration) 5 else 1) },
+                    label = when {
+                        timing && state.timerTargetSec > 0 -> "aim ${state.timerTargetSec}"
+                        isDuration -> "seconds"
+                        else -> "reps"
+                    },
+                    value = when {
+                        timing -> "$timerSeconds"
+                        isDuration -> "${state.durationSec}"
+                        else -> "${state.reps}"
+                    },
+                    suggested = state.isRepsSuggested && !timing,
+                    enabled = !timing,
+                    onMinus = { onAdjustReps(if (isDuration) -secondStep else -1) },
+                    onPlus = { onAdjustReps(if (isDuration) secondStep else 1) },
+                    stepLabel = if (isDuration && !timing && secondSteps.size > 1) "±$secondStep" else null,
+                    onStepClick = { secondStepIx = nextStepIndex(secondStepIx, secondSteps.size) },
+                    highlight = timing,
                 )
+            }
+
+            // A timed set can be timed from the wrist: the count takes the number's place until it is stopped
+            if (state.trackType == "duration") {
+                item {
+                    CompactChip(
+                        onClick = if (state.timerRunning) onStopTimer else onStartTimer,
+                        label = { Text(if (state.timerRunning) "Stop" else "Time it", fontSize = 12.sp, maxLines = 1) },
+                        icon = {
+                            Icon(
+                                if (state.timerRunning) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                                contentDescription = null, modifier = Modifier.size(16.dp),
+                            )
+                        },
+                        colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF1C1D22)),
+                    )
+                }
             }
 
             // Done / Complete Set Button
@@ -282,6 +335,13 @@ private fun WearStepper(
     onMinus: () -> Unit,
     onPlus: () -> Unit,
     modifier: Modifier = Modifier,
+    /** False greys out the buttons (the number is being counted by a stopwatch). */
+    enabled: Boolean = true,
+    /** What one tap changes the number by ("±5"); tapping it moves to the next, finer size. Null shows nothing. */
+    stepLabel: String? = null,
+    onStepClick: () -> Unit = {},
+    /** Draws the number in the accent colour (a stopwatch counting). */
+    highlight: Boolean = false,
 ) {
     Row(
         modifier = modifier
@@ -294,6 +354,7 @@ private fun WearStepper(
     ) {
         CompactButton(
             onClick = onMinus,
+            enabled = enabled,
             colors = ButtonDefaults.secondaryButtonColors(
                 backgroundColor = Color(0xFF2C2D35),
             ),
@@ -307,17 +368,36 @@ private fun WearStepper(
                 text = value,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (suggested) MaterialTheme.colors.onSurface.copy(alpha = 0.5f) else MaterialTheme.colors.onSurface,
+                color = when {
+                    highlight -> WearPrimary
+                    suggested -> MaterialTheme.colors.onSurface.copy(alpha = 0.5f)
+                    else -> MaterialTheme.colors.onSurface
+                },
             )
-            Text(
-                text = label,
-                fontSize = 10.sp,
-                color = MaterialTheme.colors.onSurfaceVariant,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = label,
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colors.onSurfaceVariant,
+                )
+                if (stepLabel != null) {
+                    Text(
+                        text = stepLabel,
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colors.onSurfaceVariant,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .border(1.dp, Color(0xFF3A3B44), RoundedCornerShape(50))
+                            .clickable(onClick = onStepClick)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
         }
 
         CompactButton(
             onClick = onPlus,
+            enabled = enabled,
             colors = ButtonDefaults.secondaryButtonColors(
                 backgroundColor = Color(0xFF2C2D35),
             ),

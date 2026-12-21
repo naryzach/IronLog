@@ -41,6 +41,16 @@ class WearPublishGateTest {
         assertTrue("workout finished", gate.hasChanged(WearWorkoutState(hasActiveWorkout = false)))
     }
 
+    @Test fun `a stopwatch starting or stopping is a change, its start time jittering by milliseconds is not`() {
+        val gate = WearPublishGate()
+        val timing = resting.copy(isResting = false, trackType = "duration", timerRunning = true, timerStartedAtWall = 5_000_123L, timerTargetSec = 60)
+        gate.sent(timing)
+        assertFalse("same timer, rebuilt a few ms later", gate.hasChanged(timing.copy(timerStartedAtWall = 5_000_131L)))
+        assertTrue("stopped", gate.hasChanged(timing.copy(timerRunning = false, timerStartedAtWall = 0L, timerTargetSec = 0)))
+        assertTrue("started a second later", gate.hasChanged(timing.copy(timerStartedAtWall = 6_500_000L)))
+        assertTrue("step sizes edited on the phone", gate.hasChanged(timing.copy(secondSteps = listOf(10, 1))))
+    }
+
     @Test fun `a snapshot that was not sent is still new next time`() {
         // a failed send never calls sent(), so the same snapshot is offered again when the collector resumes
         val gate = WearPublishGate()

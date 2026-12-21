@@ -65,14 +65,20 @@ fun PlateSheet(
     onDismiss: () -> Unit,
 ) {
     val unit = settings.unit
-    val shown = Math.round(unit.fromKg(weightKg) * 100) / 100.0
+    // the picture and number follow a +/- tap at once; saving the weight follows
+    val (weightNow, setWeightNow) = rememberOptimistic(weightKg)
+    val shown = Math.round(unit.fromKg(weightNow) * 100) / 100.0
     val isDumbbell = exercise.equipment == Equipment.DUMBBELL
     val plateMode = exercise.equipment.isBarLoaded || (isDumbbell && settings.dumbbellPlateLoaded)
     val bar = if (isDumbbell) settings.dumbbellHandleWeight else settings.barWeightFor(exercise.equipment)
     val inventory = if (isDumbbell) settings.dumbbellPlates else settings.plates
     val load: PlateLoad? = if (plateMode) remember(shown, bar, inventory) { PlateCalculator.compute(shown, bar, inventory) } else null
 
-    fun apply(displayWeight: Double) = onWeightKg(unit.toKg(displayWeight))
+    fun apply(displayWeight: Double) {
+        val kg = unit.toKg(displayWeight)
+        setWeightNow(kg)
+        onWeightKg(kg)
+    }
     val fixedStep = if (unit == WeightUnit.KG) 2.5 else 5.0
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {

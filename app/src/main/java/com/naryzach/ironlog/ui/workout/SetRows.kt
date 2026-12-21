@@ -26,7 +26,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Scale
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -35,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -50,6 +53,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.os.SystemClock
+import com.naryzach.ironlog.StopwatchMath
+import com.naryzach.ironlog.StopwatchState
 import com.naryzach.ironlog.data.SetType
 import com.naryzach.ironlog.data.TrackType
 import com.naryzach.ironlog.data.WeightUnit
@@ -102,6 +108,59 @@ fun CompactField(
     )
 }
 
+/**
+ * What a timed set needs to run its stopwatch: [state] is the stopwatch running in this workout (for any set, or null).
+ * Only passed while the workout is in progress.
+ */
+class SetTimer(
+    val state: StopwatchState?,
+    val onStart: (setId: String, targetSec: Int) -> Unit,
+    val onStop: () -> Unit,
+)
+
+/** The whole seconds on [state]'s stopwatch, ticking once a second; 0 when [state] is null. */
+@Composable
+fun rememberStopwatchSeconds(state: StopwatchState?): Int {
+    val startedAt = state?.startedAt
+    val frozen = state?.frozenSec
+    var now by remember(startedAt) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(startedAt, frozen) {
+        if (startedAt == null || frozen != null) return@LaunchedEffect
+        while (true) {
+            now = SystemClock.elapsedRealtime()
+            delay(StopwatchMath.msToNextTick(startedAt, now))
+        }
+    }
+    return when {
+        startedAt == null -> 0
+        frozen != null -> frozen
+        else -> StopwatchMath.elapsedSeconds(startedAt, now)
+    }
+}
+
+/** The seconds box of a set whose stopwatch is running: same size and place as the plain one, counting up. */
+@Composable
+private fun RunningTimerField(seconds: Int, target: Int, onStop: () -> Unit, modifier: Modifier = Modifier) {
+    val color = MaterialTheme.colorScheme.primary
+    Row(
+        modifier.height(36.dp).clip(RoundedCornerShape(8.dp)).background(color.copy(alpha = 0.16f))
+            .clickable(onClickLabel = "Stop the timer", onClick = onStop).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom) {
+            Text(
+                "$seconds", color = color, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
+            )
+            if (target > 0) Text(
+                "/$target", Modifier.padding(start = 2.dp, bottom = 2.dp), maxLines = 1,
+                style = MaterialTheme.typography.labelSmall, color = color.copy(alpha = 0.6f),
+            )
+        }
+        Icon(Icons.Filled.Stop, "Stop the timer", Modifier.size(24.dp).padding(2.dp), tint = color)
+    }
+}
+
 private fun sameDisplay(a: Double, b: Double) = abs(a - b) < 0.005
 
 /** Parses what the user typed, tolerating a decimal comma. */
@@ -152,13 +211,17 @@ fun SetRow(
     onToggle: () -> Unit,
     onDelete: () -> Unit,
     onPlates: () -> Unit,
+    /** Gives a timed set a stopwatch; null for no stopwatch (a finished workout). */
+    timer: SetTimer? = null,
 ) {
     val track = exercise?.trackType ?: TrackType.WEIGHT_REPS
     val showWeight = track != TrackType.DURATION
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
 
     // Local text so typing "8." or clearing the field isn't fought by the database round-trip.
     var weightText by remember(set.id) { mutableStateOf(displayText(unit.fromKg(set.weightKg))) }
-    var repsText by remember(set.id) { mutableStateOf(if (track == TrackType.DURATION) displayText(set.durationSec.toDouble()) else displayText(set.reps.toDouble())) }
+    // (keyed on the tracking type too: the exercise can arrive a moment after the set, and a timed set must not stay blank)
+    var repsText by remember(set.id, track) { mutableStateOf(if (track == TrackType.DURATION) displayText(set.durationSec.toDouble()) else displayText(set.reps.toDouble())) }
     // Pick up changes made elsewhere (plate sheet, unit switch, toggle autofill) - but never while the user is
     // typing in the field: a stale database echo of an earlier keystroke would otherwise overwrite newer ones.
     var weightFocused by remember { mutableStateOf(false) }
@@ -168,7 +231,7 @@ fun SetRow(
         val shown = unit.fromKg(set.weightKg)
         if (!sameDisplay(parseNumber(weightText) ?: 0.0, shown)) weightText = displayText(shown)
     }
-    LaunchedEffect(set.reps, set.durationSec, repsFocused) {
+    LaunchedEffect(set.reps, set.durationSec, repsFocused, track) {
         if (repsFocused) return@LaunchedEffect
         val v = (if (track == TrackType.DURATION) set.durationSec else set.reps).toDouble()
         if (!sameDisplay(parseNumber(repsText) ?: 0.0, v)) repsText = displayText(v)
@@ -270,13 +333,28 @@ fun SetRow(
                 trailing = if (canShowPlates && weightFocused) ({
                     Icon(
                         Icons.Filled.Scale, "Show how to load this weight",
-                        Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onPlates).padding(4.dp),
+                        Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).clickable {
+                            // the number pad starts closing in the same instant the diagram starts opening, instead of
+                            // the diagram waiting on it (and the pad not coming back when the diagram is closed)
+                            keyboard?.hide()
+                            focusManager.clearFocus()
+                            onPlates()
+                        }.padding(4.dp),
                         tint = MaterialTheme.colorScheme.primary,
                     )
                 }) else null,
             )
         }
-        CompactField(
+        // a timed set can be timed: a small play button in the seconds box, then the count takes its place until stopped
+        val timed = timer != null && track == TrackType.DURATION && !done
+        val timerHere = timed && timer?.state?.setId == set.id
+        val timerElsewhere = timed && timer?.state != null && !timerHere
+        if (timerHere && timer?.state != null) {
+            RunningTimerField(
+                seconds = rememberStopwatchSeconds(timer.state), target = timer.state.targetSec,
+                onStop = { timer.onStop() }, modifier = Modifier.width(100.dp),
+            )
+        } else CompactField(
             value = repsText,
             onValueChange = { raw ->
                 val cleaned = raw.filter { it.isDigit() }.take(4)
@@ -286,9 +364,24 @@ fun SetRow(
             },
             placeholder = repsPlaceholder(placeholder, track),
             modifier = Modifier.width(if (showWeight) 64.dp else 100.dp).onFocusChanged { repsFocused = it.isFocused },
-            trailing = if (set.rpe != null && !repsFocused) ({
-                Text("@${formatWeight(set.rpe)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-            }) else null,
+            trailing = when {
+                timed && !timerElsewhere -> ({
+                    Icon(
+                        Icons.Filled.PlayArrow, "Start the timer",
+                        Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).clickable {
+                            focusManager.clearFocus()
+                            repsFocused = false
+                            // beat last time's time (or the one typed): a short buzz when it is reached
+                            timer?.onStart(set.id, if (set.durationSec > 0) set.durationSec else placeholder?.durationSec ?: 0)
+                        }.padding(3.dp),
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+                    )
+                })
+                set.rpe != null && !repsFocused -> ({
+                    Text("@${formatWeight(set.rpe)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                })
+                else -> null
+            },
         )
         Box(
             Modifier.size(36.dp).clip(RoundedCornerShape(8.dp))

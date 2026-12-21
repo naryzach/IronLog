@@ -36,7 +36,7 @@ class NotificationPlanTest {
         assertEquals(99_000L, p.restEndsAt)
         assertTrue(p.canSkipRest)
         assertTrue(p.canCompleteSet)
-        // collapsed looks the same as ever; expanded says it is a rest
+        // collapsed looks the same as ever; expanded says it is a rest, on a line of its own at the top
         assertEquals("Bench Press", p.title)
         assertEquals("75 lb × 10 (set 2 of 3)", p.text)
         assertEquals("Resting - up next:", p.bigText.lines().first())
@@ -97,6 +97,84 @@ class NotificationPlanTest {
         assertEquals("Push · 34m", p.bigTitle)
         assertFalse(p.title.contains("34m"))
         assertFalse(p.text.contains("34m"))
+    }
+
+    // ---- a timed set's stopwatch: its count out of the time to beat stands in for the minutes ----
+
+    @Test fun `the stopwatch reads as m ss out of the time to beat, or alone when there is none`() {
+        assertEquals("0:23 / 1:00", NotificationPlanner.timerLabel(23, 60))
+        assertEquals("0:00 / 0:45", NotificationPlanner.timerLabel(0, 45))
+        assertEquals("1:05 / 1:00", NotificationPlanner.timerLabel(65, 60)) // past the aim, the clock keeps going
+        assertEquals("0:07", NotificationPlanner.timerLabel(7, 0))
+        assertEquals("59:59", NotificationPlanner.timerLabel(3599, 0))
+        assertEquals("1:00:00", NotificationPlanner.timerLabel(3600, 0))
+        assertEquals("0:00", NotificationPlanner.timerLabel(-3, 0))
+    }
+
+    private val plank = UpNext("Plank", null, 2, 3, "60s", timed = true)
+
+    @Test fun `while a set is being timed its count takes the weight-and-reps line and the workout minutes stay in the title`() {
+        val p = NotificationPlanner.plan("Push", "34m", plank, null, true, timer = "0:23 / 1:00")
+        assertEquals("Push · 34m", p.bigTitle)
+        assertEquals("Plank", p.title)
+        assertEquals("0:23 / 1:00 (set 2 of 3)", p.text)
+        assertEquals(listOf("Plank", "0:23 / 1:00", "Set 2 of 3"), p.bigText.lines())
+        assertTrue(p.timing)
+        assertFalse("already running, so no Start", p.canStartTimer)
+        val after = NotificationPlanner.plan("Push", "34m", plank, null, true)
+        assertEquals("60s (set 2 of 3)", after.text)
+        assertFalse(after.timing)
+    }
+
+    @Test fun `a timed set offers to start its timer, a weighted one does not`() {
+        assertTrue(NotificationPlanner.plan("Push", "34m", plank, null, true).canStartTimer)
+        assertFalse(NotificationPlanner.plan("Push", "34m", next, null, true).canStartTimer)
+        assertFalse(NotificationPlanner.plan("Push", "34m", null, null, true).canStartTimer)
+    }
+
+    @Test fun `while resting the countdown is on a line of its own at the top, and the collapsed line shows it too`() {
+        val p = NotificationPlanner.plan("Push", "34m", next, restEndsAt = 99_000L, showRest = true, rest = "1:23")
+        assertEquals("Rest 1:23 (set 2 of 3)", p.text)
+        assertEquals("Push · 34m", p.bigTitle)
+        assertEquals(listOf("Resting 1:23 - up next:", "Bench Press · Dumbbell", "75 lb × 10", "Set 2 of 3"), p.bigText.lines())
+        assertEquals(99_000L, p.restEndsAt)
+        assertTrue(p.canSkipRest)
+    }
+
+    @Test fun `starting or stopping a timer never moves the other lines of the expanded notification`() {
+        for (up in listOf(plank, UpNext("Plank", null, 1, 1, null, timed = true))) {
+            val idle = NotificationPlanner.plan("Push", "34m", up, null, true).bigText.lines()
+            val timing = NotificationPlanner.plan("Push", "34m", up, null, true, timer = "0:23 / 1:00").bigText.lines()
+            assertEquals(idle.size, timing.size)
+            assertEquals(idle.first(), timing.first()) // the exercise stays on top...
+            assertEquals(idle.last(), timing.last()) // ...and the set count at the bottom
+        }
+    }
+
+    @Test fun `a timed set with nothing to suggest still has its middle line`() {
+        val first = UpNext("Plank", null, 1, 1, null, timed = true)
+        assertEquals(listOf("Plank", "Not timed yet", "Set 1 of 1"), NotificationPlanner.plan("Push", "34m", first, null, true).bigText.lines())
+        assertEquals(listOf("Plank", "0:07", "Set 1 of 1"), NotificationPlanner.plan("Push", "34m", first, null, true, timer = "0:07").bigText.lines())
+    }
+
+    @Test fun `a stopwatch wins over a rest, and the rest line is gone when the setting hides it`() {
+        val both = NotificationPlanner.plan("Push", "34m", plank, 99_000L, true, timer = "0:05", rest = "0:40")
+        assertEquals("0:05 (set 2 of 3)", both.text)
+        val hidden = NotificationPlanner.plan("Push", "34m", next, 99_000L, showRest = false, rest = "1:23")
+        assertEquals("75 lb × 10 (set 2 of 3)", hidden.text)
+        assertNull(hidden.restEndsAt)
+    }
+
+    @Test fun `with every set done a rest still shows its time`() {
+        val p = NotificationPlanner.plan("Push", "34m", null, 99_000L, true, rest = "0:30")
+        assertEquals("Rest 0:30 · tap to finish", p.text)
+        assertEquals("Tap to finish", NotificationPlanner.plan("Push", "34m", null, null, true).text)
+    }
+
+    @Test fun `clocks read as m ss`() {
+        assertEquals("1:23", NotificationPlanner.clockLabel(83))
+        assertEquals("0:05", NotificationPlanner.clockLabel(5))
+        assertEquals("0:00", NotificationPlanner.clockLabel(0))
     }
 
     // ---- which set is "next" -------------------------------------------------------------

@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -17,6 +18,10 @@ import com.naryzach.ironlog.AppContainer
 import com.naryzach.ironlog.IronLogApp
 import com.naryzach.ironlog.MainActivity
 import com.naryzach.ironlog.R
+import com.naryzach.ironlog.RestState
+import com.naryzach.ironlog.StopwatchMath
+import com.naryzach.ironlog.StopwatchState
+import com.naryzach.ironlog.data.TrackType
 import com.naryzach.ironlog.data.db.WorkoutFull
 import com.naryzach.ironlog.data.displayName
 import com.naryzach.ironlog.data.equipmentLabel
@@ -102,9 +107,13 @@ class WorkoutService : Service() {
     private suspend fun observe(c: AppContainer) {
         val workout = c.workouts.activeWorkout.map { it?.id }.distinctUntilChanged()
             .flatMapLatest { id -> if (id == null) flowOf(null) else c.workouts.observe(id) }
-        val restEnd = c.restTimer.state.map { it?.endsAtWall }.distinctUntilChanged()
         var lastRememberedKey: String? = null
-        combine(workout, restEnd, c.settings.settings, refresh) { w, rest, s, _ -> Triple(w, rest, s) }.collectLatest { (w, rest, s) ->
+        // what is up next only changes with the workout (or the unit), not every second of a rest or a hold
+        var upFor: WorkoutFull? = null
+        var upUnit: Any? = null
+        var up: UpNext? = null
+        // the rest state ticks once a second while resting, which is what keeps its count in the notification live
+        combine(workout, c.restTimer.state, c.settings.settings, refresh, c.stopwatch.state) { w, rest, s, _, sw -> Observed(w, rest, s, sw) }.collectLatest { (w, rest, s, sw) ->
             if (w == null || w.workout.finishedAt != null || !s.workoutNotification) {
                 WorkoutNotifications.forget(this@WorkoutService)
                 foreground = false
@@ -113,7 +122,22 @@ class WorkoutService : Service() {
                 return@collectLatest
             }
             val elapsedMs = (System.currentTimeMillis() - w.workout.startedAt).coerceAtLeast(0L)
-            val plan = plan(c, w, rest, s, elapsedMs)
+            // a set stopwatch running in this workout, or a rest: its clock takes the weight-and-reps line; the
+            // workout's own minutes stay in the expanded title
+            val timing = sw?.takeIf { it.workoutId == w.workout.id }
+            val timerLabel = timing?.let {
+                val seconds = it.frozenSec ?: StopwatchMath.elapsedSeconds(it.startedAt, SystemClock.elapsedRealtime())
+                NotificationPlanner.timerLabel(seconds, it.targetSec)
+            }
+            if (upFor != w || upUnit != s.unit) {
+                up = upNext(c, w, s)
+                upFor = w
+                upUnit = s.unit
+            }
+            val plan = NotificationPlanner.plan(
+                w.workout.name, NotificationPlanner.elapsedLabel(elapsedMs), up, rest?.endsAtWall, s.notificationRest,
+                timer = timerLabel, rest = rest?.let { NotificationPlanner.clockLabel(it.remainingSeconds) },
+            )
             val currentKey = "${w.workout.id}:${plan.title}:${plan.text}:${plan.canCompleteSet}"
             if (lastRememberedKey != currentKey) {
                 lastRememberedKey = currentKey
@@ -125,14 +149,22 @@ class WorkoutService : Service() {
             // The elapsed time in the expanded notification is in whole minutes, so the only thing that has to wake
             // this up on its own is the next minute. (Anything else - a set ticked, the rest starting or ending, a
             // setting - arrives as a new emission, which cancels this wait and renders again straight away.)
-            delay(NotificationPlanner.millisToNextMinute(elapsedMs) + 250L)
+            // While a set stopwatch is counting it is the next second instead, but only for as long as it runs.
+            val wait = if (timing != null && timing.frozenSec == null) {
+                StopwatchMath.msToNextTick(timing.startedAt, SystemClock.elapsedRealtime())
+            } else {
+                NotificationPlanner.millisToNextMinute(elapsedMs) + 250L
+            }
+            delay(wait)
             refresh.value++
         }
     }
 
-    private suspend fun plan(c: AppContainer, w: WorkoutFull, restEndsAt: Long?, s: AppSettings, elapsedMs: Long): NotificationPlan {
+    private data class Observed(val workout: WorkoutFull?, val rest: RestState?, val settings: AppSettings, val stopwatch: StopwatchState?)
+
+    private suspend fun upNext(c: AppContainer, w: WorkoutFull, s: AppSettings): UpNext? {
         val next = WorkoutProgress.next(w.orderedEntries)
-        val up = next?.let { n ->
+        return next?.let { n ->
             val id = n.entry.entry.exerciseId
             val ex = c.exercises.get(id)
             val previous = c.workouts.previousSets(id, w.workout.id)
@@ -141,9 +173,9 @@ class WorkoutService : Service() {
                 exercise = ex?.displayName ?: "Exercise", equipment = ex?.equipmentLabel,
                 setNumber = n.index + 1, setCount = n.setCount,
                 suggestion = if (SetFill.isBlank(suggestion)) null else ex?.let { setText(suggestion, it.trackType, s.unit) },
+                timed = ex?.trackType == TrackType.DURATION,
             )
         }
-        return NotificationPlanner.plan(w.workout.name, NotificationPlanner.elapsedLabel(elapsedMs), up, restEndsAt, s.notificationRest)
     }
 
     override fun onDestroy() {
@@ -179,6 +211,8 @@ object WorkoutNotifications {
     const val EXTRA_WORKOUT_ID = "open_workout_id"
     const val ACTION_COMPLETE = "com.naryzach.ironlog.action.COMPLETE_SET"
     const val ACTION_SKIP_REST = "com.naryzach.ironlog.action.SKIP_REST"
+    const val ACTION_START_TIMER = "com.naryzach.ironlog.action.START_TIMER"
+    const val ACTION_STOP_TIMER = "com.naryzach.ironlog.action.STOP_TIMER"
     const val ACTION_DISMISSED = "com.naryzach.ironlog.action.NOTIFICATION_DISMISSED"
 
     private const val PREFS = "ironlog_notification"
@@ -198,15 +232,16 @@ object WorkoutNotifications {
 
     // ---- the last real content, so a restart never has to show a bare placeholder ------------------
 
-    /** Remembers the plan (never the rest countdown, whose time would be stale) for the next time the service starts. */
+    /** Remembers the plan (never the rest countdown or a stopwatch count, whose time would be stale) for the next time the service starts. */
     fun remember(context: Context, workoutId: String, name: String, plan: NotificationPlan) {
-        if (plan.restEndsAt != null) return
+        if (plan.restEndsAt != null || plan.timing) return
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("workoutId", workoutId).putString("name", name)
             .putString("title", plan.title).putString("text", plan.text)
             .putString("bigTitle", plan.bigTitle).putString("bigText", plan.bigText)
             .putString("subText", plan.subText)
             .putBoolean("canComplete", plan.canCompleteSet)
+            .putBoolean("canStartTimer", plan.canStartTimer)
             .apply()
     }
 
@@ -227,6 +262,7 @@ object WorkoutNotifications {
             restEndsAt = null,
             canCompleteSet = p.getBoolean("canComplete", false),
             canSkipRest = false,
+            canStartTimer = p.getBoolean("canStartTimer", false),
         )
         return build(context, p.getString("workoutId", null), name, plan)
     }
@@ -237,7 +273,6 @@ object WorkoutNotifications {
             if (workoutId != null) putExtra(EXTRA_WORKOUT_ID, workoutId)
         }
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        val resting = plan.restEndsAt != null
         val bigStyle = NotificationCompat.BigTextStyle()
             .setBigContentTitle(plan.bigTitle.ifBlank { name })
             .bigText(plan.bigText)
@@ -256,10 +291,12 @@ object WorkoutNotifications {
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            // no clock at all, except the rest countdown while resting: a workout timer here only ever confused
-            .setShowWhen(resting)
-            .setUsesChronometer(resting)
-        if (resting) builder.setWhen(plan.restEndsAt!!).setChronometerCountDown(true)
+            // no clock in the header: a workout timer here only ever confused. The rest countdown and a held set's
+            // stopwatch go in the weight-and-reps line instead (see NotificationPlanner), the workout's minutes in the title
+            .setShowWhen(false)
+            .setUsesChronometer(false)
+        if (plan.timing) builder.addAction(0, "Stop timer", action(context, ACTION_STOP_TIMER, 5))
+        else if (plan.canStartTimer) builder.addAction(0, "Start timer", action(context, ACTION_START_TIMER, 4))
         if (plan.canCompleteSet) builder.addAction(0, "Complete set", action(context, ACTION_COMPLETE, 1))
         if (plan.canSkipRest) builder.addAction(0, "Skip rest", action(context, ACTION_SKIP_REST, 2))
         return builder.build()

@@ -3,6 +3,7 @@ package com.naryzach.ironlog.ui.workout
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.naryzach.ironlog.AppContainer
+import com.naryzach.ironlog.StopwatchState
 import com.naryzach.ironlog.data.SetType
 import com.naryzach.ironlog.data.db.ExerciseEntity
 import com.naryzach.ironlog.data.db.SetEntity
@@ -15,9 +16,11 @@ import com.naryzach.ironlog.domain.PrEvent
 import com.naryzach.ironlog.domain.SetFill
 import com.naryzach.ironlog.domain.Supersets
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +29,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Best previous performance per exercise, used to flag PRs while you train. */
 data class ExerciseBest(val weightKg: Double, val e1rmKg: Double)
@@ -63,11 +68,23 @@ class WorkoutViewModel(private val c: AppContainer, val workoutId: String) : Vie
         Analytics.personalRecordEvents(all, formula = formula).filter { it.workoutId == workoutId }.associateBy { it.exerciseId }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
+    /** The stopwatch of a timed set in THIS workout, if one is running. */
+    val stopwatch: StateFlow<StopwatchState?> =
+        c.stopwatch.state.map { it?.takeIf { s -> s.workoutId == workoutId } }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     private val _previous = MutableStateFlow<Map<String, List<SetEntity>>>(emptyMap())
     /** entry id -> the sets you did last time you trained that exercise. */
     val previous: StateFlow<Map<String, List<SetEntity>>> = _previous
 
     init {
+        // a stopwatch for a set that was deleted or ticked done some other way (the watch) has nothing left to time
+        viewModelScope.launch {
+            workout.filterNotNull().collect { w ->
+                val running = c.stopwatch.state.value?.takeIf { it.workoutId == workoutId } ?: return@collect
+                val set = w.entries.flatMap { it.sets }.firstOrNull { it.id == running.setId }
+                if (set == null || set.completed) c.stopwatch.stop()
+            }
+        }
         viewModelScope.launch {
             // what counts as "previous" depends on the same-workout setting and on which workout this is, so a change
             // to either throws away what was loaded and it is looked up again
@@ -117,19 +134,62 @@ class WorkoutViewModel(private val c: AppContainer, val workoutId: String) : Vie
     fun setPinStats(on: Boolean) = viewModelScope.launch { c.settings.setPinWorkoutStats(on) }
     fun setPinFocusStats(on: Boolean) = viewModelScope.launch { c.settings.setPinFocusStats(on) }
 
+    // ---- timed sets -------------------------------------------------------------------------
+
+    /** Starts timing [setId]; [targetSec] is the time to beat (0 for none). Whatever was being timed is dropped. */
+    fun startTimer(setId: String, targetSec: Int) = c.stopwatch.start(workoutId, setId, targetSec)
+
+    /** Stops the stopwatch and writes the time it counted into its set. */
+    fun stopTimer() = viewModelScope.launch { commitTimer() }
+
+    private suspend fun commitTimer() {
+        val running = c.stopwatch.state.value?.takeIf { it.workoutId == workoutId } ?: return
+        if (running.frozenSec != null) return // already being saved
+        // the count holds still while the time is written, and goes once the set shows it: stopping first would let
+        // the box flash its old value (last time's, faint) in between
+        val seconds = c.stopwatch.freeze()
+        try {
+            val set = workout.value?.entries?.flatMap { it.sets }?.firstOrNull { it.id == running.setId } ?: return
+            if (seconds > 0 && !set.completed) {
+                withContext(NonCancellable) { c.workouts.updateSet(set.copy(durationSec = seconds)) }
+                awaitShown(set.id) { it.durationSec == seconds }
+            }
+        } finally {
+            c.stopwatch.stop()
+        }
+    }
+
+    /** Waits (briefly) until the screen's copy of set [setId] satisfies [shown]. */
+    private suspend fun awaitShown(setId: String, shown: (SetEntity) -> Boolean) {
+        withTimeoutOrNull(1_000) {
+            workout.first { w -> w?.entries?.any { e -> e.sets.any { it.id == setId && shown(it) } } == true }
+        }
+    }
+
     /**
      * Ticks a set done / not done. Completing a set you left empty takes the numbers shown as its placeholder
      * (what you did last time), and starts the rest timer - in a superset, once the whole round is done.
+     * Ticking a set whose stopwatch is running stops it and keeps the time it counted.
      */
     fun toggleSet(entry: WorkoutExerciseFull, set: SetEntity, exercise: ExerciseEntity?) = viewModelScope.launch {
         val completing = !set.completed
         var s = set
+        val timed = completing && c.stopwatch.state.value?.setId == set.id
+        if (timed) {
+            val seconds = c.stopwatch.freeze()
+            if (seconds > 0) s = s.copy(durationSec = seconds)
+        }
         if (completing) {
             val ordered = entry.orderedSets
             val index = ordered.indexOfFirst { it.id == set.id }
-            s = SetFill.fill(set, SetFill.placeholder(index, ordered, _previous.value[entry.entry.id].orEmpty()), exercise?.trackType)
+            s = SetFill.fill(s, SetFill.placeholder(index, ordered, _previous.value[entry.entry.id].orEmpty()), exercise?.trackType)
         }
-        c.workouts.setCompleted(s, completing)
+        try {
+            c.workouts.setCompleted(s, completing)
+            if (timed) awaitShown(set.id) { it.completed } // the counted time stays up until the ticked row is there
+        } finally {
+            if (timed) c.stopwatch.stop()
+        }
         val cfg = settings.value
         val current = workout.value
         val inProgress = current?.workout?.finishedAt == null
@@ -150,6 +210,7 @@ class WorkoutViewModel(private val c: AppContainer, val workoutId: String) : Vie
 
     fun finish(completeAll: Boolean, onDone: (WorkoutFull?) -> Unit) = viewModelScope.launch {
         c.restTimer.stop()
+        commitTimer() // a hold still being timed keeps its time
         val result = c.workouts.finish(workoutId, completeAll)
         if (result != null) c.backups.onWorkoutFinished()
         onDone(result)
@@ -157,6 +218,7 @@ class WorkoutViewModel(private val c: AppContainer, val workoutId: String) : Vie
 
     fun discard(onDone: () -> Unit) = viewModelScope.launch {
         c.restTimer.stop()
+        if (c.stopwatch.state.value?.workoutId == workoutId) c.stopwatch.stop()
         c.workouts.discard(workoutId)
         onDone()
     }

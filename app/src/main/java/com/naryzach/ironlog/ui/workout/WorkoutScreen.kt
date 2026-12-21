@@ -82,6 +82,7 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -119,6 +120,7 @@ import com.naryzach.ironlog.data.TrackType
 import com.naryzach.ironlog.data.WeightUnit
 import com.naryzach.ironlog.data.db.ExerciseEntity
 import com.naryzach.ironlog.data.db.SetEntity
+import com.naryzach.ironlog.data.db.WorkoutFull
 import com.naryzach.ironlog.data.displayName
 import com.naryzach.ironlog.data.equipmentLabel
 import com.naryzach.ironlog.data.formatWeight
@@ -147,6 +149,32 @@ import com.naryzach.ironlog.ui.components.AppCard
 
 private class PlateTarget(val entryId: String, val setId: String)
 
+/** The loading diagram for the set in [target], when there is one. */
+@Composable
+private fun PlateSheetHost(
+    target: MutableState<PlateTarget?>,
+    workout: WorkoutFull,
+    exercises: Map<String, ExerciseEntity>,
+    settings: AppSettings,
+    onWeightKg: (SetEntity, Double) -> Unit,
+    onDumbbellPlateLoaded: (Boolean) -> Unit,
+    onEditEquipment: () -> Unit,
+) {
+    val t = target.value ?: return // read here, not in WorkoutScreen, so opening it doesn't redraw the table
+    val entry = workout.entries.firstOrNull { it.entry.id == t.entryId }
+    val set = entry?.sets?.firstOrNull { it.id == t.setId }
+    val ex = entry?.let { exercises[it.entry.exerciseId] }
+    if (set != null && ex != null) {
+        PlateSheet(
+            exercise = ex, weightKg = set.weightKg, settings = settings,
+            onWeightKg = { kg -> onWeightKg(set, kg) },
+            onDumbbellPlateLoaded = onDumbbellPlateLoaded,
+            onEditEquipment = { target.value = null; onEditEquipment() },
+            onDismiss = { target.value = null },
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun WorkoutScreen(
@@ -165,10 +193,15 @@ fun WorkoutScreen(
     val settings by vm.settings.collectAsStateWithLifecycle()
     val previous by vm.previous.collectAsStateWithLifecycle()
     val bests by vm.bests.collectAsStateWithLifecycle()
+    val stopwatch by vm.stopwatch.collectAsStateWithLifecycle()
 
     val workout = w
     if (workout == null) { CenteredProgress(); return }
     val isActive = workout.workout.finishedAt == null
+    // timed sets get a stopwatch while the workout is in progress
+    val timer = remember(isActive, stopwatch) {
+        if (isActive) SetTimer(stopwatch, onStart = { setId, target -> vm.startTimer(setId, target) }, onStop = { vm.stopTimer() }) else null
+    }
     // A finished workout opens as a read-only summary; "Edit" switches to the same editable screen used during a workout.
     var editing by rememberSaveable(workoutId) { mutableStateOf(false) }
     val showSummary = !isActive && !editing
@@ -177,7 +210,10 @@ fun WorkoutScreen(
     var showOneRmSheet by remember { mutableStateOf(false) }
     var oneRmSheetSeed by remember { mutableStateOf<Pair<Double, Int>?>(null) }
     var replacingEntryId by remember { mutableStateOf<String?>(null) }
-    var plateTarget by remember { mutableStateOf<PlateTarget?>(null) }
+    // held as the State itself and only read inside PlateSheetHost: reading it here would redraw the whole table of
+    // sets every time the loading diagram opens, which is what made it lag
+    val plateTargetState = remember { mutableStateOf<PlateTarget?>(null) }
+    var plateTarget by plateTargetState
     var editingTmEntryId by remember { mutableStateOf<String?>(null) }
     var renaming by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -440,6 +476,7 @@ fun WorkoutScreen(
                 onAddExercise = { picker = true },
                 onOneRmCalculator = { w, r -> oneRmSheetSeed = w to r; showOneRmSheet = true },
                 onFinish = ::requestFinish,
+                timer = timer,
                 modifier = Modifier.padding(padding),
             )
         } else LazyColumn(
@@ -550,6 +587,7 @@ fun WorkoutScreen(
                                 onDelete = ::deleteSet,
                                 onPlates = { plateTarget = PlateTarget(entry.entry.id, it) },
                                 onEditTrainingMax = { editingTmEntryId = entry.entry.id },
+                                timer = timer,
                             )
                         }
                     }
@@ -615,20 +653,12 @@ fun WorkoutScreen(
         )
     }
 
-    plateTarget?.let { target ->
-        val entry = workout.entries.firstOrNull { it.entry.id == target.entryId }
-        val set = entry?.sets?.firstOrNull { it.id == target.setId }
-        val ex = entry?.let { exercises[it.entry.exerciseId] }
-        if (set != null && ex != null) {
-            PlateSheet(
-                exercise = ex, weightKg = set.weightKg, settings = settings,
-                onWeightKg = { kg -> vm.updateSet(set.copy(weightKg = kg)) },
-                onDumbbellPlateLoaded = vm::setDumbbellPlateLoaded,
-                onEditEquipment = { plateTarget = null; onEditEquipment() },
-                onDismiss = { plateTarget = null },
-            )
-        }
-    }
+    PlateSheetHost(
+        target = plateTargetState, workout = workout, exercises = exercises, settings = settings,
+        onWeightKg = { set, kg -> vm.updateSet(set.copy(weightKg = kg)) },
+        onDumbbellPlateLoaded = vm::setDumbbellPlateLoaded,
+        onEditEquipment = onEditEquipment,
+    )
 
     editingTmEntryId?.let { entryId ->
         val entry = workout.entries.firstOrNull { it.entry.id == entryId }
@@ -731,6 +761,7 @@ private fun ExerciseCard(
     onDelete: (SetEntity) -> Unit,
     onPlates: (String) -> Unit,
     onEditTrainingMax: () -> Unit = {},
+    timer: SetTimer? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     // The note lives in the card: adding one opens a field that stays put (and is saved as you type).
@@ -919,6 +950,7 @@ private fun ExerciseCard(
                                         placeholder = SetFill.placeholder(i, ordered, previous), exercise = exercise, unit = settings.unit,
                                         isPr = isPersonalRecord(set, best), canShowPlates = plates,
                                         onChange = onChange, onToggle = { onToggle(set) }, onDelete = { onDelete(set) }, onPlates = { onPlates(set.id) },
+                                        timer = timer,
                                     )
                                 }
                             }

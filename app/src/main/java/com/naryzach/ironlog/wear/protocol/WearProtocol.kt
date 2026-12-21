@@ -23,6 +23,8 @@ object WearPaths {
     const val ACTION_CYCLE_SET_TYPE = "/ironlog/action/cycle_set_type"
     const val ACTION_ADD_SET = "/ironlog/action/add_set"
     const val ACTION_FINISH_WORKOUT = "/ironlog/action/finish_workout"
+    const val ACTION_START_TIMER = "/ironlog/action/start_timer"
+    const val ACTION_STOP_TIMER = "/ironlog/action/stop_timer"
     const val SENSOR_HEART_RATE = "/ironlog/sensor/heart_rate"
 }
 
@@ -59,6 +61,15 @@ data class WearWorkoutState(
     val restTotalSec: Int = 0,
     val restEndsAtWall: Long = 0L,
     val isAllDone: Boolean = false,
+    /** What the weight +/- buttons go by, first to start with (the phone's setting); empty from an older phone, then [weightStep] is the only size. */
+    val weightSteps: List<Double> = emptyList(),
+    /** The same for the seconds of a timed set; empty from an older phone. */
+    val secondSteps: List<Int> = emptyList(),
+    /** A stopwatch is counting the timed set shown. Like the rest, the watch counts on from [timerStartedAtWall] itself. */
+    val timerRunning: Boolean = false,
+    val timerStartedAtWall: Long = 0L,
+    /** The time to beat while timing (last time's seconds), 0 for none. */
+    val timerTargetSec: Int = 0,
     val timestamp: Long = System.currentTimeMillis()
 )
 

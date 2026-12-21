@@ -12,6 +12,7 @@ fun WearFocusApp(
 ) {
     val state by viewModel.workoutState.collectAsState()
     val remainingSec by viewModel.localRemainingSeconds.collectAsState()
+    val timerSec by viewModel.localTimerSeconds.collectAsState()
     val heartRate by viewModel.heartRateManager.heartRate.collectAsState()
 
     IronLogWearTheme {
@@ -43,6 +44,9 @@ fun WearFocusApp(
                     onCycleSetType = { viewModel.cycleSetType() },
                     onAddSet = { viewModel.addSet() },
                     onCompleteSet = { viewModel.completeSet() },
+                    timerSeconds = timerSec,
+                    onStartTimer = { viewModel.startTimer() },
+                    onStopTimer = { viewModel.stopTimer() },
                 )
             }
         }

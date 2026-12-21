@@ -13,7 +13,7 @@ Add `-SkipBuild` to reuse the last build and `-OutDir somewhere` to write elsewh
 ## How it works
 
 - `screenshots.init.gradle` is a Gradle init script. It adds `HarnessReceiver.kt` and `AndroidManifest.xml` from this folder to the watch **debug** variant only. Nothing in the project's own files changes, and release builds never contain it.
-- `HarnessReceiver` stands in for the phone: when it gets `adb shell am broadcast ... --es kind bench` it puts the same Data Layer item that `WearSyncManager` publishes, filled with mock data. Kinds: `bench`, `rest` (`--ei sec N`), `ohp`, `squat`, `pullup`, `plank`, `done`, `idle`, and `full` (superset, long name and note: for checking the layout, not for the store).
+- `HarnessReceiver` stands in for the phone: when it gets `adb shell am broadcast ... --es kind bench` it puts the same Data Layer item that `WearSyncManager` publishes, filled with mock data. Kinds: `bench`, `rest` (`--ei sec N`), `ohp`, `squat`, `pullup`, `plank`, `done`, `idle`, and `full` (superset, long name and note: for checking the layout, not for the store), `steps`, `plank-steps` and `timing` (the step-size label, and a timed set with its stopwatch running: also layout checks).
 - `make-screenshots.ps1` restarts the app for each shot, injects a heart rate with `adb emu sensor set heart-rate N`, pins the emulator clock to 10:09 so every frame shows the same time, and saves a 24-bit PNG (Play rejects an alpha channel). It finishes by checking that every file is square, at least 384 px and color type 2 (RGB).
 
 ## Look at every frame before you upload

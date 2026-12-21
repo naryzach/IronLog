@@ -1,13 +1,25 @@
 package com.naryzach.ironlog.ui.workout
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,9 +35,11 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Scale
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -66,6 +80,7 @@ import com.naryzach.ironlog.data.db.WorkoutFull
 import com.naryzach.ironlog.data.displayName
 import com.naryzach.ironlog.data.equipmentLabel
 import com.naryzach.ironlog.domain.SetFill
+import com.naryzach.ironlog.domain.StepSizes
 import com.naryzach.ironlog.domain.Supersets
 import com.naryzach.ironlog.data.formatWeight
 import com.naryzach.ironlog.data.settings.AppSettings
@@ -76,6 +91,7 @@ import com.naryzach.ironlog.ui.components.container
  * Focus mode: log one set at a time. Mark a set done and the rest countdown fills the screen; when it ends the
  * next set is waiting. Everything is still the same data as the table view.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FocusView(
     workout: WorkoutFull,
@@ -99,6 +115,8 @@ fun FocusView(
     onAddExercise: () -> Unit = {},
     onOneRmCalculator: (weightKg: Double, reps: Int) -> Unit = { _, _ -> },
     onFinish: () -> Unit = {},
+    /** Gives a timed set a stopwatch. */
+    timer: SetTimer? = null,
     modifier: Modifier = Modifier,
 ) {
     val entries = workout.orderedEntries
@@ -166,8 +184,11 @@ fun FocusView(
     // ---- the current set --------------------------------------------------------------------
     val exercise = exercises[current.entry.exerciseId]
     val ordered = current.orderedSets
-    val set = ordered.first { !it.completed }
-    val setIndex = ordered.indexOf(set)
+    val dbSet = ordered.first { !it.completed }
+    // the number moves the moment you tap + or -; saving it follows
+    val (set, setLocally) = rememberOptimistic(dbSet, dbSet.id)
+    val change: (SetEntity) -> Unit = { s -> setLocally(s); onChange(s) }
+    val setIndex = ordered.indexOfFirst { it.id == dbSet.id }
     val setNumber = setIndex + 1
     val prevSets = previous[current.entry.id].orEmpty()
     val prev = SetFill.previousSet(setIndex, ordered, prevSets)
@@ -177,7 +198,13 @@ fun FocusView(
     val weightSuggested = set.weightKg == 0.0 && shown.weightKg != 0.0
     val repsSuggested = (if (track == TrackType.DURATION) set.durationSec == 0 && shown.durationSec != 0 else set.reps == 0 && shown.reps != 0)
     val canPlates = exercise != null && supportsPlateView(exercise)
-    val step = if (unit == WeightUnit.LB) 5.0 else 2.5
+    // +/- move by the first step; tapping the small step label under the number cycles to the next (Settings > Workout & logging)
+    val weightSteps = settings.weightSteps.ifEmpty { StepSizes.defaultWeight(unit) }
+    val secondSteps = settings.secondSteps.ifEmpty { StepSizes.defaultSeconds }
+    var weightStepIx by rememberSaveable(current.entry.id) { mutableIntStateOf(0) }
+    var secondStepIx by rememberSaveable(current.entry.id) { mutableIntStateOf(0) }
+    val step = weightSteps[weightStepIx % weightSteps.size]
+    val secondStep = secondSteps[secondStepIx % secondSteps.size]
     var editing by remember { mutableStateOf<String?>(null) }
 
     val doneSets = entries.flatMap { it.sets }.filter { it.completed }
@@ -347,7 +374,7 @@ fun FocusView(
                 fontWeight = if (set.type != SetType.NORMAL) FontWeight.SemiBold else FontWeight.Normal,
                 textAlign = TextAlign.Center,
             )
-            if (prev != null) TextButton({ onChange(SetFill.take(set, prev, track)) }) {
+            if (prev != null) TextButton({ change(SetFill.take(set, prev, track)) }) {
                 Text("Last time ${describeSet(prev, exercise, unit)} · tap to use")
             }
         }
@@ -357,21 +384,50 @@ fun FocusView(
                 value = if (shown.weightKg == 0.0 && track == TrackType.BODYWEIGHT_REPS) "BW" else formatWeight(unit.fromKg(shown.weightKg)),
                 suggested = weightSuggested,
                 unitLabel = if (track == TrackType.BODYWEIGHT_REPS) "+ ${unit.label}" else unit.label,
-                onMinus = { onChange(set.copy(weightKg = unit.toKg((unit.fromKg(shown.weightKg) - step).coerceAtLeast(0.0)))) },
-                onPlus = { onChange(set.copy(weightKg = unit.toKg(unit.fromKg(shown.weightKg) + step))) },
-                onValueClick = { if (canPlates) onPlates(current.entry.id, set.id) else editing = "weight" },
+                onMinus = { change(set.copy(weightKg = unit.toKg(nudged(unit.fromKg(shown.weightKg), -step)))) },
+                onPlus = { change(set.copy(weightKg = unit.toKg(nudged(unit.fromKg(shown.weightKg), step)))) },
+                // the number is for typing an exact weight; the scale button next to it shows how to load it
+                onValueClick = { editing = "weight" },
+                stepLabel = "±${StepSizes.label(step)}",
+                onStepClick = { weightStepIx = StepSizes.next(weightStepIx, weightSteps.size) },
                 trailing = if (canPlates) ({
                     FilledTonalIconButton({ onPlates(current.entry.id, set.id) }) { Icon(Icons.Filled.Scale, "Show how to load this weight") }
                 }) else null,
             )
         }
+        // a timed set can be timed: "Time it" counts up in place of the number, and Done keeps what it counted
+        val timerHere = track == TrackType.DURATION && timer?.state?.setId == set.id
+        val timerSeconds = rememberStopwatchSeconds(if (timerHere) timer?.state else null)
+        val timerTarget = if (timerHere) timer?.state?.targetSec ?: 0 else 0
         BigStepper(
-            value = if (track == TrackType.DURATION) "${shown.durationSec}" else "${shown.reps}",
-            suggested = repsSuggested,
-            unitLabel = if (track == TrackType.DURATION) "seconds" else "reps",
-            onMinus = { onChange(if (track == TrackType.DURATION) set.copy(durationSec = (shown.durationSec - 5).coerceAtLeast(0)) else set.copy(reps = (shown.reps - 1).coerceAtLeast(0))) },
-            onPlus = { onChange(if (track == TrackType.DURATION) set.copy(durationSec = shown.durationSec + 5) else set.copy(reps = shown.reps + 1)) },
-            onValueClick = { editing = "reps" },
+            value = when {
+                timerHere -> "$timerSeconds"
+                track == TrackType.DURATION -> "${shown.durationSec}"
+                else -> "${shown.reps}"
+            },
+            suggested = repsSuggested && !timerHere,
+            unitLabel = when {
+                timerHere && timerTarget > 0 -> "seconds · aim $timerTarget"
+                track == TrackType.DURATION -> "seconds"
+                else -> "reps"
+            },
+            enabled = !timerHere,
+            onMinus = { change(if (track == TrackType.DURATION) set.copy(durationSec = (shown.durationSec - secondStep).coerceAtLeast(0)) else set.copy(reps = (shown.reps - 1).coerceAtLeast(0))) },
+            onPlus = { change(if (track == TrackType.DURATION) set.copy(durationSec = shown.durationSec + secondStep) else set.copy(reps = shown.reps + 1)) },
+            onValueClick = { if (!timerHere) editing = "reps" },
+            // reps go by one already; seconds can go by five or by one
+            stepLabel = if (track == TrackType.DURATION && !timerHere) "±${secondStep}s" else null,
+            onStepClick = { secondStepIx = StepSizes.next(secondStepIx, secondSteps.size) },
+            trailing = if (track == TrackType.DURATION && timer != null) ({
+                TextButton(
+                    onClick = { if (timerHere) timer.onStop() else timer.onStart(set.id, shown.durationSec) },
+                    modifier = Modifier.height(32.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                ) {
+                    Icon(if (timerHere) Icons.Filled.Stop else Icons.Filled.PlayArrow, null, Modifier.size(18.dp))
+                    Text(if (timerHere) "Stop" else "Time it", Modifier.padding(start = 4.dp))
+                }
+            }) else null,
         )
 
         Button(
@@ -388,11 +444,14 @@ fun FocusView(
             "Done: " + finishedSets.joinToString("   ") { describeSet(it, exercise, unit) },
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton({ onAddWarmup(current.entry.id) }) { Text("Add warm-up") }
-            TextButton({ onAddSet(current.entry.id) }) { Text("Add a set") }
-            TextButton({ onReplace(current.entry.id) }) { Text("Replace exercise") }
-            TextButton(onAddExercise) { Text("Add exercise") }
+        // four short text buttons, each on one line; if a phone or a big font size can't fit them all in a row, a
+        // whole button moves down to a second row instead of running off the screen
+        val tight = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            TextButton({ onAddWarmup(current.entry.id) }, contentPadding = tight) { Text("+ Warm-up", maxLines = 1, softWrap = false) }
+            TextButton({ onAddSet(current.entry.id) }, contentPadding = tight) { Text("+ Set", maxLines = 1, softWrap = false) }
+            TextButton({ onReplace(current.entry.id) }, contentPadding = tight) { Text("Replace", maxLines = 1, softWrap = false) }
+            TextButton(onAddExercise, contentPadding = tight) { Text("+ Exercise", maxLines = 1, softWrap = false) }
         }
         Spacer(Modifier.height(80.dp))
         }
@@ -405,7 +464,7 @@ fun FocusView(
             decimal = which == "weight",
             onDismiss = { editing = null },
             onConfirm = { v ->
-                onChange(
+                change(
                     when {
                         which == "weight" -> set.copy(weightKg = unit.toKg(v.coerceAtLeast(0.0)))
                         track == TrackType.DURATION -> set.copy(durationSec = v.toInt().coerceAtLeast(0))
@@ -441,35 +500,61 @@ private fun BigStepper(
     onPlus: () -> Unit,
     onValueClick: () -> Unit,
     trailing: (@Composable () -> Unit)? = null,
+    /** False greys out the minus and plus (the number is being counted by the stopwatch). */
+    enabled: Boolean = true,
+    /** What one tap on + or - changes by ("±5"); tapping it moves to a finer step. Null shows nothing. */
+    stepLabel: String? = null,
+    onStepClick: () -> Unit = {},
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        FilledTonalIconButton(onMinus, Modifier.size(60.dp)) { Icon(Icons.Filled.Remove, "Less", Modifier.size(28.dp)) }
-        Column(Modifier.weight(1f).clickable(onClick = onValueClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        FilledTonalIconButton(onMinus, Modifier.size(60.dp), enabled = enabled) { Icon(Icons.Filled.Remove, "Less", Modifier.size(28.dp)) }
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            // tapping the number types an exact one
             Text(
                 value, fontSize = 52.sp, fontWeight = FontWeight.Bold, lineHeight = 56.sp,
                 color = if (suggested) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f) else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Type an exact number", onClick = onValueClick).padding(horizontal = 12.dp),
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(unitLabel, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (stepLabel != null) {
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        stepLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50))
+                            .clickable(onClickLabel = "Change the step size", onClick = onStepClick)
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
                 trailing?.let { Spacer(Modifier.size(8.dp)); it() }
             }
         }
-        FilledTonalIconButton(onPlus, Modifier.size(60.dp)) { Icon(Icons.Filled.Add, "More", Modifier.size(28.dp)) }
+        FilledTonalIconButton(onPlus, Modifier.size(60.dp), enabled = enabled) { Icon(Icons.Filled.Add, "More", Modifier.size(28.dp)) }
     }
 }
 
+/** `value` plus `delta` (display units), to two decimals, never below zero. */
+private fun nudged(value: Double, delta: Double): Double = (Math.round((value + delta) * 100) / 100.0).coerceAtLeast(0.0)
+
+/** Type an exact number: the keyboard is up with the current number selected, so typing replaces it. */
 @Composable
 private fun NumberDialog(title: String, initial: String, decimal: Boolean, onDismiss: () -> Unit, onConfirm: (Double) -> Unit) {
-    var text by remember { mutableStateOf(initial) }
-    val parsed = text.replace(',', '.').toDoubleOrNull()
+    var field by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length))) }
+    val parsed = field.text.replace(',', '.').toDoubleOrNull()
+    val focus = remember { FocusRequester() }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
+            LaunchedEffect(Unit) { focus.requestFocus() }
             OutlinedTextField(
-                text, { text = it.filter { ch -> ch.isDigit() || (decimal && (ch == '.' || ch == ',')) } },
+                field, { field = it.copy(text = it.text.filter { ch -> ch.isDigit() || (decimal && (ch == '.' || ch == ',')) }) },
                 singleLine = true, isError = parsed == null,
-                keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
+                modifier = Modifier.focusRequester(focus),
+                keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { parsed?.let { onConfirm(it); onDismiss() } }),
             )
         },
         confirmButton = { TextButton({ parsed?.let { onConfirm(it); onDismiss() } }, enabled = parsed != null) { Text("Set") } },

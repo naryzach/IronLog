@@ -19,7 +19,8 @@ import kotlinx.serialization.encodeToString
  *   adb shell am broadcast -n <package>/com.naryzach.ironlog.wear.HarnessReceiver --es kind bench
  *
  * kinds: bench, rest (--ei sec N), ohp, squat, pullup, plank, done, idle, and full (the most crowded set screen,
- * for checking the layout; not a store screenshot)
+ * for checking the layout; not a store screenshot). Also, for checking the layout: steps (bench with the step-size
+ * label), plank-steps and timing (a plank with a stopwatch 23 s in, aiming for 60).
  */
 class HarnessReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -52,8 +53,13 @@ class HarnessReceiver : BroadcastReceiver() {
             "squat" -> lifting("Back Squat", "Barbell", setNumber = 4, totalSets = 5, weight = "225", reps = 5, previous = "220 lb × 5")
             "pullup" -> lifting("Pull Up", "Bodyweight", setNumber = 2, totalSets = 4, weight = "BW", reps = 10, previous = "BW × 9")
                 .copy(trackType = "bodyweight_reps", unitLabel = "+ lb", weightKg = 0.0)
-            "plank" -> lifting("Plank", "Bodyweight", setNumber = 3, totalSets = 3, weight = "0", reps = 0, previous = "55s")
-                .copy(trackType = "duration", durationSec = 60, unitLabel = "")
+            "plank" -> plank()
+            // the phone's step sizes and a running stopwatch: for checking the layout, not store screenshots
+            "steps" -> bench.copy(weightSteps = listOf(5.0, 2.5, 1.0))
+            "plank-steps" -> plank().copy(secondSteps = listOf(5, 1))
+            "timing" -> plank().copy(
+                secondSteps = listOf(5, 1), timerRunning = true, timerStartedAtWall = now - 23_000L, timerTargetSec = 60,
+            )
             else -> bench
         }
 
@@ -64,6 +70,9 @@ class HarnessReceiver : BroadcastReceiver() {
         Wearable.getDataClient(context).putDataItem(request.asPutDataRequest().setUrgent())
             .addOnCompleteListener { Log.i("Harness", "put kind=$kind ok=${it.isSuccessful} err=${it.exception}") }
     }
+
+    private fun plank() = lifting("Plank", "Bodyweight", setNumber = 3, totalSets = 3, weight = "0", reps = 0, previous = "55s")
+        .copy(trackType = "duration", durationSec = 60, unitLabel = "")
 
     private fun lifting(name: String, equipment: String, setNumber: Int, totalSets: Int, weight: String, reps: Int, previous: String) =
         WearWorkoutState(
