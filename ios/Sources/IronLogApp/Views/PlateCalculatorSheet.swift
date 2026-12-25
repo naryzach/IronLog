@@ -44,8 +44,7 @@ public struct PlateCalculatorSheet: View {
     }
 
     private func applyDisplay(_ display: Double) {
-        let clamped = max(0, display)
-        let kg = unit.toKg(clamped)
+        let kg = Limits.weightKg(unit.toKg(max(0, display)))
         weightKg = kg
         onApplyWeightKg?(kg)
     }
@@ -114,6 +113,7 @@ public struct PlateCalculatorSheet: View {
                                 .background(palette.secondaryContainer)
                                 .clipShape(Circle())
                         }
+                        .accessibilityLabel("Less weight")
                         .buttonStyle(.plain)
 
                         Spacer()
@@ -147,6 +147,7 @@ public struct PlateCalculatorSheet: View {
                                 .background(palette.secondaryContainer)
                                 .clipShape(Circle())
                         }
+                        .accessibilityLabel("More weight")
                         .buttonStyle(.plain)
                     }
                     .padding(.vertical, 4)

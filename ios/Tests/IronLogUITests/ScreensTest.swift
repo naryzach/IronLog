@@ -4,6 +4,7 @@ import XCTest
 /// The tests run in the order of their names on a new simulator, and each one goes on with the data of the one before.
 final class ScreensTest: XCTestCase {
     private let app = XCUIApplication()
+    private var isReporting = false
 
     override func setUp() {
         continueAfterFailure = false
@@ -12,6 +13,19 @@ final class ScreensTest: XCTestCase {
     }
 
     override func tearDown() { XCUIDevice.shared.orientation = .portrait }
+
+    /// Leaves the reason and what was on the screen next to the pictures. The build prints it.
+    override func record(_ issue: XCTIssue) {
+        if let folder = ProcessInfo.processInfo.environment["SCREENS"], !isReporting {
+            isReporting = true
+            let width = Int(min(app.frame.width, app.frame.height))
+            let line = issue.sourceCodeContext.location?.lineNumber ?? 0
+            let report = "\(name) on \(width), line \(line): \(issue.compactDescription)\n\(app.debugDescription)\n"
+            try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            try? Data(report.utf8).write(to: URL(fileURLWithPath: folder).appendingPathComponent("problem-\(width)-\(line).txt"))
+        }
+        super.record(issue)
+    }
 
     // MARK: - Helpers
 

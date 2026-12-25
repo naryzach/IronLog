@@ -224,7 +224,7 @@ private struct OneRmCalculatorBody: View {
                         .font(.caption)
                         .foregroundColor(palette.onSurfaceVariant)
                     HStack(spacing: 4) {
-                        stepBtn("minus") {
+                        stepBtn("minus", "Less weight") {
                             onUserEdit()
                             weightText = WeightFormatter.format(max(0, curWeight - step))
                         }
@@ -236,7 +236,7 @@ private struct OneRmCalculatorBody: View {
                             .background(palette.surfaceContainerHighest)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                             .onChange(of: weightText) { _ in onUserEdit() }
-                        stepBtn("plus") {
+                        stepBtn("plus", "More weight") {
                             onUserEdit()
                             weightText = WeightFormatter.format(curWeight + step)
                         }
@@ -247,7 +247,7 @@ private struct OneRmCalculatorBody: View {
                         .font(.caption)
                         .foregroundColor(palette.onSurfaceVariant)
                     HStack(spacing: 4) {
-                        stepBtn("minus") {
+                        stepBtn("minus", "Fewer reps") {
                             onUserEdit()
                             repsText = "\(max(1, curReps - 1))"
                         }
@@ -259,7 +259,7 @@ private struct OneRmCalculatorBody: View {
                             .background(palette.surfaceContainerHighest)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                             .onChange(of: repsText) { _ in onUserEdit() }
-                        stepBtn("plus") {
+                        stepBtn("plus", "More reps") {
                             onUserEdit()
                             repsText = "\(min(30, curReps + 1))"
                         }
@@ -338,7 +338,7 @@ private struct OneRmCalculatorBody: View {
         }
     }
 
-    private func stepBtn(_ icon: String, action: @escaping () -> Void) -> some View {
+    private func stepBtn(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.caption.weight(.bold))
@@ -347,6 +347,7 @@ private struct OneRmCalculatorBody: View {
                 .background(palette.secondaryContainer)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
         }
+        .accessibilityLabel(label)
         .buttonStyle(.plain)
     }
 }
