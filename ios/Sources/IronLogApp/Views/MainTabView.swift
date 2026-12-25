@@ -51,6 +51,7 @@ public struct MainTabView: View {
                 .environment(\.ironLogPalette, palette)
         }
         .fullScreenCover(isPresented: $appState.presentingActiveWorkout, onDismiss: {
+            appState.workoutScreenClosed()
             appState.syncIdleTimer()
             summary = appState.justFinished
             appState.justFinished = nil

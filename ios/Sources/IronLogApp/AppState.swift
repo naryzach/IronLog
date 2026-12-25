@@ -24,6 +24,9 @@ public final class AppState: ObservableObject {
     @Published public var activeWorkout: Workout? = nil
     /// Non-blocking presentation: when true, the active workout view is open; when false, the user can browse tabs and tap Resume!
     @Published public var presentingActiveWorkout: Bool = false
+    private var workoutScreenIsClosing = false
+    private var reopenWorkoutScreen = false
+    private var closings = 0
     @Published public var showingStartSheet: Bool = false
     @Published public var editingRoutineId: String? = nil
     @Published public var showingRoutineEditor: Bool = false
@@ -220,6 +223,36 @@ public final class AppState: ObservableObject {
 
     // MARK: - Active Workout Lifecycle
 
+    /// iOS drops a screen that is opened while the last one is still sliding away. It would stay "open" but unseen, and
+    /// Resume would do nothing. So opening waits until the workout screen is really gone.
+    private func showWorkoutScreen() {
+        if workoutScreenIsClosing { reopenWorkoutScreen = true } else { presentingActiveWorkout = true }
+    }
+
+    private func hideWorkoutScreen() {
+        reopenWorkoutScreen = false
+        guard presentingActiveWorkout else { return }
+        presentingActiveWorkout = false
+        workoutScreenIsClosing = true
+        closings += 1
+        let closing = closings
+        // In case iOS never says that it is gone.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            if self?.closings == closing { self?.workoutScreenClosed() }
+        }
+    }
+
+    /// The workout screen has left the display.
+    public func workoutScreenClosed() {
+        guard workoutScreenIsClosing else { return }
+        workoutScreenIsClosing = false
+        guard reopenWorkoutScreen, activeWorkout != nil else { return }
+        reopenWorkoutScreen = false
+        justFinished = nil
+        presentingActiveWorkout = true
+        syncIdleTimer()
+    }
+
     /// Opens a new workout. Only one can be in progress, so one that is open already is never replaced without asking.
     private func begin(_ workout: Workout) {
         guard activeWorkout == nil else {
@@ -228,7 +261,7 @@ public final class AppState: ObservableObject {
         }
         activeWorkout = workout
         repository.saveWorkout(workout)
-        presentingActiveWorkout = true
+        showWorkoutScreen()
         syncIdleTimer()
         refresh()
     }
@@ -238,7 +271,7 @@ public final class AppState: ObservableObject {
         stopStopwatch()
         stopRestTimer()
         activeWorkout = repository.unfinishedWorkout
-        if activeWorkout == nil { presentingActiveWorkout = false }
+        if activeWorkout == nil { hideWorkoutScreen() }
         syncIdleTimer()
         refresh()
     }
@@ -397,7 +430,7 @@ public final class AppState: ObservableObject {
         repository.flush()
         activeWorkout = nil
         justFinished = finished
-        presentingActiveWorkout = false
+        hideWorkoutScreen()
         stopRestTimer()
         syncIdleTimer()
         refresh()
@@ -409,21 +442,21 @@ public final class AppState: ObservableObject {
         }
         _ = stopStopwatch()
         activeWorkout = nil
-        presentingActiveWorkout = false
+        hideWorkoutScreen()
         stopRestTimer()
         syncIdleTimer()
         refresh()
     }
 
     public func minimizeActiveWorkout() {
-        presentingActiveWorkout = false
+        hideWorkoutScreen()
         syncIdleTimer()
         refresh()
     }
 
     public func resumeActiveWorkout() {
         guard activeWorkout != nil else { return }
-        presentingActiveWorkout = true
+        showWorkoutScreen()
         syncIdleTimer()
         refresh()
     }
