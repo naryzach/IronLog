@@ -74,6 +74,11 @@ public enum Muscle: String, Codable, CaseIterable, Sendable, Hashable {
         return Self.allCases.first { $0.androidKey == up || $0.rawValue.uppercased() == up }
     }
 
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = try Self.fromAndroidKey(raw) ?? decoder.unknown(raw)
+    }
+
     public var ordinal: Int {
         Self.allCases.firstIndex(of: self) ?? 0
     }
@@ -128,6 +133,11 @@ public enum Equipment: String, Codable, CaseIterable, Sendable, Hashable {
         return Self.allCases.first { $0.androidKey == up || $0.rawValue.uppercased() == up }
     }
 
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = Self.fromAndroidKey(raw) ?? .other
+    }
+
     public var isBarLoaded: Bool {
         self == .barbell || self == .ezBar || self == .trapBar || self == .smith || self == .plateLoaded
     }
@@ -168,6 +178,11 @@ public enum TrackType: String, Codable, CaseIterable, Sendable {
         let up = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         return Self.allCases.first { $0.androidKey == up || $0.rawValue.uppercased() == up }
     }
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = Self.fromAndroidKey(raw) ?? .weightReps
+    }
 }
 
 public enum SetType: String, Codable, CaseIterable, Sendable {
@@ -194,6 +209,44 @@ public enum SetType: String, Codable, CaseIterable, Sendable {
         case .drop: return "DROP"
         case .failure: return "FAILURE"
         }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self).uppercased()
+        self = Self.allCases.first { $0.androidKey == raw || $0.rawValue.uppercased() == raw } ?? .normal
+    }
+}
+
+private extension Decoder {
+    func unknown<T>(_ raw: String) throws -> T {
+        throw DecodingError.dataCorrupted(.init(codingPath: codingPath, debugDescription: "Unknown value \(raw)"))
+    }
+}
+
+/// What a set can sensibly hold. Keeps a typing slip or a broken import from crashing the app or stopping it from saving.
+public enum Limits {
+    public static let maxWeightKg = 10_000.0
+    public static let maxReps = 9_999
+    public static let maxSeconds = 86_399
+    public static let maxSets = 100
+
+    public static func weightKg(_ value: Double) -> Double {
+        value.isFinite ? min(maxWeightKg, max(0, value)) : 0
+    }
+
+    public static func reps(_ value: Int) -> Int { min(maxReps, max(0, value)) }
+    public static func seconds(_ value: Int) -> Int { min(maxSeconds, max(0, value)) }
+
+    /// A whole number from text or a calculation, without the crash that `Int(_:)` has on huge values.
+    public static func whole(_ value: Double, max limit: Int) -> Int {
+        value.isFinite ? Int(min(Double(limit), max(0, value))) : 0
+    }
+
+    /// Reads "82.5" as well as "82,5".
+    public static func number(_ text: String) -> Double? {
+        let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        guard let value = Double(cleaned), value.isFinite else { return nil }
+        return value
     }
 }
 
@@ -375,8 +428,8 @@ public struct Exercise: Codable, Identifiable, Equatable, Hashable, Sendable {
         name = try c.decode(String.self, forKey: .name)
         equipment = try c.decode(Equipment.self, forKey: .equipment)
         trackType = try c.decodeIfPresent(TrackType.self, forKey: .trackType) ?? .weightReps
-        primaryMuscles = try c.decodeIfPresent([Muscle].self, forKey: .primaryMuscles) ?? []
-        secondaryMuscles = try c.decodeIfPresent([Muscle].self, forKey: .secondaryMuscles) ?? []
+        primaryMuscles = (try c.decodeIfPresent([String].self, forKey: .primaryMuscles) ?? []).compactMap(Muscle.fromAndroidKey)
+        secondaryMuscles = (try c.decodeIfPresent([String].self, forKey: .secondaryMuscles) ?? []).compactMap(Muscle.fromAndroidKey)
         instructions = try c.decodeIfPresent(String.self, forKey: .instructions) ?? ""
         tips = try c.decodeIfPresent(String.self, forKey: .tips) ?? ""
         animationKey = try c.decodeIfPresent(String.self, forKey: .animationKey)
@@ -439,9 +492,9 @@ public struct WorkoutSet: Codable, Identifiable, Equatable, Hashable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         position = try c.decodeIfPresent(Int.self, forKey: .position) ?? 0
-        weightKg = try c.decodeIfPresent(Double.self, forKey: .weightKg) ?? 0.0
-        reps = try c.decodeIfPresent(Int.self, forKey: .reps) ?? 0
-        durationSec = try c.decodeIfPresent(Int.self, forKey: .durationSec) ?? 0
+        weightKg = Limits.weightKg(try c.decodeIfPresent(Double.self, forKey: .weightKg) ?? 0.0)
+        reps = Limits.reps(try c.decodeIfPresent(Int.self, forKey: .reps) ?? 0)
+        durationSec = Limits.seconds(try c.decodeIfPresent(Int.self, forKey: .durationSec) ?? 0)
         rpe = try c.decodeIfPresent(Double.self, forKey: .rpe)
         type = try c.decodeIfPresent(SetType.self, forKey: .type) ?? .normal
         completed = try c.decodeIfPresent(Bool.self, forKey: .completed) ?? false
@@ -450,6 +503,18 @@ public struct WorkoutSet: Codable, Identifiable, Equatable, Hashable, Sendable {
         trainingWeightPercent = try c.decodeIfPresent(Double.self, forKey: .trainingWeightPercent)
         trainingMaxPercent = try c.decodeIfPresent(Double.self, forKey: .trainingMaxPercent)
     }
+
+    /// The same set with every number inside `Limits`.
+    public var limited: WorkoutSet {
+        var copy = self
+        copy.weightKg = Limits.weightKg(weightKg)
+        copy.reps = Limits.reps(reps)
+        copy.durationSec = Limits.seconds(durationSec)
+        if let rpe, !rpe.isFinite { copy.rpe = nil }
+        return copy
+    }
+
+    public var isEmpty: Bool { weightKg <= 0 && reps <= 0 && durationSec <= 0 }
 }
 
 public struct WorkoutExercise: Codable, Identifiable, Equatable, Hashable, Sendable {
@@ -536,6 +601,33 @@ public struct Workout: Codable, Identifiable, Equatable, Hashable, Sendable {
         self.notes = notes
         self.routineId = routineId
         self.exercises = exercises
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, startedAt, finishedAt, notes, routineId, exercises
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Workout"
+        startedAt = try c.decode(Int64.self, forKey: .startedAt)
+        finishedAt = try c.decodeIfPresent(Int64.self, forKey: .finishedAt)
+        notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        routineId = try c.decodeIfPresent(String.self, forKey: .routineId)
+        exercises = try c.decodeIfPresent([WorkoutExercise].self, forKey: .exercises) ?? []
+    }
+
+    /// The same workout with positions that follow the order of the lists, and with numbers inside `Limits`.
+    public var tidied: Workout {
+        var copy = self
+        copy.exercises = orderedExercises
+        for i in copy.exercises.indices {
+            copy.exercises[i].position = i
+            copy.exercises[i].sets = copy.exercises[i].orderedSets.map(\.limited)
+            for j in copy.exercises[i].sets.indices { copy.exercises[i].sets[j].position = j }
+        }
+        return copy
     }
 
     public var durationMs: Int64 {
@@ -677,7 +769,7 @@ public struct RoutineExercise: Codable, Identifiable, Equatable, Hashable, Senda
         self.id = id
         self.exerciseId = exerciseId
         self.position = position
-        self.targetSetsCount = max(1, targetSetsCount)
+        self.targetSetsCount = min(Limits.maxSets, max(1, targetSetsCount))
         self.repsMin = max(0, repsMin)
         self.repsMax = max(self.repsMin, repsMax)
         self.restSeconds = restSeconds
@@ -715,23 +807,25 @@ public struct RoutineExercise: Codable, Identifiable, Equatable, Hashable, Senda
 
     enum CodingKeys: String, CodingKey {
         case id, exerciseId, position, targetSetsCount, repsMin, repsMax, restSeconds, notes, setPlan, supersetId
-        case targetSets // legacy field
+        case targetSets // a list in early versions of this app, a number in a backup of the Android app
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        id = try c.decode(String.self, forKey: .id)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
         exerciseId = try c.decode(String.self, forKey: .exerciseId)
         position = try c.decodeIfPresent(Int.self, forKey: .position) ?? 0
         restSeconds = try c.decodeIfPresent(Int.self, forKey: .restSeconds)
+        let plainSets = (try? c.decodeIfPresent(Int.self, forKey: .targetSets)) ?? nil
+        let storedSets = try c.decodeIfPresent(Int.self, forKey: .targetSetsCount) ?? plainSets
         notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
         supersetId = try c.decodeIfPresent(String.self, forKey: .supersetId)
         if let encoded = try c.decodeIfPresent(String.self, forKey: .setPlan) {
             setPlan = encoded
-            targetSetsCount = try c.decodeIfPresent(Int.self, forKey: .targetSetsCount) ?? max(1, SetPlan.workingSets(SetPlan.decode(encoded) ?? []))
+            targetSetsCount = min(Limits.maxSets, max(1, storedSets ?? SetPlan.workingSets(SetPlan.decode(encoded) ?? [])))
             repsMin = try c.decodeIfPresent(Int.self, forKey: .repsMin) ?? 8
             repsMax = try c.decodeIfPresent(Int.self, forKey: .repsMax) ?? repsMin
-        } else if let legacySets = try c.decodeIfPresent([RoutineSet].self, forKey: .targetSets), !legacySets.isEmpty {
+        } else if plainSets == nil, let legacySets = try c.decodeIfPresent([RoutineSet].self, forKey: .targetSets), !legacySets.isEmpty {
             let planned = legacySets.sorted { $0.position < $1.position }.map {
                 PlannedSet(type: $0.type, weightKg: $0.targetWeightKg, reps: $0.targetReps)
             }
@@ -742,9 +836,9 @@ public struct RoutineExercise: Codable, Identifiable, Equatable, Hashable, Senda
             repsMax = range?.upperBound ?? 12
         } else {
             setPlan = nil
-            targetSetsCount = max(1, try c.decodeIfPresent(Int.self, forKey: .targetSetsCount) ?? 3)
-            repsMin = try c.decodeIfPresent(Int.self, forKey: .repsMin) ?? 8
-            repsMax = try c.decodeIfPresent(Int.self, forKey: .repsMax) ?? 12
+            targetSetsCount = min(Limits.maxSets, max(1, storedSets ?? 3))
+            repsMin = Limits.reps(try c.decodeIfPresent(Int.self, forKey: .repsMin) ?? 8)
+            repsMax = max(repsMin, Limits.reps(try c.decodeIfPresent(Int.self, forKey: .repsMax) ?? 12))
         }
     }
 
@@ -779,6 +873,13 @@ public struct Routine: Codable, Identifiable, Equatable, Hashable, Sendable {
         exercises.reduce(0) { $0 + $1.totalSets }
     }
 
+    /// The same routine with its exercises numbered in the order the list has now.
+    public var renumbered: Routine {
+        var copy = self
+        for i in copy.exercises.indices { copy.exercises[i].position = i }
+        return copy
+    }
+
     public init(
         id: String = UUID().uuidString,
         name: String,
@@ -799,12 +900,17 @@ public struct Routine: Codable, Identifiable, Equatable, Hashable, Sendable {
         case id, name, notes, exercises, createdAt, updatedAt
     }
 
+    /// What the Android app calls the list of exercises.
+    private enum AndroidKeys: String, CodingKey { case items }
+
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         name = try c.decode(String.self, forKey: .name)
         notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
-        exercises = try c.decodeIfPresent([RoutineExercise].self, forKey: .exercises) ?? []
+        let android = try decoder.container(keyedBy: AndroidKeys.self)
+        exercises = try c.decodeIfPresent([RoutineExercise].self, forKey: .exercises)
+            ?? android.decodeIfPresent([RoutineExercise].self, forKey: .items) ?? []
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         createdAt = try c.decodeIfPresent(Int64.self, forKey: .createdAt) ?? now
         updatedAt = try c.decodeIfPresent(Int64.self, forKey: .updatedAt) ?? now
@@ -841,6 +947,22 @@ public struct ProgramEntity: Codable, Identifiable, Equatable, Hashable, Sendabl
         self.isBuiltIn = isBuiltIn
         self.isRemoved = isRemoved
         self.updatedAt = updatedAt
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, groupName, summary, daysJson, isBuiltIn, isRemoved, updatedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        groupName = try c.decodeIfPresent(String.self, forKey: .groupName) ?? "Custom"
+        summary = try c.decodeIfPresent(String.self, forKey: .summary) ?? ""
+        daysJson = try c.decodeIfPresent(String.self, forKey: .daysJson) ?? "[]"
+        isBuiltIn = try c.decodeIfPresent(Bool.self, forKey: .isBuiltIn) ?? false
+        isRemoved = try c.decodeIfPresent(Bool.self, forKey: .isRemoved) ?? false
+        updatedAt = try c.decodeIfPresent(Int64.self, forKey: .updatedAt) ?? 0
     }
 }
 
@@ -1119,6 +1241,72 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.doubleProgressionStrict = doubleProgressionStrict
         self.colors = colors
         self.plateColors = plateColors
+    }
+
+enum CodingKeys: String, CodingKey {
+        case unit, theme, background, defaultRestSeconds, autoStartRest, keepScreenOn, oneRmFormula, barWeight
+        case ezBarWeight, trapBarWeight, smithBarWeight, plateLoadedBarWeight, plates, dumbbellHandleWeight
+        case dumbbellPlates, dumbbellPlateLoaded, focusMode, previousFromSameWorkout, pinWorkoutStats
+        case pinFocusStats, weightSteps, secondSteps, historyCompact, exerciseTab, confirmFinishWorkout
+        case unifiedExerciseTimeframe, volumeLandmarksEnabled, countSecondaryMusclesHalf
+        case excludedSecondaryMuscles, weekStart, volumeSortOrder, activeProgramId, programStartedAt
+        case programStartMode, programOneRmKg, trainingMaxKg, fiveThreeOneWeek, progressionMicroStep
+        case lpMissDeloadThreshold, gzclT1ResetPercent, gzclStartT1Stage, gzclStartT2Stage, texasVolumePercent
+        case doubleProgressionStrict, colors, plateColors
+    }
+
+    /// A setting that is missing or has a value this version does not know gets its default; it never costs the rest of the data.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(unit: ((try? c.decodeIfPresent(WeightUnit.self, forKey: .unit)) ?? nil) ?? .lb)
+        func read<T: Decodable>(_ key: CodingKeys, into value: inout T) {
+            if let stored = (try? c.decodeIfPresent(T.self, forKey: key)) ?? nil { value = stored }
+        }
+        read(.theme, into: &theme)
+        read(.background, into: &background)
+        read(.defaultRestSeconds, into: &defaultRestSeconds)
+        read(.autoStartRest, into: &autoStartRest)
+        read(.keepScreenOn, into: &keepScreenOn)
+        read(.oneRmFormula, into: &oneRmFormula)
+        read(.barWeight, into: &barWeight)
+        read(.ezBarWeight, into: &ezBarWeight)
+        read(.trapBarWeight, into: &trapBarWeight)
+        read(.smithBarWeight, into: &smithBarWeight)
+        read(.plateLoadedBarWeight, into: &plateLoadedBarWeight)
+        read(.plates, into: &plates)
+        read(.dumbbellHandleWeight, into: &dumbbellHandleWeight)
+        read(.dumbbellPlates, into: &dumbbellPlates)
+        read(.dumbbellPlateLoaded, into: &dumbbellPlateLoaded)
+        read(.focusMode, into: &focusMode)
+        read(.previousFromSameWorkout, into: &previousFromSameWorkout)
+        read(.pinWorkoutStats, into: &pinWorkoutStats)
+        read(.pinFocusStats, into: &pinFocusStats)
+        read(.weightSteps, into: &weightSteps)
+        read(.secondSteps, into: &secondSteps)
+        read(.historyCompact, into: &historyCompact)
+        read(.exerciseTab, into: &exerciseTab)
+        read(.confirmFinishWorkout, into: &confirmFinishWorkout)
+        read(.unifiedExerciseTimeframe, into: &unifiedExerciseTimeframe)
+        read(.volumeLandmarksEnabled, into: &volumeLandmarksEnabled)
+        read(.countSecondaryMusclesHalf, into: &countSecondaryMusclesHalf)
+        read(.excludedSecondaryMuscles, into: &excludedSecondaryMuscles)
+        read(.weekStart, into: &weekStart)
+        read(.volumeSortOrder, into: &volumeSortOrder)
+        activeProgramId = (try? c.decodeIfPresent(String.self, forKey: .activeProgramId)) ?? nil
+        read(.programStartedAt, into: &programStartedAt)
+        read(.programStartMode, into: &programStartMode)
+        read(.programOneRmKg, into: &programOneRmKg)
+        read(.trainingMaxKg, into: &trainingMaxKg)
+        read(.fiveThreeOneWeek, into: &fiveThreeOneWeek)
+        read(.progressionMicroStep, into: &progressionMicroStep)
+        read(.lpMissDeloadThreshold, into: &lpMissDeloadThreshold)
+        read(.gzclT1ResetPercent, into: &gzclT1ResetPercent)
+        read(.gzclStartT1Stage, into: &gzclStartT1Stage)
+        read(.gzclStartT2Stage, into: &gzclStartT2Stage)
+        read(.texasVolumePercent, into: &texasVolumePercent)
+        read(.doubleProgressionStrict, into: &doubleProgressionStrict)
+        read(.colors, into: &colors)
+        read(.plateColors, into: &plateColors)
     }
 
     public func color(for slot: ColorSlot) -> UInt32 {

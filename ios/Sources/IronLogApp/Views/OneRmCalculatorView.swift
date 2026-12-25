@@ -50,11 +50,11 @@ public struct OneRmCalculatorCard: View {
     }
 
     private var parsedWeight: Double {
-        Double(weightText.replacingOccurrences(of: ",", with: ".")) ?? 0
+        max(0, Limits.number(weightText) ?? 0)
     }
 
     private var parsedReps: Int {
-        Int(repsText) ?? 0
+        Limits.whole(Limits.number(repsText) ?? 0, max: 1000)
     }
 
     private var oneRm: Double {
@@ -157,8 +157,8 @@ public struct OneRmCalculatorSheet: View {
     }
 
     private var oneRm: Double {
-        let w = Double(weightText.replacingOccurrences(of: ",", with: ".")) ?? 0
-        let r = Int(repsText) ?? 0
+        let w = max(0, Limits.number(weightText) ?? 0)
+        let r = Limits.whole(Limits.number(repsText) ?? 0, max: 1000)
         return (w > 0 && r > 0) ? OneRepMax.calculate(weight: w, reps: r, formula: formula) : 0
     }
 
@@ -176,6 +176,7 @@ public struct OneRmCalculatorSheet: View {
                 .padding(20)
             }
             .background(palette.background)
+            .keyboardDone()
             .navigationTitle("1RM Calculator")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -199,8 +200,8 @@ private struct OneRmCalculatorBody: View {
     let onUserEdit: () -> Void
 
     private var step: Double { unit == .kg ? 2.5 : 5.0 }
-    private var curWeight: Double { Double(weightText.replacingOccurrences(of: ",", with: ".")) ?? 0 }
-    private var curReps: Int { Int(repsText) ?? 0 }
+    private var curWeight: Double { max(0, Limits.number(weightText) ?? 0) }
+    private var curReps: Int { Limits.whole(Limits.number(repsText) ?? 0, max: 1000) }
 
     private let percentages: [(Double, String)] = [
         (1.00, "1 rep"),

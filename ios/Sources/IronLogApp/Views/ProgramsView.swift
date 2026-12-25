@@ -105,24 +105,14 @@ public struct ProgramsView: View {
                                         .font(.subheadline.weight(.medium))
                                         .foregroundColor(palette.onSurface)
                                     Spacer()
-                                    TextField("0", text: Binding(
-                                        get: {
-                                            let kg = settings.trainingMaxKg[lift.id] ?? 0
-                                            return kg > 0 ? WeightFormatter.formatKg(kg, unit: unit) : ""
-                                        },
-                                        set: { raw in
-                                            let val = Double(raw.replacingOccurrences(of: ",", with: ".")) ?? 0
-                                            appState.updateSettings {
-                                                $0.trainingMaxKg[lift.id] = val > 0 ? unit.toKg(val) : 0
-                                            }
-                                        }
-                                    ))
-                                    .keyboardType(.decimalPad)
-                                    .multilineTextAlignment(.center)
-                                    .font(.subheadline.weight(.semibold).monospacedDigit())
-                                    .frame(width: 82, height: 34)
-                                    .background(palette.surfaceContainerHighest)
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    NumberField(
+                                        "0",
+                                        label: "Training max, \(lift.label)",
+                                        value: settings.trainingMaxKg[lift.id].flatMap { $0 > 0 ? unit.fromKg($0) : nil }
+                                    ) { val in
+                                        appState.updateSettings { $0.trainingMaxKg[lift.id] = Limits.weightKg(unit.toKg(val ?? 0)) }
+                                    }
+                                    .frame(width: 92)
                                     Text(unit.label)
                                         .font(.caption)
                                         .foregroundColor(palette.onSurfaceVariant)
@@ -231,6 +221,7 @@ public struct ProgramsView: View {
             .padding(.bottom, 40)
         }
         .background(palette.background.ignoresSafeArea())
+        .keyboardDone()
         .navigationTitle("Preset programs")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -240,6 +231,7 @@ public struct ProgramsView: View {
                 } label: {
                     Image(systemName: "plus")
                 }
+                .accessibilityLabel("New program")
             }
         }
         .confirmationDialog(
@@ -299,11 +291,14 @@ public struct ProgramEditView: View {
     @State private var summary: String = ""
     @State private var days: [PresetDay] = []
     @State private var loaded: Bool = false
-    @State private var addingToDayIndex: Int? = nil
+    @State private var addingToDay: String? = nil
 
     public init(programId: String?) {
         self.programId = programId
     }
+
+    /// Whether the sets and reps of the exercise itself count, and not those of a plan or of stages.
+    private func hasOwnSets(_ ex: PresetExercise) -> Bool { ex.setPlan == nil && ex.stages.isEmpty }
 
     public var body: some View {
         let exMap = appState.exercisesById
@@ -326,34 +321,57 @@ public struct ProgramEditView: View {
                         .padding(14)
                     }
 
-                    ForEach(Array(days.enumerated()), id: \.element.id) { dIdx, _ in
+                    ForEach(days) { shownDay in
+                        let day = $days.element(shownDay)
                         AppCard {
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack {
-                                    TextField("Day name", text: $days[dIdx].name)
+                                    TextField("Day name", text: day.name)
                                         .font(.headline.weight(.bold))
                                         .foregroundColor(palette.primary)
                                     Button(role: .destructive) {
-                                        days.remove(at: dIdx)
+                                        days.removeAll { $0.id == shownDay.id }
                                     } label: {
                                         Image(systemName: "trash").font(.caption)
                                     }
+                                    .accessibilityLabel("Remove \(shownDay.name)")
                                 }
 
-                                ForEach(Array(days[dIdx].exercises.enumerated()), id: \.element.id) { eIdx, ex in
+                                ForEach(shownDay.exercises) { ex in
+                                    let entry = day.exercises.element(ex)
                                     VStack(alignment: .leading, spacing: 6) {
                                         HStack {
                                             Text(exMap[ex.exerciseId]?.displayName ?? ex.exerciseId)
                                                 .font(.subheadline.weight(.semibold))
                                                 .foregroundColor(palette.onSurface)
                                             Spacer()
-                                            Text("\(ex.targetSets) × \(ex.repsMin)–\(ex.repsMax)")
-                                                .font(.caption.monospacedDigit())
-                                                .foregroundColor(palette.onSurfaceVariant)
+                                            if !hasOwnSets(ex) {
+                                                Text("Sets follow the program")
+                                                    .font(.caption)
+                                                    .foregroundColor(palette.onSurfaceVariant)
+                                            }
                                             Button(role: .destructive) {
-                                                days[dIdx].exercises.remove(at: eIdx)
+                                                day.wrappedValue.exercises.removeAll { $0.id == ex.id }
                                             } label: {
-                                                Image(systemName: "minus.circle").font(.caption)
+                                                Image(systemName: "minus.circle").font(.subheadline)
+                                            }
+                                            .accessibilityLabel("Remove \(exMap[ex.exerciseId]?.displayName ?? ex.exerciseId)")
+                                        }
+
+                                        if hasOwnSets(ex) {
+                                            HStack(spacing: 8) {
+                                                StepperPill(label: "Sets", value: entry.targetSets, range: 1...20)
+                                                StepperPill(label: "Min reps", value: Binding(
+                                                    get: { ex.repsMin },
+                                                    set: {
+                                                        entry.wrappedValue.repsMin = $0
+                                                        entry.wrappedValue.repsMax = max(ex.repsMax, $0)
+                                                    }
+                                                ), range: 1...100)
+                                                StepperPill(label: "Max reps", value: Binding(
+                                                    get: { max(ex.repsMin, ex.repsMax) },
+                                                    set: { entry.wrappedValue.repsMax = max(ex.repsMin, $0) }
+                                                ), range: 1...100)
                                             }
                                         }
 
@@ -362,17 +380,23 @@ public struct ProgramEditView: View {
                                             ScrollView(.horizontal, showsIndicators: false) {
                                                 HStack(spacing: 6) {
                                                     ForEach(Array(ex.stages.enumerated()), id: \.element.id) { sIdx, st in
-                                                        HStack(spacing: 4) {
-                                                            Text(st.label.isEmpty ? "\(st.targetSets)×\(st.reps)" : st.label)
-                                                                .font(.caption2.weight(.semibold))
-                                                            Text("(\(st.advanceTrigger.label))")
-                                                                .font(.caption2)
-                                                                .foregroundColor(palette.onSurfaceVariant)
+                                                        Menu {
+                                                            Button(role: .destructive) {
+                                                                entry.wrappedValue.stages.removeAll { $0.id == st.id }
+                                                            } label: { Label("Remove stage", systemImage: "trash") }
+                                                        } label: {
+                                                            HStack(spacing: 4) {
+                                                                Text(st.label.isEmpty ? "\(st.targetSets)×\(st.reps)" : st.label)
+                                                                    .font(.caption2.weight(.semibold))
+                                                                Text("(\(st.advanceTrigger.label))")
+                                                                    .font(.caption2)
+                                                                    .foregroundColor(palette.onSurfaceVariant)
+                                                            }
+                                                            .padding(.horizontal, 8)
+                                                            .padding(.vertical, 4)
+                                                            .background(palette.secondaryContainer.opacity(0.6))
+                                                            .clipShape(Capsule())
                                                         }
-                                                        .padding(.horizontal, 8)
-                                                        .padding(.vertical, 4)
-                                                        .background(palette.secondaryContainer.opacity(0.6))
-                                                        .clipShape(Capsule())
                                                         if sIdx < ex.stages.count - 1 {
                                                             Image(systemName: "arrow.right").font(.caption2).foregroundColor(palette.outline)
                                                         }
@@ -382,15 +406,15 @@ public struct ProgramEditView: View {
                                         }
 
                                         HStack(spacing: 10) {
-                                            Picker("Scheme", selection: $days[dIdx].exercises[eIdx].scheme) {
+                                            Picker("Scheme", selection: entry.scheme) {
                                                 ForEach(ExerciseScheme.allCases, id: \.self) { Text($0.label).tag($0) }
                                             }
                                             .labelsHidden()
                                             .font(.caption)
 
                                             Button("+ Stage") {
-                                                let n = days[dIdx].exercises[eIdx].stages.count + 1
-                                                days[dIdx].exercises[eIdx].stages.append(
+                                                let n = ex.stages.count + 1
+                                                entry.wrappedValue.stages.append(
                                                     ProgramStage(label: "Stage \(n)", targetSets: 5, reps: 3, repsMax: 3, advanceTrigger: .onFail)
                                                 )
                                             }
@@ -404,7 +428,7 @@ public struct ProgramEditView: View {
                                 }
 
                                 Button {
-                                    addingToDayIndex = dIdx
+                                    addingToDay = shownDay.id
                                 } label: {
                                     Label("Add exercise", systemImage: "plus")
                                         .font(.caption.weight(.semibold))
@@ -473,18 +497,18 @@ public struct ProgramEditView: View {
                 }
             }
             .sheet(isPresented: Binding(
-                get: { addingToDayIndex != nil },
-                set: { if !$0 { addingToDayIndex = nil } }
+                get: { addingToDay != nil },
+                set: { if !$0 { addingToDay = nil } }
             )) {
                 ExercisePickerSheet(multiSelect: true) { ids, _ in
-                    if let dIdx = addingToDayIndex, days.indices.contains(dIdx) {
+                    if let dIdx = days.firstIndex(where: { $0.id == addingToDay }) {
                         for id in ids {
                             days[dIdx].exercises.append(
                                 PresetExercise(exerciseId: id, targetSets: 3, repsMin: 5, repsMax: 8, restSeconds: 120, scheme: .doubleProgression)
                             )
                         }
                     }
-                    addingToDayIndex = nil
+                    addingToDay = nil
                 }
                 .environmentObject(appState)
                 .environment(\.ironLogPalette, palette)

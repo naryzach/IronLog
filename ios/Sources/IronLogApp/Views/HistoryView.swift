@@ -10,6 +10,7 @@ public struct HistoryView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.ironLogPalette) private var palette
     @State private var selectedWorkoutId: String? = nil
+    @State private var pastDraft: Workout? = nil
 
     public init() {}
 
@@ -81,13 +82,17 @@ public struct HistoryView: View {
                             .accessibilityLabel(compact ? "Show full summaries" : "Show compact cards")
                     }
                     Button {
-                        let past = appState.createPastWorkout()
-                        selectedWorkoutId = past.id
+                        pastDraft = appState.draftOfPastWorkout()
                     } label: {
                         Image(systemName: "plus")
                             .accessibilityLabel("Log a past workout")
                     }
                 }
+            }
+            .sheet(item: $pastDraft) { draft in
+                WorkoutEditView(workout: draft, isNew: true)
+                    .environmentObject(appState)
+                    .environment(\.ironLogPalette, palette)
             }
             .compatNavigationDestination(item: $selectedWorkoutId) { wid in
                 WorkoutSummaryView(workoutId: wid)
@@ -145,7 +150,7 @@ private struct HistoryWorkoutCard: View {
                                         .fill(accent ?? Color.clear)
                                         .frame(width: 4)
                                         .padding(.top, mark?.position == 1 ? 2 : 0)
-                                        .padding(.bottom, (mark != null && mark?.position == mark?.size) ? 2 : 0)
+                                        .padding(.bottom, (mark != nil && mark?.position == mark?.size) ? 2 : 0)
                                     Spacer().frame(width: 8)
                                 }
 
@@ -231,4 +236,3 @@ private struct HistoryWorkoutCard: View {
     }
 }
 
-private let null: SupersetMark? = nil

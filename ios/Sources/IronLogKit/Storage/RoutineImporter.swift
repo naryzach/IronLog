@@ -22,6 +22,7 @@ public enum RoutineImporter {
         public let oneRmPercent: Double?
         public let referenceOneRmKg: Double?
         public let percentBase: PercentBase
+        public var isTrainingWeight: Bool = false
     }
 
     public struct ParsedExercise: Equatable, Sendable {
@@ -182,7 +183,8 @@ Rules:
                             reps: $0.reps > 0 ? $0.reps : nil,
                             oneRmPercent: ($0.oneRmPercent ?? 0) > 0 ? $0.oneRmPercent : nil,
                             referenceOneRmKg: ($0.referenceOneRmKg ?? 0) > 0 ? $0.referenceOneRmKg : nil,
-                            percentBase: $0.percentBase
+                            percentBase: $0.percentBase,
+                            isTrainingWeight: $0.isTrainingWeight
                         )
                     })
                 } else {
@@ -217,7 +219,7 @@ Rules:
     }
 
     public static func exportJSON(routines: [Routine], exercises: [Exercise], unit: WeightUnit) -> String {
-        let exById = Dictionary(uniqueKeysWithValues: exercises.map { ($0.id, $0) })
+        let exById = Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let routineDicts: [[String: Any]] = routines.map { r in
             let exDicts: [[String: Any]] = r.orderedExercises.map { item in
                 var d: [String: Any] = [
@@ -275,7 +277,8 @@ Rules:
                     reps: $0.reps ?? 0,
                     oneRmPercent: $0.oneRmPercent,
                     referenceOneRmKg: $0.referenceOneRmKg,
-                    percentBase: $0.percentBase
+                    percentBase: $0.percentBase,
+                    isTrainingWeight: $0.isTrainingWeight
                 )
             }
         } else {

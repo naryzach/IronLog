@@ -9,6 +9,8 @@ public struct MainTabView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.ironLogPalette) private var palette
 
+    @State private var summary: Workout? = nil
+
     public init() {}
 
     public var body: some View {
@@ -38,7 +40,7 @@ public struct MainTabView: View {
             }
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
-        .sheet(isPresented: $appState.showingStartSheet) {
+        .sheet(isPresented: $appState.showingStartSheet, onDismiss: { appState.sheetClosed() }) {
             StartSheet()
                 .environmentObject(appState)
                 .environment(\.ironLogPalette, palette)
@@ -50,10 +52,34 @@ public struct MainTabView: View {
         }
         .fullScreenCover(isPresented: $appState.presentingActiveWorkout, onDismiss: {
             appState.syncIdleTimer()
+            summary = appState.justFinished
+            appState.justFinished = nil
         }) {
             ActiveWorkoutView()
                 .environmentObject(appState)
                 .environment(\.ironLogPalette, palette)
+        }
+        .sheet(item: $summary, onDismiss: { appState.sheetClosed() }) { workout in
+            NavigationStack {
+                WorkoutSummaryView(workoutId: workout.id, isJustFinished: true)
+            }
+            .environmentObject(appState)
+            .environment(\.ironLogPalette, palette)
+        }
+        .alert("You have a workout in progress", isPresented: $appState.showingAlreadyRunning) {
+            Button("Open it") { appState.resumeActiveWorkout() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Finish or discard \"\(appState.activeWorkout?.name ?? "Workout")\" before you start another one.")
+        }
+        .alert(
+            appState.dataProblem?.title ?? "",
+            isPresented: Binding(get: { appState.dataProblem != nil }, set: { if !$0 { appState.dataProblem = nil } }),
+            presenting: appState.dataProblem
+        ) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { problem in
+            Text(problem.message)
         }
     }
 
@@ -62,11 +88,12 @@ public struct MainTabView: View {
             appState.resumeActiveWorkout()
         } label: {
             HStack {
-                let elapsed = max(0, Int64(appState.nowDate.timeIntervalSince1970 * 1000) - workout.startedAt)
-                Text("\(workout.name) · \(WeightFormatter.formatDuration(elapsed / 1000))")
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
-                    .foregroundColor(palette.onPrimaryContainer)
-                    .lineLimit(1)
+                EverySecond(countingFrom: workout.startedAt) { now in
+                    Text("\(workout.name) · \(workout.runningTime(at: now))")
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundColor(palette.onPrimaryContainer)
+                        .lineLimit(1)
+                }
                 Spacer()
                 Text("Resume")
                     .font(.subheadline.weight(.bold))
@@ -132,6 +159,8 @@ public struct MainTabView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var centerFab: some View {
@@ -163,6 +192,6 @@ public struct MainTabView: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(inProgress ? "Resume workout" : "Start workout")
+        .accessibilityLabel(inProgress ? "Resume workout" : "Choose a workout")
     }
 }

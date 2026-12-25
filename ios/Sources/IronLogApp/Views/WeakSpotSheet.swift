@@ -9,11 +9,12 @@ public struct WeakSpotSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let days: Int
-    let onDone: (Bool) -> Void
+    /// Gets the routine when a workout should start with it, and nil when it was only saved.
+    let onDone: (Routine?) -> Void
 
     @State private var routineName: String = "Weak-Spot Focus"
 
-    public init(days: Int = 30, onDone: @escaping (Bool) -> Void) {
+    public init(days: Int = 30, onDone: @escaping (Routine?) -> Void) {
         self.days = days
         self.onDone = onDone
     }
@@ -111,8 +112,8 @@ public struct WeakSpotSheet: View {
                     Button {
                         let r = buildRoutine()
                         appState.repository.saveRoutine(r)
-                        appState.startWorkout(from: r)
-                        onDone(true)
+                        appState.refresh()
+                        onDone(r)
                     } label: {
                         Text("Save & Start workout")
                             .font(.headline)
@@ -123,12 +124,13 @@ public struct WeakSpotSheet: View {
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                     }
                     .buttonStyle(.plain)
+                    .disabled(s.exercises.isEmpty)
 
                     Button {
                         let r = buildRoutine()
                         appState.repository.saveRoutine(r)
                         appState.refresh()
-                        onDone(false)
+                        onDone(nil)
                     } label: {
                         Text("Save routine only")
                             .font(.subheadline.weight(.semibold))
@@ -138,6 +140,7 @@ public struct WeakSpotSheet: View {
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(palette.outlineVariant, lineWidth: 1))
                     }
                     .buttonStyle(.plain)
+                    .disabled(s.exercises.isEmpty)
                 }
                 .padding(20)
             }

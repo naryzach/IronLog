@@ -316,7 +316,7 @@ public enum Analytics {
             var seenAny = false
             let sessions = Dictionary(grouping: sets, by: \.workoutId)
                 .values
-                .sorted { ($0.first?.date ?? 0) < ($1.first?.date ?? 0) }
+                .sorted { ($0.first?.date ?? 0, $0.first?.workoutId ?? "") < ($1.first?.date ?? 0, $1.first?.workoutId ?? "") }
             for session in sessions {
                 guard let topWeightSet = session.max(by: { ($0.weightKg * 1000 + Double($0.reps)) < ($1.weightKg * 1000 + Double($1.reps)) }),
                       let topE1rmSet = session.max(by: { (OneRepMax.estimate(weight: $0.weightKg, reps: $0.reps, formula: formula) ?? 0) < (OneRepMax.estimate(weight: $1.weightKg, reps: $1.reps, formula: formula) ?? 0) })
@@ -342,7 +342,8 @@ public enum Analytics {
                 if let e = sessionE1rm { bestE1rm = max(bestE1rm, e) }
             }
         }
-        return events
+        // The groups come in no fixed order, and records of the same workout would swap places on the screen.
+        return events.sorted { ($0.date, $0.exerciseId) < ($1.date, $1.exerciseId) }
     }
 
     public static func exerciseBests(

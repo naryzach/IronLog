@@ -19,8 +19,10 @@ public struct ImportReport: Equatable, Sendable {
         if routines > 0 { parts.append(WeightFormatter.count(routines, "routine")) }
         if programs > 0 { parts.append(WeightFormatter.count(programs, "program")) }
         if exercisesCreated > 0 { parts.append("\(exercisesCreated) new exercise\(exercisesCreated == 1 ? "" : "s")") }
-        return parts.isEmpty ? "Imported successfully." : "Imported " + parts.joined(separator: ", ") + "."
+        return parts.isEmpty ? "Nothing was imported." : "Imported " + parts.joined(separator: ", ") + "."
     }
+
+    public var isEmpty: Bool { workouts == 0 && exercisesCreated == 0 && routines == 0 && programs == 0 }
 }
 
 public struct IronLogPayload: Codable, Sendable {
@@ -37,6 +39,8 @@ public struct IronLogPayload: Codable, Sendable {
     public var defaultFormula: OneRmFormula?
     public var barbellWeight: Double?
     public var plateInventory: [Double: Int]?
+    /// A backup made by the Android app. Its settings have another form, so they are not taken over.
+    public var isFromAndroid = false
 
     public init(
         schemaVersion: Int = 2,
@@ -61,6 +65,8 @@ public struct IronLogPayload: Codable, Sendable {
         case weightUnit, defaultFormula, barbellWeight, plateInventory
     }
 
+    private enum AndroidKeys: String, CodingKey { case format }
+
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
@@ -69,6 +75,7 @@ public struct IronLogPayload: Codable, Sendable {
         workouts = try c.decodeIfPresent([Workout].self, forKey: .workouts) ?? []
         routines = try c.decodeIfPresent([Routine].self, forKey: .routines) ?? []
         programs = try c.decodeIfPresent([ProgramEntity].self, forKey: .programs) ?? []
+        isFromAndroid = try decoder.container(keyedBy: AndroidKeys.self).decodeIfPresent(String.self, forKey: .format) == "ironlog"
         if let s = try c.decodeIfPresent(AppSettings.self, forKey: .settings) {
             settings = s
         } else {
@@ -85,6 +92,11 @@ public struct IronLogPayload: Codable, Sendable {
     }
 }
 
+/// Stars on built-in exercises, which older Android backups list on their own.
+private struct AndroidExtras: Decodable {
+    let favoriteBuiltIns: [String]?
+}
+
 public struct TemplatesExportPayload: Codable, Sendable {
     public var unit: WeightUnit
     public var routines: [Routine]
@@ -99,7 +111,7 @@ public struct TemplatesExportPayload: Codable, Sendable {
 
 public final class IronLogRepository: @unchecked Sendable {
     public let baseDirectory: URL
-    private let dbFile: URL
+    public let file: DataFile
     private let lock = NSLock()
 
     public private(set) var hasSeeded: Bool = false
@@ -108,6 +120,8 @@ public final class IronLogRepository: @unchecked Sendable {
     public private(set) var routines: [Routine] = []
     public private(set) var programs: [ProgramEntity] = []
     public private(set) var settings: AppSettings = AppSettings()
+    /// Goes up with every change, so that a view model knows when something it worked out is out of date.
+    public private(set) var revision = 0
 
     // Legacy convenience properties
     public var weightUnit: WeightUnit { settings.unit }
@@ -115,10 +129,10 @@ public final class IronLogRepository: @unchecked Sendable {
     public var barbellWeight: Double { settings.barWeight }
     public var plateInventory: [Double: Int] { settings.plates }
 
-    public init(baseDirectory: URL) {
+    /// - Parameter saveDelay: how long changes are collected before they are written; 0 writes at once.
+    public init(baseDirectory: URL, saveDelay: TimeInterval = 0) {
         self.baseDirectory = baseDirectory
-        self.dbFile = baseDirectory.appendingPathComponent("iron_log.json")
-        try? FileManager.default.createDirectory(at: baseDirectory, withIntermediateDirectories: true)
+        self.file = DataFile(url: baseDirectory.appendingPathComponent("iron_log.json"), delay: saveDelay)
         load()
     }
 
@@ -131,40 +145,27 @@ public final class IronLogRepository: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
 
-        guard let data = try? Data(contentsOf: dbFile) else {
-            // First launch only: seed built-in exercise catalog & starter routines.
-            // Never seed fake demo workouts on subsequent launches or when empty!
-            self.exercises = ExerciseSeed.defaultExercises()
-            self.routines = ExerciseSeed.defaultRoutines()
-            self.workouts = []
-            self.programs = []
-            self.settings = AppSettings()
-            self.hasSeeded = true
+        guard let payload = file.load({ try JSONDecoder().decode(IronLogPayload.self, from: $0) }) else {
+            // The first start: the built-in exercises and a few routines to begin with, but no invented workouts.
+            // When there is a file that could not be read, `file` does not save this over it.
+            exercises = ExerciseSeed.defaultExercises()
+            routines = ExerciseSeed.defaultRoutines()
+            workouts = []
+            programs = []
+            settings = AppSettings()
+            hasSeeded = true
             saveLocked()
             return
         }
 
-        let decoder = JSONDecoder()
-        if let payload = try? decoder.decode(IronLogPayload.self, from: data) {
-            self.hasSeeded = payload.hasSeeded
-            self.workouts = payload.workouts
-            self.routines = payload.routines
-            self.programs = payload.programs
-            self.settings = payload.settings
-
-            // Merge any missing built-in exercises (e.g. upgrading from smaller seed to full curated + library)
-            let existingById = Dictionary(uniqueKeysWithValues: payload.exercises.map { ($0.id, $0) })
-            var merged = payload.exercises
-            for builtIn in ExerciseSeed.defaultExercises() {
-                if existingById[builtIn.id] == nil {
-                    merged.append(builtIn)
-                }
-            }
-            self.exercises = merged
-            if merged.count != payload.exercises.count || payload.schemaVersion < 2 {
-                saveLocked()
-            }
-        }
+        hasSeeded = payload.hasSeeded
+        workouts = Self.tidyUnfinished(payload.workouts)
+        routines = payload.routines
+        programs = payload.programs
+        settings = payload.settings
+        exercises = Self.withBuiltIns(payload.exercises)
+        revision += 1
+        if payload.schemaVersion < Self.schemaVersion || workouts != payload.workouts { saveLocked() }
     }
 
     public func save() {
@@ -173,9 +174,15 @@ public final class IronLogRepository: @unchecked Sendable {
         saveLocked()
     }
 
+    /// Writes what is still waiting. Call it when the app leaves the screen.
+    public func flush() { file.flush() }
+
+    private static let schemaVersion = 3
+
     private func saveLocked() {
+        revision += 1
         let payload = IronLogPayload(
-            schemaVersion: 2,
+            schemaVersion: Self.schemaVersion,
             hasSeeded: true,
             exercises: exercises,
             workouts: workouts,
@@ -183,11 +190,65 @@ public final class IronLogRepository: @unchecked Sendable {
             programs: programs,
             settings: settings
         )
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let data = try? encoder.encode(payload) {
-            try? data.write(to: dbFile, options: .atomic)
+        file.save {
+            var stored = payload
+            stored.exercises = Self.changedExercises(payload.exercises)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            return try encoder.encode(stored)
         }
+    }
+
+    // MARK: - Built-in exercises
+
+    private static let builtInExercises = ExerciseSeed.defaultExercises()
+    private static let builtInById = Dictionary(builtInExercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+
+    /// The exercises worth storing: the user's own ones, and built-in ones that were changed in any way.
+    static func changedExercises(_ all: [Exercise]) -> [Exercise] {
+        all.filter { exercise in
+            guard var original = builtInById[exercise.id] else { return true }
+            original.updatedAt = exercise.updatedAt
+            return original != exercise
+        }
+    }
+
+    /// All built-in exercises, with the stored ones in place of the originals and the user's own ones at the end.
+    static func withBuiltIns(_ stored: [Exercise]) -> [Exercise] {
+        let storedById = Dictionary(stored.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var seen = Set(builtInById.keys)
+        return builtInExercises.map { storedById[$0.id] ?? $0 } + stored.filter { seen.insert($0.id).inserted }
+    }
+
+    // MARK: - Unfinished workouts
+
+    /// Only one workout can be in progress. Of any others that were left open, those with completed sets are
+    /// finished, so that they show up in the history, and empty ones are dropped.
+    static func tidyUnfinished(_ workouts: [Workout]) -> [Workout] {
+        let open = workouts.filter { $0.finishedAt == nil }
+        guard open.count > 1, let current = open.max(by: { $0.startedAt < $1.startedAt }) else { return workouts }
+        return workouts.compactMap { workout in
+            guard workout.finishedAt == nil, workout.id != current.id else { return workout }
+            return closed(workout)
+        }
+    }
+
+    private static func closed(_ workout: Workout) -> Workout? {
+        guard workout.completedSetsCount > 0 else { return nil }
+        var copy = workout
+        copy.exercises = copy.exercises.compactMap { entry in
+            var kept = entry
+            kept.sets = entry.sets.filter(\.completed)
+            return kept.sets.isEmpty ? nil : kept
+        }
+        let lastSet = copy.exercises.flatMap(\.sets).compactMap(\.completedAt).max()
+        copy.finishedAt = max(workout.startedAt, lastSet ?? workout.startedAt)
+        return copy
+    }
+
+    /// The workout to carry on with after a start of the app.
+    public var unfinishedWorkout: Workout? {
+        workouts.filter { $0.finishedAt == nil }.max { $0.startedAt < $1.startedAt }
     }
 
     // MARK: - Exercises
@@ -238,10 +299,11 @@ public final class IronLogRepository: @unchecked Sendable {
     public func saveWorkout(_ workout: Workout) {
         lock.lock()
         defer { lock.unlock() }
+        let tidied = workout.tidied
         if let idx = workouts.firstIndex(where: { $0.id == workout.id }) {
-            workouts[idx] = workout
+            workouts[idx] = tidied
         } else {
-            workouts.append(workout)
+            workouts.append(tidied)
         }
         saveLocked()
     }
@@ -402,9 +464,9 @@ public final class IronLogRepository: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         let payload = IronLogPayload(
-            schemaVersion: 2,
+            schemaVersion: Self.schemaVersion,
             hasSeeded: true,
-            exercises: exercises.filter { !$0.isBuiltIn || $0.isFavorite || $0.isArchived || $0.demoSpec != nil },
+            exercises: Self.changedExercises(exercises),
             workouts: workouts,
             routines: routines,
             programs: programs,
@@ -436,38 +498,36 @@ public final class IronLogRepository: @unchecked Sendable {
         let decoder = JSONDecoder()
 
         if let payload = try? decoder.decode(IronLogPayload.self, from: data),
-           (!payload.workouts.isEmpty || !payload.exercises.isEmpty || payload.schemaVersion >= 2) {
+           (!payload.workouts.isEmpty || !payload.exercises.isEmpty || payload.isFromAndroid || payload.schemaVersion >= 2) {
             lock.lock()
             defer { lock.unlock() }
             var report = ImportReport()
+            let favorites = Set((try? decoder.decode(AndroidExtras.self, from: data))?.favoriteBuiltIns ?? [])
             if mode == .replace {
-                let builtIns = ExerciseSeed.defaultExercises()
-                let custom = payload.exercises.filter { !$0.isBuiltIn }
-                var byId = Dictionary(uniqueKeysWithValues: builtIns.map { ($0.id, $0) })
-                for ex in payload.exercises { byId[ex.id] = ex }
-                exercises = Array(byId.values)
-                workouts = payload.workouts
+                guard !(payload.workouts.isEmpty && payload.exercises.isEmpty && payload.routines.isEmpty && payload.programs.isEmpty) else {
+                    throw RoutineImportError.unexpectedShape("This file is empty, so nothing was replaced.")
+                }
+                exercises = Self.withBuiltIns(payload.exercises)
+                workouts = Self.tidyUnfinished(payload.workouts.map(\.tidied))
                 routines = payload.routines
                 programs = payload.programs
-                settings = payload.settings
-                report.exercisesCreated = custom.count
-                report.workouts = payload.workouts.count
+                if !payload.isFromAndroid { settings = payload.settings }
+                report.exercisesCreated = payload.exercises.filter { !$0.isBuiltIn }.count
+                report.workouts = workouts.count
                 report.routines = payload.routines.count
                 report.programs = payload.programs.count
-                report.sets = payload.workouts.reduce(0) { $0 + $1.completedSetsCount }
+                report.sets = workouts.reduce(0) { $0 + $1.completedSetsCount }
             } else {
                 var exIds = Set(exercises.map(\.id))
-                for ex in payload.exercises {
-                    if !exIds.contains(ex.id) {
-                        exercises.append(ex)
-                        exIds.insert(ex.id)
-                        report.exercisesCreated += 1
-                    }
+                for ex in payload.exercises where exIds.insert(ex.id).inserted {
+                    exercises.append(ex)
+                    report.exercisesCreated += 1
                 }
                 var wIds = Set(workouts.map(\.id))
-                for w in payload.workouts where !wIds.contains(w.id) {
-                    workouts.append(w)
-                    wIds.insert(w.id)
+                for imported in payload.workouts where wIds.insert(imported.id).inserted {
+                    // The workout that is running here stays the only one in progress.
+                    guard let w = imported.finishedAt == nil ? Self.closed(imported) : imported else { continue }
+                    workouts.append(w.tidied)
                     report.workouts += 1
                     report.sets += w.completedSetsCount
                 }
@@ -490,11 +550,14 @@ public final class IronLogRepository: @unchecked Sendable {
                     report.programs += 1
                 }
             }
+            for i in exercises.indices where favorites.contains(exercises[i].id) { exercises[i].isFavorite = true }
             saveLocked()
+            guard !report.isEmpty else { throw RoutineImportError.unexpectedShape("There is nothing in this file that is not here already.") }
             return report
         }
 
-        if let templates = try? decoder.decode(TemplatesExportPayload.self, from: data) {
+        if let templates = try? decoder.decode(TemplatesExportPayload.self, from: data),
+           !templates.routines.isEmpty || !templates.programs.isEmpty {
             lock.lock()
             defer { lock.unlock() }
             var report = ImportReport()
@@ -523,7 +586,8 @@ public final class IronLogRepository: @unchecked Sendable {
     }
 
     public func importRoutinesText(_ text: String, assumedUnit: WeightUnit) throws -> ImportReport {
-        let parsed = try RoutineImporter.parse(text, assumedUnit: assumedUnit)
+        let parsed = try RoutineImporter.parse(text, assumedUnit: assumedUnit).filter { !$0.exercises.isEmpty }
+        guard !parsed.isEmpty else { throw RoutineImportError.unexpectedShape("There is no routine with exercises in this text.") }
         lock.lock()
         defer { lock.unlock() }
         let (importedRoutines, newExercises) = RoutineImporter.materialize(
@@ -553,8 +617,9 @@ public final class IronLogRepository: @unchecked Sendable {
 
         let unit = settings.unit
         var lines: [String] = ["date,workout,exercise,set_number,set_type,weight_\(unit.label),weight_kg,reps,duration_sec,rpe,completed"]
-        let exMap = Dictionary(uniqueKeysWithValues: exercises.map { ($0.id, $0.name) })
+        let exMap = Dictionary(exercises.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let dateFormatter = DateFormatter()
+        dateFormatter.locale = Locale(identifier: "en_US_POSIX") // Otherwise a phone set to 12 hours writes "6:00 PM".
         dateFormatter.dateFormat = "yyyy-MM-dd HH:mm"
 
         for w in workouts.sorted(by: { $0.startedAt < $1.startedAt }) {
