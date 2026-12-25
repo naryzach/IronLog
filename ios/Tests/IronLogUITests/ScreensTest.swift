@@ -179,6 +179,9 @@ final class ScreensTest: XCTestCase {
         tap("Workout options")
         tap("Discard workout")
         app.alerts.buttons["Discard"].tap()
+        // The app is shut down right after the test. Until then the workout has to be gone.
+        XCTAssertTrue(button("Choose a workout").waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
     }
 
     func testC_Routine() {
@@ -290,5 +293,8 @@ final class ScreensTest: XCTestCase {
         tap("Workout options")
         tap("Discard workout")
         app.alerts.buttons["Discard"].tap()
+        // The app is shut down right after the test. Until then the workout has to be gone.
+        XCTAssertTrue(button("Choose a workout").waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
     }
 }

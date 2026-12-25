@@ -70,7 +70,14 @@ public struct NumberField: View {
                 if focused { onChange(Limits.number(new).map { max(0, $0) }) }
             }
             .onChange(of: focused) { now in
-                if !now { text = Self.format(value) }
+                guard now else {
+                    text = Self.format(value)
+                    return
+                }
+                // What is typed takes the place of the old number, wherever the finger landed.
+                DispatchQueue.main.async {
+                    UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil)
+                }
             }
             .onChange(of: value) { new in
                 if !focused { text = Self.format(new) }
