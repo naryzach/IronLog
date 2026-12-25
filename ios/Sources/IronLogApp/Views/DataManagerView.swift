@@ -82,7 +82,7 @@ public struct DataManagerView: View {
                 .buttonStyle(.plain)
             }
             .padding(16)
-            .padding(.bottom, 40)
+            .padding(.bottom, 120)
         }
         .background(palette.background.ignoresSafeArea())
         .navigationTitle("Import & export")

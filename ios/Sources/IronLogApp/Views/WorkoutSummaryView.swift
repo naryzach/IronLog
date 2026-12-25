@@ -244,7 +244,7 @@ public struct WorkoutSummaryView: View {
             }
             .padding(.horizontal, 12)
             .padding(.top, 8)
-            .padding(.bottom, 40)
+            .padding(.bottom, 120)
         }
     }
 

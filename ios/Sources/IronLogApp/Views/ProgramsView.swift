@@ -218,7 +218,7 @@ public struct ProgramsView: View {
                 }
             }
             .padding(16)
-            .padding(.bottom, 40)
+            .padding(.bottom, 120)
         }
         .background(palette.background.ignoresSafeArea())
         .keyboardDone()

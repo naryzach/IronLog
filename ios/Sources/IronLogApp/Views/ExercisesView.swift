@@ -43,6 +43,7 @@ public struct ExercisesView: View {
                         .listRowBackground(palette.background)
                     }
                 }
+                .aboveTabBar()
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
             }

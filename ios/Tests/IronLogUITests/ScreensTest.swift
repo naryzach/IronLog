@@ -81,6 +81,15 @@ final class ScreensTest: XCTestCase {
         XCTFail("\(part) is not on the screen", line: line)
     }
 
+    /// Taps a button of a question. A tap while the question is still coming up can get lost, so it is asked for again.
+    private func answer(_ name: String, line: UInt = #line) {
+        let choice = app.alerts.buttons[name].firstMatch
+        guard choice.waitForExistence(timeout: 5) else { return XCTFail("There is no question with \(name)", line: line) }
+        Thread.sleep(forTimeInterval: 0.5)
+        choice.tap()
+        if !app.alerts.firstMatch.waitForNonExistence(withTimeout: 2), choice.exists { choice.tap() }
+    }
+
     private func back() { app.navigationBars.buttons.element(boundBy: 0).tap() }
 
     private func allowNotifications() {
@@ -102,7 +111,7 @@ final class ScreensTest: XCTestCase {
         tap("Table")
         tap("Finish")
         picture("04-finish-empty")
-        app.alerts.buttons["Finish"].tap()
+        answer("Finish")
         see("Next up")
 
         tap("Start workout")
@@ -138,7 +147,7 @@ final class ScreensTest: XCTestCase {
         XCTAssertEqual(app.textFields["Weight, set 1"].firstMatch.value as? String, "100")
         tap("Finish")
         picture("11-finish")
-        app.alerts.buttons["Discard unfinished"].tap()
+        answer("Discard unfinished")
         see("Exercises")
         picture("12-summary", after: 1.5)
         app.navigationBars.buttons["Done"].tap()
@@ -178,7 +187,7 @@ final class ScreensTest: XCTestCase {
         see("Add exercise")
         tap("Workout options")
         tap("Discard workout")
-        app.alerts.buttons["Discard"].tap()
+        answer("Discard")
         // The app is shut down right after the test. Until then the workout has to be gone.
         XCTAssertTrue(button("Choose a workout").waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 1)
@@ -292,7 +301,7 @@ final class ScreensTest: XCTestCase {
         picture("72-landscape-focus")
         tap("Workout options")
         tap("Discard workout")
-        app.alerts.buttons["Discard"].tap()
+        answer("Discard")
         // The app is shut down right after the test. Until then the workout has to be gone.
         XCTAssertTrue(button("Choose a workout").waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 1)

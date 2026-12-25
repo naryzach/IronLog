@@ -1100,6 +1100,7 @@ private struct WorkoutSetRowView: View {
                     appState.toggleSetCompleted(entryId: entryId, setId: set.id)
                 } label: {
                     Image(systemName: "checkmark")
+                        .accessibilityHidden(true) // iOS reads every tick as "selected".
                         .font(.subheadline.weight(.bold))
                         .foregroundColor(set.completed ? palette.onPrimary : palette.onSurfaceVariant.opacity(0.6))
                         .frame(width: 36, height: 36)

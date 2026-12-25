@@ -276,7 +276,7 @@ public struct ExerciseStatsView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
-                    .padding(.bottom, 40)
+                    .padding(.bottom, 120)
                 }
             }
         }

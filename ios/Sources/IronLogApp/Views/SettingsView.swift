@@ -256,6 +256,7 @@ public struct WorkoutSettingsView: View {
         }
         .onDisappear(perform: saveSteps)
         .scrollDismissesKeyboard(.interactively)
+        .aboveTabBar()
         .navigationTitle("Workout & logging")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -313,6 +314,7 @@ public struct StatsSettingsView: View {
                 }
             }
         }
+        .aboveTabBar()
         .navigationTitle("Stats & volume tracking")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -399,7 +401,7 @@ public struct EquipmentView: View {
                 }
             }
             .padding(16)
-            .padding(.bottom, 40)
+            .padding(.bottom, 120)
         }
         .background(palette.background.ignoresSafeArea())
         .keyboardDone()

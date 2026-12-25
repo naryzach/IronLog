@@ -12,6 +12,11 @@ public enum Keyboard {
 }
 
 public extension View {
+    /// Lets a list scroll far enough for its last row to come out from under the tab bar.
+    func aboveTabBar() -> some View {
+        safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 90).allowsHitTesting(false) }
+    }
+
     /// A way to close the number keyboard, which has no return key. Use it once per screen, inside its navigation stack.
     func keyboardDone() -> some View {
         self
