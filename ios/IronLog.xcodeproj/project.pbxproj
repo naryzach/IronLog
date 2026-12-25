@@ -1,0 +1,323 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A1000001 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000001 /* AppState.swift */; };
+		A1000002 /* IronLogApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000002 /* IronLogApp.swift */; };
+		A1000003 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000003 /* MainTabView.swift */; };
+		A1000004 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000004 /* SettingsView.swift */; };
+		A1000005 /* HomeWorkoutsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000005 /* HomeWorkoutsView.swift */; };
+		A1000006 /* RoutineEditSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000006 /* RoutineEditSheet.swift */; };
+		A1000007 /* StatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000007 /* StatsView.swift */; };
+		A1000008 /* ActiveWorkoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000008 /* ActiveWorkoutView.swift */; };
+		A1000009 /* ExercisesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000009 /* ExercisesView.swift */; };
+		A100000A /* PlateCalculatorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000A /* PlateCalculatorSheet.swift */; };
+		A100000B /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000B /* HistoryView.swift */; };
+		A100000C /* Analytics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000C /* Analytics.swift */; };
+		A100000D /* PlateCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000D /* PlateCalculator.swift */; };
+		A100000E /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000E /* Models.swift */; };
+		A100000F /* OneRepMax.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000F /* OneRepMax.swift */; };
+		A1000010 /* ExerciseSeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000010 /* ExerciseSeed.swift */; };
+		A1000011 /* IronLogRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000011 /* IronLogRepository.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		C1000001 /* IronLog.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = IronLog.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B1000001 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppState.swift"; sourceTree = "<group>"; };
+		B1000002 /* IronLogApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "IronLogApp.swift"; sourceTree = "<group>"; };
+		B1000003 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/MainTabView.swift"; sourceTree = "<group>"; };
+		B1000004 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/SettingsView.swift"; sourceTree = "<group>"; };
+		B1000005 /* HomeWorkoutsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/HomeWorkoutsView.swift"; sourceTree = "<group>"; };
+		B1000006 /* RoutineEditSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/RoutineEditSheet.swift"; sourceTree = "<group>"; };
+		B1000007 /* StatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/StatsView.swift"; sourceTree = "<group>"; };
+		B1000008 /* ActiveWorkoutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/ActiveWorkoutView.swift"; sourceTree = "<group>"; };
+		B1000009 /* ExercisesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/ExercisesView.swift"; sourceTree = "<group>"; };
+		B100000A /* PlateCalculatorSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/PlateCalculatorSheet.swift"; sourceTree = "<group>"; };
+		B100000B /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/HistoryView.swift"; sourceTree = "<group>"; };
+		B100000C /* Analytics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/Analytics.swift"; sourceTree = "<group>"; };
+		B100000D /* PlateCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/PlateCalculator.swift"; sourceTree = "<group>"; };
+		B100000E /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/Models.swift"; sourceTree = "<group>"; };
+		B100000F /* OneRepMax.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/OneRepMax.swift"; sourceTree = "<group>"; };
+		B1000010 /* ExerciseSeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Storage/ExerciseSeed.swift"; sourceTree = "<group>"; };
+		B1000011 /* IronLogRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Storage/IronLogRepository.swift"; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		D1000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		E1000001 = {
+			isa = PBXGroup;
+			children = (
+				E1000002 /* Sources */,
+				E1000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		E1000002 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				E1000004 /* IronLogApp */,
+				E1000005 /* IronLogKit */,
+			);
+			name = Sources;
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		E1000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				C1000001 /* IronLog.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		E1000004 /* IronLogApp */ = {
+			isa = PBXGroup;
+			children = (
+				B1000001 /* AppState.swift */,
+				B1000002 /* IronLogApp.swift */,
+				B1000003 /* MainTabView.swift */,
+				B1000004 /* SettingsView.swift */,
+				B1000005 /* HomeWorkoutsView.swift */,
+				B1000006 /* RoutineEditSheet.swift */,
+				B1000007 /* StatsView.swift */,
+				B1000008 /* ActiveWorkoutView.swift */,
+				B1000009 /* ExercisesView.swift */,
+				B100000A /* PlateCalculatorSheet.swift */,
+				B100000B /* HistoryView.swift */,
+			);
+			name = IronLogApp;
+			path = IronLogApp;
+			sourceTree = "<group>";
+		};
+		E1000005 /* IronLogKit */ = {
+			isa = PBXGroup;
+			children = (
+				B100000C /* Analytics.swift */,
+				B100000D /* PlateCalculator.swift */,
+				B100000E /* Models.swift */,
+				B100000F /* OneRepMax.swift */,
+				B1000010 /* ExerciseSeed.swift */,
+				B1000011 /* IronLogRepository.swift */,
+			);
+			name = IronLogKit;
+			path = IronLogKit;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		F1000001 /* IronLog */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = G1000001 /* Build configuration list for PBXNativeTarget "IronLog" */;
+			buildPhases = (
+				H1000001 /* Sources */,
+				D1000001 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = IronLog;
+			productName = IronLog;
+			productReference = C1000001 /* IronLog.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		I1000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					F1000001 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+				};
+			};
+			buildConfigurationList = G1000002 /* Build configuration list for PBXProject "IronLog" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = E1000001;
+			productRefGroup = E1000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				F1000001 /* IronLog */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		H1000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000001 /* AppState.swift in Sources */,
+				A1000002 /* IronLogApp.swift in Sources */,
+				A1000003 /* MainTabView.swift in Sources */,
+				A1000004 /* SettingsView.swift in Sources */,
+				A1000005 /* HomeWorkoutsView.swift in Sources */,
+				A1000006 /* RoutineEditSheet.swift in Sources */,
+				A1000007 /* StatsView.swift in Sources */,
+				A1000008 /* ActiveWorkoutView.swift in Sources */,
+				A1000009 /* ExercisesView.swift in Sources */,
+				A100000A /* PlateCalculatorSheet.swift in Sources */,
+				A100000B /* HistoryView.swift in Sources */,
+				A100000C /* Analytics.swift in Sources */,
+				A100000D /* PlateCalculator.swift in Sources */,
+				A100000E /* Models.swift in Sources */,
+				A100000F /* OneRepMax.swift in Sources */,
+				A1000010 /* ExerciseSeed.swift in Sources */,
+				A1000011 /* IronLogRepository.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		J1000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		J1000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		J1000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = IronLog;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIRequiresFullScreen = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ryangustafson.IronLog;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		J1000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = IronLog;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIRequiresFullScreen = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ryangustafson.IronLog;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		G1000001 /* Build configuration list for PBXNativeTarget "IronLog" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				J1000003 /* Debug */,
+				J1000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		G1000002 /* Build configuration list for PBXProject "IronLog" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				J1000001 /* Debug */,
+				J1000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = I1000001 /* Project object */;
+}
