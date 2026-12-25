@@ -137,3 +137,7 @@ The extra exercises (names, muscles, equipment, instructions) come from [free-ex
 
 - Direct Google Drive API sign-in and SMB/SFTP backup (the folder picker and WebDAV cover these in practice).
 - Cardio (distance/time) tracking, body-weight and measurements log.
+
+## iOS App
+
+The native Swift / SwiftUI iOS app lives in [`ios/`](ios/README.md) with unified Forgejo CI and release workflows.

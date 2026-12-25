@@ -3,128 +3,232 @@ import SwiftUI
 import IronLogKit
 #endif
 
+/// Finished workouts grouped by sticky month headers, with compact vs full card toggle,
+/// `+` Log past workout, and Android-parity Superset history marks (4pt colored left gutter bar in full mode;
+/// colored bold ` + ` join in compact mode).
 public struct HistoryView: View {
-    @EnvironmentObject var state: AppState
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.ironLogPalette) private var palette
+    @State private var selectedWorkoutId: String? = nil
 
     public init() {}
 
-    private var completedWorkouts: [Workout] {
-        state.workouts.filter { $0.finishedAt != nil }.sorted { $0.startedAt > $1.startedAt }
+    private var groupedByMonth: [(month: String, workouts: [Workout])] {
+        let finished = appState.finishedWorkouts
+        var order: [String] = []
+        var buckets: [String: [Workout]] = [:]
+        for w in finished {
+            let m = Fmt.month(w.startedAt)
+            if buckets[m] == nil { order.append(m) }
+            buckets[m, default: []].append(w)
+        }
+        return order.map { ($0, buckets[$0] ?? []) }
     }
 
     public var body: some View {
+        let compact = appState.settings.historyCompact
+        let exMap = appState.exercisesById
+
         NavigationStack {
             Group {
-                if completedWorkouts.isEmpty {
-                    emptyStateView
+                if appState.finishedWorkouts.isEmpty {
+                    EmptyStateView(
+                        systemImage: "clock.arrow.circlepath",
+                        title: "No workouts yet",
+                        message: "Finished workouts show up here. Tap + to log one you did earlier."
+                    )
                 } else {
-                    List {
-                        ForEach(completedWorkouts) { w in
-                            WorkoutHistoryCard(workout: w)
-                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                    Button(role: .destructive) {
-                                        state.repository.deleteWorkout(id: w.id)
-                                        state.refresh()
-                                    } label: {
-                                        Label("Delete", systemImage: "trash")
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 10, pinnedViews: [.sectionHeaders]) {
+                            ForEach(groupedByMonth, id: \.month) { section in
+                                Section {
+                                    ForEach(section.workouts) { w in
+                                        Button {
+                                            selectedWorkoutId = w.id
+                                        } label: {
+                                            HistoryWorkoutCard(
+                                                workout: w,
+                                                exercises: exMap,
+                                                unit: appState.weightUnit,
+                                                compact: compact
+                                            )
+                                        }
+                                        .buttonStyle(.plain)
                                     }
+                                } header: {
+                                    Text(section.month)
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundColor(palette.primary)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.vertical, 8)
+                                        .background(palette.background)
                                 }
+                            }
                         }
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 120)
                     }
-                    .listStyle(.insetGrouped)
                 }
             }
+            .background(palette.background.ignoresSafeArea())
             .navigationTitle("History")
-        }
-    }
-
-    private var emptyStateView: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "calendar.badge.clock")
-                .font(.system(size: 48))
-                .foregroundColor(.secondary)
-            Text("No Workouts Recorded")
-                .font(.headline)
-            Text("Complete a workout from the Workout tab to start building your workout history.")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
+            .toolbar {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button {
+                        appState.updateSettings { $0.historyCompact.toggle() }
+                    } label: {
+                        Image(systemName: compact ? "rectangle.grid.1x2" : "list.bullet")
+                            .accessibilityLabel(compact ? "Show full summaries" : "Show compact cards")
+                    }
+                    Button {
+                        let past = appState.createPastWorkout()
+                        selectedWorkoutId = past.id
+                    } label: {
+                        Image(systemName: "plus")
+                            .accessibilityLabel("Log a past workout")
+                    }
+                }
+            }
+            .compatNavigationDestination(item: $selectedWorkoutId) { wid in
+                WorkoutSummaryView(workoutId: wid)
+            }
         }
     }
 }
 
-private struct WorkoutHistoryCard: View {
+private struct HistoryWorkoutCard: View {
+    @Environment(\.ironLogPalette) private var palette
     let workout: Workout
-    @EnvironmentObject var state: AppState
-
-    private var dateString: String {
-        let f = DateFormatter()
-        f.dateStyle = .medium
-        f.timeStyle = .short
-        return f.string(from: Date(timeIntervalSince1970: Double(workout.startedAt) / 1000.0))
-    }
+    let exercises: [String: Exercise]
+    let unit: WeightUnit
+    let compact: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(workout.name)
-                        .font(.headline)
-                    Text(dateString)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-                Spacer()
-                Text(WeightFormatter.formatDuration(workout.durationSeconds))
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
-                    .foregroundColor(.blue)
-            }
+        let entries = workout.orderedExercises
+        let marks = SupersetMarks.ofExercises(entries)
+        let hasSupersets = marks.contains { $0 != nil }
 
-            HStack(spacing: 16) {
-                HStack(spacing: 4) {
-                    Image(systemName: "scalemass.fill")
-                        .font(.caption2)
-                    Text("\(state.displayWeight(fromKg: workout.totalVolumeKg)) \(state.weightUnit.label)")
-                }
-                HStack(spacing: 4) {
-                    Image(systemName: "dumbbell.fill")
-                        .font(.caption2)
-                    Text("\(workout.exercises.count) exercises")
-                }
-                HStack(spacing: 4) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.caption2)
-                    let totalSets = workout.exercises.reduce(0) { $0 + $1.sets.filter { $0.completed }.count }
-                    Text("\(totalSets) sets")
-                }
-            }
-            .font(.caption)
-            .foregroundColor(.secondary)
-
-            // Exercise items preview
-            let exMap = Dictionary(uniqueKeysWithValues: state.exercises.map { ($0.id, $0.name) })
+        AppCard(cornerRadius: 20) {
             VStack(alignment: .leading, spacing: 4) {
-                ForEach(workout.exercises) { we in
-                    let name = exMap[we.exerciseId] ?? we.exerciseId
-                    let completedSets = we.sets.filter { $0.completed }
-                    if !completedSets.isEmpty {
-                        HStack {
-                            Text("• \(completedSets.count) × \(name)")
-                                .font(.caption)
-                            Spacer()
-                            if let topSet = completedSets.max(by: { $0.weightKg < $1.weightKg }) {
-                                Text("top: \(state.displayWeight(fromKg: topSet.weightKg)) \(state.weightUnit.label)")
-                                    .font(.caption2)
-                                    .foregroundColor(.secondary)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(workout.name)
+                        .font(.headline.weight(.bold))
+                        .foregroundColor(palette.onSurface)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    Text(Fmt.relativeDay(workout.startedAt))
+                        .font(.caption.weight(.medium))
+                        .foregroundColor(palette.onSurfaceVariant)
+                }
+
+                Text("\(WeightFormatter.formatDurationShort(workout.durationMs)) · \(WeightFormatter.count(workout.completedSetsCount, "set")) · \(WeightFormatter.formatVolume(workout.totalVolumeKg, unit: unit))")
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundColor(palette.onSurfaceVariant)
+
+                if compact {
+                    compactExerciseSummary(entries: entries, marks: marks)
+                } else if !entries.isEmpty {
+                    Divider()
+                        .padding(.vertical, 6)
+
+                    // Full mode: zero spacing between rows so adjacent superset bars join seamlessly!
+                    VStack(spacing: 0) {
+                        ForEach(Array(entries.enumerated()), id: \.element.id) { idx, e in
+                            let ex = exercises[e.exerciseId]
+                            let mark = marks[idx]
+                            let accent = mark.map { SupersetColors.color(slot: $0.slot, palette: palette) }
+                            let doneCount = e.sets.filter(\.completed).count
+
+                            HStack(spacing: 0) {
+                                if hasSupersets {
+                                    RoundedRectangle(cornerRadius: 2)
+                                        .fill(accent ?? Color.clear)
+                                        .frame(width: 4)
+                                        .padding(.top, mark?.position == 1 ? 2 : 0)
+                                        .padding(.bottom, (mark != null && mark?.position == mark?.size) ? 2 : 0)
+                                    Spacer().frame(width: 8)
+                                }
+
+                                HStack(spacing: 4) {
+                                    if let accent = accent {
+                                        Image(systemName: "link")
+                                            .font(.caption2.weight(.bold))
+                                            .foregroundColor(accent)
+                                    }
+                                    HStack(spacing: 6) {
+                                        Text(ex?.displayName ?? "Unknown exercise")
+                                            .font(.subheadline)
+                                            .foregroundColor(palette.onSurface)
+                                            .lineLimit(1)
+                                        if let eq = ex?.equipmentLabel {
+                                            Text(eq)
+                                                .font(.caption)
+                                                .foregroundColor(palette.onSurfaceVariant)
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                    Spacer(minLength: 8)
+                                    Text(WeightFormatter.count(doneCount, "set"))
+                                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                                        .foregroundColor(palette.onSurface)
+                                }
+                                .padding(.vertical, 4)
                             }
                         }
                     }
                 }
             }
-            .padding(.top, 4)
+            .padding(16)
         }
-        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder
+    private func compactExerciseSummary(entries: [WorkoutExercise], marks: [SupersetMark?]) -> some View {
+        let groups: [[Int]] = {
+            var out: [[Int]] = []
+            for i in entries.indices {
+                if (marks[i]?.position ?? 1) > 1, !out.isEmpty {
+                    out[out.count - 1].append(i)
+                } else {
+                    out.append([i])
+                }
+            }
+            return out
+        }()
+
+        let namedGroups: [[(Int, String)]] = groups.map { g in
+            g.compactMap { i in
+                exercises[entries[i].exerciseId].map { (i, $0.displayName) }
+            }
+        }.filter { !$0.isEmpty }
+
+        if !namedGroups.isEmpty {
+            let text: Text = {
+                var result = Text("")
+                for (gi, group) in namedGroups.prefix(4).enumerated() {
+                    if gi > 0 { result = result + Text(" · ").foregroundColor(palette.onSurfaceVariant) }
+                    for (k, pair) in group.enumerated() {
+                        if k > 0 {
+                            let slot = marks[pair.0]?.slot ?? 0
+                            result = result + Text(" + ")
+                                .fontWeight(.bold)
+                                .foregroundColor(SupersetColors.color(slot: slot, palette: palette))
+                        }
+                        result = result + Text(pair.1).foregroundColor(palette.onSurfaceVariant)
+                    }
+                }
+                if namedGroups.count > 4 {
+                    result = result + Text(" +\(namedGroups.count - 4)").foregroundColor(palette.onSurfaceVariant)
+                }
+                return result
+            }()
+
+            text
+                .font(.caption)
+                .lineLimit(2)
+                .padding(.top, 2)
+        }
     }
 }
+
+private let null: SupersetMark? = nil

@@ -3,52 +3,166 @@ import SwiftUI
 import IronLogKit
 #endif
 
+/// Android-parity 4-tab bar (`Today`, `History`, `Stats`, `More`) + raised 60pt circular center FAB
+/// (`Start` `+` / `Resume` dumbbell with ring & shadow) + non-blocking active workout sheet.
 public struct MainTabView: View {
-    @EnvironmentObject var state: AppState
-    @State private var selectedTab: Int = 0
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.ironLogPalette) private var palette
 
     public init() {}
 
     public var body: some View {
-        TabView(selection: $selectedTab) {
-            HomeWorkoutsView()
-                .tabItem {
-                    Label("Workout", systemImage: "figure.strengthtraining.traditional")
+        ZStack(alignment: .bottom) {
+            // Active tab content
+            Group {
+                switch appState.selectedTab {
+                case .today:
+                    TodayView()
+                case .history:
+                    HistoryView()
+                case .stats:
+                    StatsView()
+                case .more:
+                    SettingsView()
                 }
-                .tag(0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(palette.background.ignoresSafeArea())
 
-            HistoryView()
-                .tabItem {
-                    Label("History", systemImage: "calendar")
+            // Custom 4-tab bar + raised center FAB
+            VStack(spacing: 0) {
+                if let active = appState.activeWorkout, !appState.presentingActiveWorkout, appState.selectedTab != .today {
+                    resumeBanner(active)
                 }
-                .tag(1)
-
-            ExercisesView()
-                .tabItem {
-                    Label("Exercises", systemImage: "dumbbell.fill")
-                }
-                .tag(2)
-
-            StatsView()
-                .tabItem {
-                    Label("Stats", systemImage: "chart.bar.fill")
-                }
-                .tag(3)
-
-            SettingsView()
-                .tabItem {
-                    Label("Settings", systemImage: "gearshape.fill")
-                }
-                .tag(4)
+                tabBarWithFab
+            }
         }
-        .fullScreenCover(isPresented: Binding(
-            get: { state.activeWorkout != nil },
-            set: { if !$0 { state.activeWorkout = nil } }
-        )) {
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+        .sheet(isPresented: $appState.showingStartSheet) {
+            StartSheet()
+                .environmentObject(appState)
+                .environment(\.ironLogPalette, palette)
+        }
+        .sheet(isPresented: $appState.showingRoutineEditor) {
+            RoutineEditView(routineId: appState.editingRoutineId)
+                .environmentObject(appState)
+                .environment(\.ironLogPalette, palette)
+        }
+        .fullScreenCover(isPresented: $appState.presentingActiveWorkout, onDismiss: {
+            appState.syncIdleTimer()
+        }) {
             ActiveWorkoutView()
+                .environmentObject(appState)
+                .environment(\.ironLogPalette, palette)
         }
-        .sheet(isPresented: $state.showingPlateCalculator) {
-            PlateCalculatorSheet(targetWeight: state.plateCalculatorTarget)
+    }
+
+    private func resumeBanner(_ workout: Workout) -> some View {
+        Button {
+            appState.resumeActiveWorkout()
+        } label: {
+            HStack {
+                let elapsed = max(0, Int64(appState.nowDate.timeIntervalSince1970 * 1000) - workout.startedAt)
+                Text("\(workout.name) · \(WeightFormatter.formatDuration(elapsed / 1000))")
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                    .foregroundColor(palette.onPrimaryContainer)
+                    .lineLimit(1)
+                Spacer()
+                Text("Resume")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundColor(palette.primary)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(palette.primaryContainer)
         }
+        .buttonStyle(.plain)
+    }
+
+    private var tabBarWithFab: some View {
+        ZStack(alignment: .bottom) {
+            HStack(spacing: 0) {
+                tabButton(.today, label: "Today", icon: "calendar")
+                tabButton(.history, label: "History", icon: "clock.arrow.circlepath")
+                Spacer().frame(width: 76)
+                tabButton(.stats, label: "Stats", icon: "chart.xyaxis.line")
+                tabButton(.more, label: "More", icon: "ellipsis")
+            }
+            .padding(.top, 8)
+            .padding(.bottom, 6)
+            .frame(maxWidth: .infinity)
+            .background(
+                palette.surfaceContainer
+                    .overlay(alignment: .top) {
+                        Rectangle()
+                            .fill(palette.outlineVariant.opacity(0.6))
+                            .frame(height: 0.5)
+                    }
+                    .ignoresSafeArea(edges: .bottom)
+            )
+
+            // Raised 60pt center FAB
+            centerFab
+                .offset(y: -14)
+        }
+    }
+
+    private func tabButton(_ tab: AppTab, label: String, icon: String) -> some View {
+        let selected = appState.selectedTab == tab
+        return Button {
+            appState.selectedTab = tab
+        } label: {
+            VStack(spacing: 3) {
+                ZStack {
+                    if selected {
+                        Capsule()
+                            .fill(palette.secondaryContainer)
+                            .frame(width: 52, height: 28)
+                    }
+                    Image(systemName: icon)
+                        .font(.system(size: 18, weight: selected ? .semibold : .regular))
+                        .foregroundColor(selected ? palette.onSecondaryContainer : palette.onSurfaceVariant)
+                }
+                .frame(height: 28)
+                Text(label)
+                    .font(.caption2.weight(selected ? .semibold : .regular))
+                    .foregroundColor(selected ? palette.onSurface : palette.onSurfaceVariant)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var centerFab: some View {
+        let inProgress = appState.activeWorkout != nil
+        return Button {
+            if inProgress {
+                appState.resumeActiveWorkout()
+            } else {
+                appState.showingStartSheet = true
+            }
+        } label: {
+            VStack(spacing: 2) {
+                ZStack {
+                    Circle()
+                        .fill(palette.surfaceContainer)
+                        .frame(width: 60, height: 60)
+                        .overlay(Circle().stroke(palette.outlineVariant.opacity(0.5), lineWidth: 1))
+                        .shadow(color: Color.black.opacity(0.24), radius: 7, x: 0, y: 4)
+                    Circle()
+                        .fill(palette.primary)
+                        .frame(width: 52, height: 52)
+                    Image(systemName: inProgress ? "dumbbell.fill" : "plus")
+                        .font(.system(size: inProgress ? 20 : 26, weight: .bold))
+                        .foregroundColor(palette.onPrimary)
+                }
+                Text(inProgress ? "Resume" : "Start")
+                    .font(.caption2.weight(.bold))
+                    .foregroundColor(inProgress ? palette.primary : palette.onSurface)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(inProgress ? "Resume workout" : "Start workout")
     }
 }

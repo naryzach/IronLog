@@ -4,205 +4,244 @@ import IronLogKit
 #endif
 
 public struct PlateCalculatorSheet: View {
-    @Environment(\.dismiss) var dismiss
-    @EnvironmentObject var state: AppState
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.ironLogPalette) private var palette
+    @Environment(\.dismiss) private var dismiss
 
-    @State var targetWeight: Double
-    @State private var barWeight: Double = 45.0
+    let exercise: Exercise?
+    @State private var weightKg: Double
+    let onApplyWeightKg: ((Double) -> Void)?
+    let onEditEquipment: (() -> Void)?
 
-    public init(targetWeight: Double = 135.0) {
-        _targetWeight = State(initialValue: targetWeight)
+    public init(
+        exercise: Exercise? = nil,
+        weightKg: Double = 60.0,
+        onApplyWeightKg: ((Double) -> Void)? = nil,
+        onEditEquipment: (() -> Void)? = nil
+    ) {
+        self.exercise = exercise
+        self._weightKg = State(initialValue: weightKg)
+        self.onApplyWeightKg = onApplyWeightKg
+        self.onEditEquipment = onEditEquipment
     }
 
-    private var load: PlateLoad {
-        PlateCalculator.compute(
-            target: targetWeight,
-            bar: barWeight,
-            inventory: state.repository.plateInventory
-        )
+    private var unit: WeightUnit { appState.weightUnit }
+    private var settings: AppSettings { appState.settings }
+    private var eq: Equipment { exercise?.equipment ?? .barbell }
+    private var isDumbbell: Bool { eq == .dumbbell }
+    private var plateMode: Bool { eq.isBarLoaded || (isDumbbell && settings.dumbbellPlateLoaded) }
+
+    private var barWeight: Double {
+        isDumbbell ? settings.dumbbellHandleWeight : settings.barWeightFor(eq)
+    }
+
+    private var inventory: [Double: Int] {
+        isDumbbell ? settings.dumbbellPlates : settings.plates
+    }
+
+    private var shownDisplay: Double {
+        (unit.fromKg(weightKg) * 100.0).rounded() / 100.0
+    }
+
+    private func applyDisplay(_ display: Double) {
+        let clamped = max(0, display)
+        let kg = unit.toKg(clamped)
+        weightKg = kg
+        onApplyWeightKg?(kg)
     }
 
     public var body: some View {
+        let load: PlateLoad? = plateMode ? PlateCalculator.compute(target: shownDisplay, bar: barWeight, inventory: inventory) : nil
+        let fixedStep = unit == .kg ? 2.5 : 5.0
+
         NavigationStack {
             ScrollView {
-                VStack(spacing: 24) {
-                    // Target Weight Header
-                    VStack(spacing: 8) {
-                        Text("TARGET WEIGHT")
-                            .font(.caption)
-                            .fontWeight(.bold)
-                            .foregroundColor(.secondary)
-
-                        HStack(spacing: 20) {
-                            Button {
-                                if targetWeight > barWeight + 5 {
-                                    targetWeight -= 5
-                                }
-                            } label: {
-                                Image(systemName: "minus.circle.fill")
-                                    .font(.system(size: 36))
-                            }
-
-                            Text("\(WeightFormatter.format(targetWeight)) \(state.weightUnit.label)")
-                                .font(.system(size: 40, weight: .bold, design: .rounded))
-
-                            Button {
-                                targetWeight += 5
-                            } label: {
-                                Image(systemName: "plus.circle.fill")
-                                    .font(.system(size: 36))
-                            }
-                        }
-
-                        if !load.exact {
-                            Text("Closest buildable: \(WeightFormatter.format(load.total)) \(state.weightUnit.label)")
-                                .font(.caption)
-                                .foregroundColor(.orange)
-                        } else {
-                            Text("Exact buildable weight")
-                                .font(.caption)
-                                .foregroundColor(.green)
-                        }
-                    }
-                    .padding()
-                    .frame(maxWidth: .infinity)
-                    .background(Color(UIColor.secondarySystemBackground))
-                    .cornerRadius(16)
-
-                    // Barbell Visual Graphic
-                    barbellGraphicView
-
-                    // Plates Breakdown Per Side
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Plates Per Side (Inner to Outer)")
-                            .font(.headline)
-
-                        if load.perSide.isEmpty {
-                            Text("Empty Bar (No plates required)")
-                                .font(.subheadline)
-                                .foregroundColor(.secondary)
-                                .padding(.vertical, 8)
-                        } else {
-                            ForEach(load.grouped, id: \.plate) { item in
-                                HStack {
-                                    Circle()
-                                        .fill(plateColor(item.plate))
-                                        .frame(width: 32, height: 32)
-                                        .overlay(
-                                            Text(WeightFormatter.format(item.plate))
-                                                .font(.caption2)
-                                                .fontWeight(.bold)
-                                                .foregroundColor(.white)
-                                        )
-
-                                    Text("\(item.count) × \(WeightFormatter.format(item.plate)) \(state.weightUnit.label)")
-                                        .font(.body)
-                                        .fontWeight(.semibold)
-
-                                    Spacer()
-
-                                    Text("= \(WeightFormatter.format(item.plate * Double(item.count))) \(state.weightUnit.label)")
-                                        .font(.subheadline)
-                                        .foregroundColor(.secondary)
-                                }
-                                .padding(.vertical, 4)
-                            }
-                        }
-                    }
-                    .padding()
-                    .background(Color(UIColor.secondarySystemBackground))
-                    .cornerRadius(16)
-
-                    // Bar Weight Selector
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Bar Weight")
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(exercise?.displayName ?? "Plate Calculator")
+                            .font(.title3.weight(.bold))
+                            .foregroundColor(palette.onSurface)
+                        Text(subtitleText)
                             .font(.subheadline)
-                            .foregroundColor(.secondary)
+                            .foregroundColor(palette.onSurfaceVariant)
+                    }
 
-                        let barOptions: [Double] = state.weightUnit == .lb ? [45.0, 35.0, 15.0] : [20.0, 15.0, 10.0]
-                        Picker("Bar Weight", selection: $barWeight) {
-                            ForEach(barOptions, id: \.self) { b in
-                                Text("\(WeightFormatter.format(b)) \(state.weightUnit.label)").tag(b)
-                            }
+                    if isDumbbell {
+                        Picker("Dumbbell type", selection: Binding(
+                            get: { settings.dumbbellPlateLoaded },
+                            set: { val in appState.updateSettings { $0.dumbbellPlateLoaded = val } }
+                        )) {
+                            Text("Fixed dumbbells").tag(false)
+                            Text("Plate-loaded").tag(true)
                         }
                         .pickerStyle(.segmented)
                     }
+
+                    // Diagram
+                    AppCard {
+                        Group {
+                            if let load = load {
+                                BarbellDiagramView(
+                                    load: load,
+                                    unit: unit,
+                                    plateColors: settings.plateColors,
+                                    isHandle: isDumbbell,
+                                    height: 145
+                                )
+                            } else {
+                                FixedDumbbellDiagramView(weightText: WeightFormatter.format(shownDisplay), height: 120)
+                            }
+                        }
+                        .padding(.vertical, 12)
+                        .padding(.horizontal, 8)
+                    }
+
+                    // Big number + stepper using PlateCalculator.step
+                    HStack {
+                        Button {
+                            if let load = load {
+                                if let next = PlateCalculator.step(current: load.total, bar: barWeight, inventory: inventory, direction: -1) {
+                                    applyDisplay(next)
+                                }
+                            } else {
+                                applyDisplay(max(0, shownDisplay - fixedStep))
+                            }
+                        } label: {
+                            Image(systemName: "minus")
+                                .font(.title3.weight(.bold))
+                                .foregroundColor(palette.onSecondaryContainer)
+                                .frame(width: 48, height: 48)
+                                .background(palette.secondaryContainer)
+                                .clipShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Spacer()
+
+                        VStack(spacing: 2) {
+                            Text("\(WeightFormatter.format(load?.total ?? shownDisplay)) \(unit.label)")
+                                .font(.title.weight(.bold).monospacedDigit())
+                                .foregroundColor(palette.onSurface)
+                            if isDumbbell {
+                                Text("each")
+                                    .font(.caption)
+                                    .foregroundColor(palette.onSurfaceVariant)
+                            }
+                        }
+
+                        Spacer()
+
+                        Button {
+                            if let load = load {
+                                if let next = PlateCalculator.step(current: load.total, bar: barWeight, inventory: inventory, direction: 1) {
+                                    applyDisplay(next)
+                                }
+                            } else {
+                                applyDisplay(shownDisplay + fixedStep)
+                            }
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.title3.weight(.bold))
+                                .foregroundColor(palette.onSecondaryContainer)
+                                .frame(width: 48, height: 48)
+                                .background(palette.secondaryContainer)
+                                .clipShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.vertical, 4)
+
+                    // Breakdown chips & warnings
+                    if let load = load {
+                        if load.belowBar {
+                            noticeBox("That's lighter than the \(isDumbbell ? "empty handle" : "empty bar") (\(WeightFormatter.format(barWeight)) \(unit.label)).")
+                        } else if load.perSide.isEmpty {
+                            Text(isDumbbell ? "Just the handle - no plates." : "Just the empty bar - no plates.")
+                                .font(.subheadline)
+                                .foregroundColor(palette.onSurfaceVariant)
+                        } else {
+                            Text("On each end")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundColor(palette.onSurfaceVariant)
+
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 105), spacing: 8)], alignment: .leading, spacing: 8) {
+                                ForEach(load.grouped, id: \.plate) { item in
+                                    HStack(spacing: 6) {
+                                        Circle()
+                                            .fill(PlateStyle.color(weight: item.plate, unit: unit, overrides: settings.plateColors))
+                                            .frame(width: 14, height: 14)
+                                            .overlay(Circle().stroke(palette.outlineVariant, lineWidth: 0.7))
+                                        Text("\(item.count > 1 ? "\(item.count) × " : "")\(WeightFormatter.format(item.plate)) \(unit.label)")
+                                            .font(.caption.weight(.semibold).monospacedDigit())
+                                            .foregroundColor(palette.onSurface)
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(palette.surfaceContainer)
+                                    .clipShape(Capsule())
+                                    .overlay(Capsule().stroke(palette.outlineVariant, lineWidth: 1))
+                                }
+                            }
+
+                            Text("Load heaviest first, closest to the center. Both ends the same.")
+                                .font(.caption)
+                                .foregroundColor(palette.onSurfaceVariant)
+                        }
+
+                        if !load.exact && !load.belowBar {
+                            noticeBox("You don't have plates for exactly \(WeightFormatter.format(shownDisplay)) \(unit.label). The closest you can load is \(WeightFormatter.format(load.total)) \(unit.label).")
+                            Button {
+                                applyDisplay(load.total)
+                            } label: {
+                                Text("Use \(WeightFormatter.format(load.total)) \(unit.label)")
+                                    .font(.headline)
+                                    .foregroundColor(palette.onPrimary)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 46)
+                                    .background(palette.primary)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                            }
+                        }
+                    }
+
+                    if let onEditEquipment = onEditEquipment {
+                        Button("Edit bars & plates") {
+                            dismiss()
+                            onEditEquipment()
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .foregroundColor(palette.primary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 4)
+                    }
                 }
-                .padding()
+                .padding(20)
             }
-            .navigationTitle("Plate Calculator")
+            .background(palette.background)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
-            .onAppear {
-                barWeight = state.repository.barbellWeight
-            }
         }
     }
 
-    private var barbellGraphicView: some View {
-        HStack(spacing: 3) {
-            // Left bar sleeve
-            Rectangle()
-                .fill(Color.gray.opacity(0.4))
-                .frame(width: 20, height: 12)
-
-            // Left plates reversed
-            ForEach(Array(load.perSide.reversed().enumerated()), id: \.offset) { _, p in
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(plateColor(p))
-                    .frame(width: 14, height: plateHeight(p))
-            }
-
-            // Left Bar collar
-            Rectangle()
-                .fill(Color.gray)
-                .frame(width: 10, height: 44)
-
-            // Central barbell shaft
-            Rectangle()
-                .fill(Color.gray.opacity(0.6))
-                .frame(height: 14)
-
-            // Right Bar collar
-            Rectangle()
-                .fill(Color.gray)
-                .frame(width: 10, height: 44)
-
-            // Right plates
-            ForEach(Array(load.perSide.enumerated()), id: \.offset) { _, p in
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(plateColor(p))
-                    .frame(width: 14, height: plateHeight(p))
-            }
-
-            // Right bar sleeve
-            Rectangle()
-                .fill(Color.gray.opacity(0.4))
-                .frame(width: 20, height: 12)
+    private var subtitleText: String {
+        if isDumbbell { return "Per dumbbell" }
+        if eq == .plateLoaded {
+            return barWeight > 0 ? "Plate loaded - sled \(WeightFormatter.format(barWeight)) \(unit.label)" : "Plate loaded - plates only"
         }
-        .frame(height: 110)
-        .padding(.horizontal)
+        return "\(eq.label) - bar \(WeightFormatter.format(barWeight)) \(unit.label)"
     }
 
-    private func plateHeight(_ plate: Double) -> CGFloat {
-        if plate >= 45.0 || plate >= 20.0 { return 96 }
-        if plate >= 35.0 || plate >= 15.0 { return 82 }
-        if plate >= 25.0 || plate >= 10.0 { return 70 }
-        if plate >= 10.0 || plate >= 5.0 { return 54 }
-        if plate >= 5.0 || plate >= 2.5 { return 42 }
-        return 32
-    }
-
-    private func plateColor(_ plate: Double) -> Color {
-        if plate >= 45.0 || plate >= 25.0 { return .blue }
-        if plate >= 35.0 || plate >= 20.0 { return .yellow }
-        if plate >= 25.0 || plate >= 15.0 { return .green }
-        if plate >= 10.0 || plate >= 10.0 { return .gray }
-        if plate >= 5.0 || plate >= 5.0 { return .orange }
-        return .purple
+    private func noticeBox(_ text: String) -> some View {
+        Text(text)
+            .font(.subheadline)
+            .foregroundColor(palette.onTertiaryContainer)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(palette.tertiaryContainer)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 }

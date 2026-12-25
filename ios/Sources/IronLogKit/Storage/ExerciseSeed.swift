@@ -1,223 +1,607 @@
 import Foundation
 
+/// Curated core exercises (exact parity with Android `ExerciseSeed`) plus loader for the bundled
+/// public-domain `exercise_library.json` (800+ exercises, deduplicated against curated exercises).
 public enum ExerciseSeed {
+    private static func ex(
+        _ id: String,
+        _ name: String,
+        _ equipment: Equipment,
+        _ primary: [Muscle],
+        _ secondary: [Muscle],
+        _ anim: String?,
+        _ steps: String,
+        _ tips: String = "",
+        track: TrackType? = nil
+    ) -> Exercise {
+        let resolvedTrack = track ?? (equipment == .bodyweight ? .bodyweightReps : .weightReps)
+        let formattedSteps = steps
+            .split(separator: "|")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .joined(separator: "\n")
+        return Exercise(
+            id: id,
+            name: name,
+            equipment: equipment,
+            trackType: resolvedTrack,
+            primaryMuscles: primary,
+            secondaryMuscles: secondary,
+            instructions: formattedSteps,
+            tips: tips,
+            animationKey: anim,
+            isFavorite: false,
+            isArchived: false,
+            isBuiltIn: true
+        )
+    }
+
+    public static let curatedExercises: [Exercise] = [
+        // ---- Chest ----
+        ex("barbell_bench_press", "Bench Press (Barbell)", .barbell, [.chest], [.frontDelts, .triceps], "bench_press",
+           "Lie on the bench with eyes under the bar, feet flat, shoulder blades pinched together.|Grip just outside shoulder width and unrack the bar over your shoulders.|Lower the bar under control to your mid-chest.|Press up and slightly back until your arms are locked out.",
+           "Keep your wrists stacked over your elbows and your glutes on the bench."),
+        ex("incline_barbell_bench_press", "Incline Bench Press (Barbell)", .barbell, [.chest, .frontDelts], [.triceps], "incline_press",
+           "Set the bench to 30-45 degrees and lie back with your eyes under the bar.|Unrack with a shoulder-width-plus grip.|Lower the bar to your upper chest.|Press back up to lockout over your shoulders.",
+           "A steeper incline shifts load from the chest onto the front delts."),
+        ex("smith_machine_bench_press", "Bench Press (Smith Machine)", .smith, [.chest], [.frontDelts, .triceps], "smith_bench_press",
+           "Position a flat bench under the Smith bar so the bar lines up with your mid-chest.|Grip just outside shoulder width, unhook the bar, and lower under control to your chest.|Press straight back up to lockout.",
+           "Pinch your shoulder blades back into the pad before unracking."),
+        ex("incline_smith_bench_press", "Incline Bench Press (Smith Machine)", .smith, [.chest, .frontDelts], [.triceps], "smith_bench_press",
+           "Set an incline bench at 30-45 degrees under the Smith bar so it lowers to your upper chest.|Unrack and lower slowly until your elbows are below bench level.|Press smoothly to lockout without bouncing.",
+           "Position the bench so the fixed bar path meets your upper chest, not your neck."),
+        ex("dumbbell_bench_press", "Bench Press (Dumbbell)", .dumbbell, [.chest], [.frontDelts, .triceps], "db_bench_press",
+           "Sit with the dumbbells on your thighs, then lie back and kick them up to chest level.|Press them up until your arms are straight, palms facing forward.|Lower slowly until your upper arms are just below parallel to the floor.|Press back up.",
+           "Log the weight of ONE dumbbell."),
+        ex("incline_dumbbell_press", "Incline Chest Press (Dumbbell)", .dumbbell, [.chest, .frontDelts], [.triceps], "db_incline_press",
+           "Set the bench to 30 degrees and bring the dumbbells to your shoulders.|Press them up and slightly together over your upper chest.|Lower under control until you feel a stretch across the chest.",
+           "Log the weight of ONE dumbbell."),
+        ex("close_grip_dumbbell_press", "Bench Press - Close Grip (Dumbbell)", .dumbbell, [.triceps, .chest], [.frontDelts], "db_bench_press",
+           "Lie on a flat bench holding two dumbbells pressed together over your chest with a neutral grip.|Keep your elbows tucked close to your ribs as you lower the dumbbells to your lower chest.|Press straight back up while squeezing the dumbbells together.",
+           "Log the weight of ONE dumbbell."),
+        ex("machine_chest_press", "Chest Press (Machine)", .machine, [.chest], [.frontDelts, .triceps], "machine_chest_press",
+           "Adjust the seat so the handles line up with your mid-chest.|Press the handles forward until your arms are almost straight.|Return slowly, keeping tension on the chest.",
+           "Keep your back flat against the pad."),
+        ex("incline_machine_chest_press", "Incline Chest Press (Machine)", .machine, [.chest, .frontDelts], [.triceps], "incline_press",
+           "Adjust the seat so the handles start at upper-chest height.|Brace your back against the pad and press up and forward to full extension.|Lower slowly until you feel a stretch across your upper pecs.",
+           "Keep your shoulders pinned down away from your ears."),
+        ex("chest_press_plate_loaded", "Chest Press (Plate Loaded)", .plateLoaded, [.chest], [.frontDelts, .triceps], "machine_chest_press",
+           "Load plates evenly onto both horns and set the seat so the handles align with your mid-chest.|Retract your shoulder blades against the pad and press the handles forward to lockout.|Lower with a controlled 2-second eccentric.",
+           "Drive through your palms while keeping your upper back glued to the pad."),
+        ex("incline_chest_press_plate_loaded", "Incline Chest Press (Plate Loaded)", .plateLoaded, [.chest, .frontDelts], [.triceps], "machine_chest_press",
+           "Load plates onto the incline press arms and adjust the seat so the handles start at clavicle level.|Press up and slightly inward until your arms are extended.|Control the weight all the way back down.",
+           "Great for overloading the upper chest without spotter risk."),
+        ex("dumbbell_fly", "Chest Fly (Dumbbell)", .dumbbell, [.chest], [.frontDelts], "fly_lying",
+           "Lie on a flat bench holding the dumbbells above your chest, palms facing each other.|With a slight bend in your elbows, open your arms out wide in an arc.|Stop when you feel a deep chest stretch, then squeeze the dumbbells back together.",
+           "Use lighter weight than a press - this is a stretch-and-squeeze movement."),
+        ex("incline_dumbbell_fly", "Incline Chest Fly (Dumbbell)", .dumbbell, [.chest, .frontDelts], [], "fly_lying",
+           "Set a bench to 30 degrees and hold dumbbells above your upper chest with palms facing in.|Maintain a soft bend in your elbows and open your arms wide into a stretch.|Bring the dumbbells back together in a wide hug motion.",
+           "Log the weight of ONE dumbbell."),
+        ex("band_chest_fly", "Chest Fly (Band)", .band, [.chest], [.frontDelts], "fly_front",
+           "Anchor a resistance band behind you at chest height and step forward until there is tension.|With a slight bend in your elbows, sweep your hands together in front of your chest.|Squeeze your pecs for a count, then open slowly.",
+           "Step further forward to increase tension at the stretched position."),
+        ex("cable_crossover", "Cable Crossover", .cable, [.chest], [.frontDelts], "fly_front",
+           "Set both pulleys high and grab a handle in each hand. Step forward into a staggered stance.|With a slight elbow bend, sweep your hands down and together in front of your hips.|Squeeze your chest, then return slowly to the start.",
+           "Move the pulleys lower to bias the upper chest."),
+        ex("pec_deck", "Pec Deck (Machine)", .machine, [.chest], [.frontDelts], "pec_deck",
+           "Adjust the seat so the handles are at chest height.|Press the handles together in front of your chest.|Pause, then open slowly until you feel a stretch.",
+           "Keep your shoulder blades pinned back against the pad."),
+        ex("push_up", "Push-Up", .bodyweight, [.chest], [.frontDelts, .triceps, .abs], "push_up",
+           "Start in a high plank with hands slightly wider than your shoulders.|Brace your abs and glutes so your body forms a straight line.|Lower your chest to just above the floor.|Push back up to full lockout.",
+           "Add weight with a plate or backpack - log it as added weight."),
+        ex("chest_dip", "Chest Dip", .bodyweight, [.chest, .triceps], [.frontDelts], "dip",
+           "Support yourself on parallel bars with straight arms, leaning your torso forward.|Lower until your upper arms are about parallel to the floor.|Press back up to lockout.",
+           "Lean forward to emphasize the chest; stay upright to emphasize triceps."),
+
+        // ---- Back ----
+        ex("conventional_deadlift", "Deadlift", .barbell, [.glutes, .hamstrings, .lowerBack], [.quads, .traps, .lats, .forearms, .upperBack], "deadlift",
+           "Stand with the bar over mid-foot, feet hip width apart.|Hinge down and grip the bar just outside your knees. Chest up, back flat, lats tight.|Push the floor away, keeping the bar against your legs.|Stand tall at the top, then lower with control by hinging at the hips first.",
+           "Think 'push the floor away' rather than 'pull the bar up'."),
+        ex("trap_bar_deadlift", "Trap Bar Deadlift", .trapBar, [.quads, .glutes], [.hamstrings, .lowerBack, .traps, .forearms], "deadlift",
+           "Step inside the hex bar and grip the handles. Hips down, chest up.|Drive through your feet to stand tall.|Lower under control back to the floor.",
+           "Easier on the lower back than a straight bar for many lifters."),
+        ex("barbell_row", "Bent Over Row (Barbell)", .barbell, [.upperBack, .lats], [.rearDelts, .biceps, .lowerBack, .forearms], "bent_row",
+           "Hinge forward at the hips until your torso is roughly 45 degrees to the floor, bar hanging below your shoulders.|Pull the bar to your lower ribs, driving your elbows back.|Lower slowly until your arms are straight.",
+           "Keep your back flat; do not use body English to swing the weight."),
+        ex("bent_over_dumbbell_row", "Bent Over Row (Dumbbell)", .dumbbell, [.upperBack, .lats], [.rearDelts, .biceps, .lowerBack, .forearms], "db_bent_row",
+           "Stand with feet hip-width apart and hinge forward until your torso is near 45 degrees, holding a dumbbell in each hand.|Row both dumbbells up toward your hips while squeezing your shoulder blades together.|Lower slowly to a full stretch.",
+           "Log the weight of ONE dumbbell."),
+        ex("dumbbell_row", "One-Arm Dumbbell Row", .dumbbell, [.lats, .upperBack], [.rearDelts, .biceps, .forearms], "one_arm_row",
+           "Place one hand and knee on a bench, back flat.|Pull the dumbbell toward your hip, leading with the elbow.|Lower until your arm is fully extended and your lat is stretched.",
+           "Log the weight of ONE dumbbell."),
+        ex("t_bar_row", "T-Bar Row", .barbell, [.upperBack, .lats], [.rearDelts, .biceps, .lowerBack], "bent_row",
+           "Straddle the bar, hinge forward and grip the handle.|Pull the weight to your chest, squeezing the shoulder blades together.|Lower under control.",
+           "Keep your chest up and spine neutral throughout the set."),
+        ex("t_bar_row_plate_loaded", "T-Bar Row (Plate Loaded)", .plateLoaded, [.upperBack, .lats], [.rearDelts, .biceps, .lowerBack], "bent_row",
+           "Brace your chest against the pad or stand on the footplates and grip the handles.|Row the lever up toward your sternum, driving your elbows back.|Lower slowly into a full upper-back stretch.",
+           "Let your shoulder blades protract slightly at the bottom, then retract hard as you pull."),
+        ex("seated_cable_row", "Seated Cable Row", .cable, [.upperBack, .lats], [.rearDelts, .biceps], "seated_row",
+           "Sit tall with your feet braced and knees slightly bent.|Pull the handle to your lower stomach, squeezing your shoulder blades together.|Return slowly until your arms are straight, without rounding your back.",
+           "Keep your torso still - the movement comes from the arms and shoulder blades."),
+        ex("seated_row_machine", "Seated Row (Machine)", .machine, [.upperBack, .lats], [.rearDelts, .biceps], "machine_row",
+           "Adjust the seat and chest pad so you can just reach the handles with straight arms.|Brace your chest against the pad and pull the handles back until your elbows pass your ribs.|Return under control.",
+           "Pause briefly at peak contraction to maximize upper-back recruitment."),
+        ex("seated_row_plate_loaded", "Seated Row (Plate Loaded)", .plateLoaded, [.upperBack, .lats], [.rearDelts, .biceps], "machine_row",
+           "Load plates onto the machine arms and adjust the seat so the chest pad supports your sternum.|Pull both handles back toward your torso, leading with your elbows.|Lower slowly until your lats are fully stretched.",
+           "Can be performed two-armed or one arm at a time for a deeper stretch."),
+        ex("low_row_machine", "Low Row (Machine)", .machine, [.lats, .upperBack], [.rearDelts, .biceps], "machine_row",
+           "Sit tall with your chest against the pad and grip the low handles.|Pull up and back toward your lower ribs while keeping your shoulders down.|Extend your arms slowly back to the start.",
+           "Drive your elbows down and back to target the lower lats."),
+        ex("pull_up", "Pull-Up", .bodyweight, [.lats], [.biceps, .upperBack, .rearDelts, .forearms], "pull_up",
+           "Hang from the bar with an overhand grip a little wider than your shoulders.|Pull your chest up to the bar by driving your elbows down.|Lower yourself until your arms are fully straight.",
+           "Log negative added weight for assisted pull-ups."),
+        ex("chin_up", "Chin-Up", .bodyweight, [.lats, .biceps], [.upperBack, .forearms], "pull_up",
+           "Hang from the bar with an underhand, shoulder-width grip.|Pull until your chin clears the bar.|Lower under control to a full hang.",
+           "Keep your ribs tucked and avoid kicking with your legs."),
+        ex("lat_pulldown", "Lat Pulldown", .cable, [.lats], [.biceps, .upperBack, .rearDelts], "lat_pulldown",
+           "Sit with your thighs secured under the pads and grip the bar wider than your shoulders.|Lean back slightly and pull the bar to your upper chest.|Control the bar back up until your arms are straight.",
+           "Do not yank with your body - pull with your elbows."),
+        ex("lat_pulldown_machine", "Lat Pulldown (Machine)", .machine, [.lats], [.biceps, .upperBack, .rearDelts], "lat_pulldown",
+           "Adjust the seat and thigh pad so your legs are anchored firmly.|Grip the overhead handles and pull your elbows down toward your sides.|Let the handles rise slowly until your lats are fully stretched.",
+           "Keep your chest proud and drive your elbows into your back pockets."),
+        ex("lat_pulldown_plate_loaded", "Lat Pulldown (Plate Loaded)", .plateLoaded, [.lats], [.biceps, .upperBack, .rearDelts], "lat_pulldown",
+           "Load plates evenly onto the independent pulldown arms and secure your thighs under the roller pad.|Reach up to grip the handles, then pull down and back in an arc until your hands reach chest height.|Control the ascent to a full overhead stretch.",
+           "Keep your torso upright and initiate every rep by depressing your shoulder blades."),
+        ex("lat_pushdown_cable", "Lat Pushdown (Cable)", .cable, [.lats], [.triceps, .upperBack, .abs], "straight_arm_pulldown",
+           "Attach a straight bar or rope to a high pulley and step back, hinging slightly at the hips.|With arms nearly straight and elbows locked in a soft bend, sweep the bar down in an arc to your thighs.|Squeeze your lats hard at the bottom, then return slowly to eye level.",
+           "Do not bend and extend your elbows like a triceps pushdown - the motion comes from the shoulder joint."),
+        ex("back_extension", "Back Extension", .bodyweight, [.lowerBack], [.glutes, .hamstrings], "back_extension",
+           "Set the pad just below your hips and cross your arms over your chest.|Lower your torso until you feel a hamstring stretch.|Raise back up until your body forms a straight line - do not hyperextend.",
+           "Hold a plate to your chest to make it harder."),
+        ex("barbell_shrug", "Shrug (Barbell)", .barbell, [.traps], [.forearms], "shrug",
+           "Stand holding the bar in front of your thighs, arms straight.|Shrug your shoulders straight up toward your ears.|Hold for a beat, then lower slowly.",
+           "Do not roll your shoulders."),
+        ex("dumbbell_shrug", "Shrug (Dumbbell)", .dumbbell, [.traps], [.forearms], "db_shrug",
+           "Stand holding a dumbbell in each hand at your sides.|Shrug your shoulders straight up, then lower slowly.",
+           "Log the weight of ONE dumbbell."),
+        ex("face_pull", "Face Pull", .cable, [.rearDelts, .upperBack], [.traps, .sideDelts], "face_pull",
+           "Set a rope at face height and step back so the cable is taut.|Pull the rope toward your face, flaring your elbows out and high.|Squeeze your rear delts, then return slowly.",
+           "Great for shoulder health - keep the weight light."),
+        ex("dead_hang", "Hanging Stationary", .bodyweight, [.forearms, .lats], [.upperBack], "pull_up",
+           "Grip an overhead pull-up bar with a shoulder-width overhand grip.|Hang with your arms straight and shoulders slightly engaged.|Hold for the target time while breathing steadily.",
+           "Great for grip strength and shoulder decompression.", track: .duration),
+
+        // ---- Shoulders ----
+        ex("overhead_press", "Overhead Press", .barbell, [.frontDelts, .sideDelts], [.triceps, .traps, .upperBack], "overhead_press",
+           "Stand with the bar resting on your front delts, grip just outside your shoulders.|Squeeze your glutes and brace your abs.|Press the bar straight up, moving your head through once the bar passes your forehead.|Lower back to your shoulders under control.",
+           "Do not lean back excessively - keep your ribs down."),
+        ex("seated_overhead_press_barbell", "Seated Overhead Press (Barbell)", .barbell, [.frontDelts, .sideDelts], [.triceps, .upperBack], "overhead_press",
+           "Sit on an upright bench with your back supported and unrack the barbell to your upper chest.|Press the bar straight overhead to lockout.|Lower under control to chin or collarbone level.",
+           "Keep your lower back pressed against the pad rather than arching excessively."),
+        ex("dumbbell_shoulder_press", "Shoulder Press (Dumbbell)", .dumbbell, [.frontDelts, .sideDelts], [.triceps, .traps], "db_shoulder_press",
+           "Sit or stand with the dumbbells at shoulder height.|Press them overhead until your arms are straight.|Lower back to shoulder height.",
+           "Log the weight of ONE dumbbell."),
+        ex("seated_overhead_press_dumbbell", "Seated Overhead Press (Dumbbell)", .dumbbell, [.frontDelts, .sideDelts], [.triceps], "db_shoulder_press",
+           "Sit on an upright bench and kick the dumbbells up to shoulder level.|Press both dumbbells overhead until your arms are extended.|Lower slowly until the dumbbells touch shoulder height.",
+           "Log the weight of ONE dumbbell."),
+        ex("arnold_press", "Arnold Press", .dumbbell, [.frontDelts, .sideDelts], [.triceps], "arnold_press",
+           "Start with the dumbbells in front of your chest, palms facing you.|Rotate your palms outward as you press overhead.|Reverse the rotation as you lower.",
+           "Log the weight of ONE dumbbell."),
+        ex("machine_shoulder_press", "Shoulder Press (Machine)", .machine, [.frontDelts, .sideDelts], [.triceps], "machine_shoulder_press",
+           "Adjust the seat so the handles start at shoulder height.|Press up until your arms are almost straight.|Lower slowly.",
+           "Keep your torso upright and wrists stacked under the handles."),
+        ex("shoulder_press_plate_loaded", "Shoulder Press (Plate Loaded)", .plateLoaded, [.frontDelts, .sideDelts], [.triceps], "machine_shoulder_press",
+           "Load plates onto the machine horns and adjust the seat so the handles start at shoulder level.|Brace your core and press the handles overhead to lockout.|Lower slowly without letting the weights slam.",
+           "Keep your elbows slightly forward of your torso rather than flared straight out."),
+        ex("lateral_raise", "Lateral Raise (Dumbbell)", .dumbbell, [.sideDelts], [.frontDelts, .traps], "lateral_raise",
+           "Stand holding dumbbells at your sides with a slight bend in the elbows.|Raise your arms out to the sides until they reach shoulder height.|Lower slowly - do not swing.",
+           "Lead with your elbows, not your hands. Log the weight of ONE dumbbell."),
+        ex("cable_lateral_raise", "Cable Lateral Raise", .cable, [.sideDelts], [.frontDelts], "lateral_raise",
+           "Stand side-on to a low pulley and grab the handle with your far hand.|Raise your arm out to the side to shoulder height.|Lower slowly, keeping constant tension.",
+           "Run the cable behind your legs or at wrist height for a better resistance profile."),
+        ex("machine_lateral_raise", "Lateral Raise (Machine)", .machine, [.sideDelts], [.frontDelts, .traps], "lateral_raise",
+           "Adjust the seat so your shoulder joints align with the machine's pivot point and place your elbows against the pads.|Raise your arms out to shoulder height.|Lower slowly without letting the stack touch down.",
+           "Push outward with your elbows rather than gripping tightly with your hands."),
+        ex("front_raise", "Front Raise (Dumbbell)", .dumbbell, [.frontDelts], [.sideDelts, .chest], "front_raise",
+           "Stand holding the dumbbells in front of your thighs.|Raise one or both arms straight in front of you to shoulder height.|Lower slowly.",
+           "Log the weight of ONE dumbbell."),
+        ex("rear_delt_fly", "Rear Delt Fly", .dumbbell, [.rearDelts], [.upperBack, .traps], "reverse_fly",
+           "Hinge forward at the hips with a flat back, dumbbells hanging below your chest.|Raise your arms out and back with a soft elbow bend until level with your torso.|Lower slowly.",
+           "Log the weight of ONE dumbbell."),
+        ex("cable_reverse_fly", "Reverse Fly (Cable)", .cable, [.rearDelts], [.upperBack, .traps], "reverse_fly",
+           "Set two pulleys at shoulder height and grab the left cable with your right hand and right cable with your left.|Step back and sweep your arms out and back to shoulder level.|Return slowly with control.",
+           "Keep your elbows slightly bent at a fixed angle and avoid shrugging."),
+        ex("machine_reverse_fly", "Reverse Fly (Machine)", .machine, [.rearDelts], [.upperBack, .traps], "reverse_fly",
+           "Sit facing the chest pad and grab the horizontal handles with straight arms.|Sweep your arms wide and back until in line with your torso.|Return slowly under control.",
+           "Think of pushing the walls apart rather than pinching your shoulder blades."),
+        ex("reverse_pec_deck", "Reverse Pec Deck", .machine, [.rearDelts], [.upperBack, .traps], "reverse_fly",
+           "Sit facing the pad with your chest supported and grab the handles.|Sweep your arms back and out until in line with your shoulders.|Return slowly.",
+           "Keep your shoulders relaxed down away from your ears."),
+
+        // ---- Arms ----
+        ex("barbell_curl", "Bicep Curl (Barbell)", .barbell, [.biceps], [.forearms], "barbell_curl",
+           "Stand holding the bar with an underhand, shoulder-width grip.|Curl the bar up to your shoulders, keeping your elbows pinned to your sides.|Lower slowly to full extension.",
+           "Do not swing your torso."),
+        ex("ez_bar_curl", "EZ-Bar Curl", .ezBar, [.biceps], [.forearms], "barbell_curl",
+           "Hold the EZ bar on the angled grips.|Curl up while keeping your upper arms still.|Lower under control.",
+           "The angled grip is kinder on the wrists."),
+        ex("dumbbell_curl", "Bicep Curl (Dumbbell)", .dumbbell, [.biceps], [.forearms], "biceps_curl",
+           "Stand holding dumbbells at your sides, palms forward.|Curl the weights up to your shoulders.|Lower slowly.",
+           "Log the weight of ONE dumbbell."),
+        ex("hammer_curl", "Hammer Curl", .dumbbell, [.biceps, .forearms], [], "biceps_curl",
+           "Hold the dumbbells with palms facing each other.|Curl up without rotating your wrists.|Lower under control.",
+           "Log the weight of ONE dumbbell."),
+        ex("cross_body_curl", "Cross Body Curl", .dumbbell, [.biceps, .forearms], [], "biceps_curl",
+           "Stand holding dumbbells at your sides with a neutral grip.|Curl one dumbbell across your torso toward the opposite shoulder while keeping your elbow pinned.|Lower under control and repeat on the other side.",
+           "Targets the brachialis and forearm flexors. Log the weight of ONE dumbbell."),
+        ex("preacher_curl", "Preacher Curl", .ezBar, [.biceps], [.forearms], "preacher_curl",
+           "Rest your upper arms on the preacher pad and grip the bar.|Curl up until your forearms are vertical.|Lower slowly until your arms are almost straight.",
+           "Do not fully lock out at the bottom."),
+        ex("barbell_preacher_curl", "Preacher Curl (Barbell)", .barbell, [.biceps], [.forearms], "preacher_curl",
+           "Sit at a preacher bench with your upper arms flat on the pad and grip a straight barbell underhand.|Curl the bar up toward your chin while keeping your triceps on the pad.|Lower slowly until your arms are nearly extended.",
+           "Use a controlled tempo at the bottom where leverage is hardest."),
+        ex("dumbbell_preacher_curl", "Preacher Curl (Dumbbell)", .dumbbell, [.biceps], [.forearms], "preacher_curl",
+           "Rest one or both upper arms on the preacher pad holding dumbbells underhand.|Curl up to full flexion without lifting your elbows off the pad.|Lower slowly into a deep stretch.",
+           "Log the weight of ONE dumbbell."),
+        ex("machine_preacher_curl", "Preacher Curl (Machine)", .machine, [.biceps], [.forearms], "preacher_curl",
+           "Adjust the seat so your armpits rest comfortably at the top of the preacher pad and grip the handles.|Curl the handles up and squeeze your biceps at the top.|Lower slowly without letting the weight stack clang.",
+           "Keep your wrists neutral or slightly supinated throughout."),
+        ex("plate_loaded_preacher_curl", "Preacher Curl (Plate Loaded)", .plateLoaded, [.biceps], [.forearms], "preacher_curl",
+           "Load plates onto the horn, set the seat height, and rest your upper arms flat against the angled pad.|Curl the handle up in a smooth arc and squeeze at the top.|Lower under strict control.",
+           "Keep your chest pressed against the top edge of the pad."),
+        ex("dumbbell_spider_curl", "Spider Curl (Dumbbell)", .dumbbell, [.biceps], [.forearms], "preacher_curl",
+           "Lie chest-down on an incline bench set to 45 degrees with your arms hanging straight down holding dumbbells.|Keeping your upper arms vertical, curl the dumbbells up toward your shoulders.|Squeeze hard at the top, then lower slowly.",
+           "Log the weight of ONE dumbbell."),
+        ex("machine_bicep_curl", "Bicep Curl (Machine)", .machine, [.biceps], [.forearms], "preacher_curl",
+           "Adjust the seat so your elbows align with the machine's pivot axis and rest your upper arms on the pad.|Curl the handles up toward your shoulders.|Lower slowly to a full stretch.",
+           "Keep your elbows aligned with the machine cam for smooth tension."),
+        ex("cable_curl", "Bicep Curl (Cable)", .cable, [.biceps], [.forearms], "biceps_curl",
+           "Face a low pulley and hold the bar or rope.|Curl toward your shoulders, elbows fixed.|Lower slowly under constant tension.",
+           "Step back slightly so the cable stays taut at the bottom."),
+        ex("triceps_pushdown", "Triceps Pushdown", .cable, [.triceps], [], "triceps_pushdown",
+           "Stand facing a high pulley, elbows pinned to your sides.|Push the bar or rope down until your arms are straight.|Return slowly until your forearms are just past parallel.",
+           "Keep your elbows still - only the forearms move."),
+        ex("cable_triceps_extension", "Triceps Extension (Cable)", .cable, [.triceps], [], "overhead_tri_ext",
+           "Attach a rope to a pulley, face away from the stack, and hold the rope behind your head with elbows bent.|Extend your forearms overhead and slightly forward until your arms are straight.|Control the rope back behind your head for a deep triceps stretch.",
+           "Trains the long head of the triceps in its lengthened position."),
+        ex("dumbbell_triceps_extension", "Triceps Extension (Dumbbell)", .dumbbell, [.triceps], [], "overhead_tri_ext",
+           "Stand or sit holding a dumbbell overhead, or hinge forward for a bent-over extension.|Bend at the elbows to lower the weight under control, keeping your upper arms stationary.|Extend your arms to full lockout and squeeze your triceps.",
+           "Keep your upper arms fixed in place so all motion happens at the elbow."),
+        ex("bent_over_triceps_extension", "Bent Over Tricep Extension (Dumbbell)", .dumbbell, [.triceps], [.rearDelts], "triceps_kickback",
+           "Hinge forward at the hips with a flat back and tuck your upper arms parallel to your torso.|Extend your forearms straight back until your arms are locked out.|Pause briefly at lockout, then lower under control.",
+           "Do not let your elbows drop - keep your upper arms parallel to the floor. Log ONE dumbbell."),
+        ex("skull_crusher", "Skull Crusher", .ezBar, [.triceps], [.frontDelts], "skull_crusher",
+           "Lie on a bench holding the EZ bar over your chest, arms straight.|Bend only at the elbows to lower the bar toward your forehead.|Extend back to the start.",
+           "Keep your upper arms vertical or angled slightly back toward your head."),
+        ex("barbell_skull_crusher", "Skullcrusher (Barbell)", .barbell, [.triceps], [.frontDelts], "skull_crusher",
+           "Lie on a flat bench holding a straight barbell over your shoulders with a narrow grip.|Lower the bar toward your forehead or just behind your head by bending only your elbows.|Extend your elbows back to lockout.",
+           "Angling your upper arms slightly back keeps constant tension on the triceps."),
+        ex("dumbbell_skull_crusher", "Skullcrusher (Dumbbell)", .dumbbell, [.triceps], [.frontDelts], "skull_crusher",
+           "Lie on a flat bench holding a dumbbell in each hand with palms facing each other.|Lower the dumbbells beside your temples by bending at the elbows.|Press back up to full elbow extension.",
+           "Log the weight of ONE dumbbell."),
+        ex("overhead_triceps_extension", "Overhead Triceps Extension", .dumbbell, [.triceps], [], "overhead_tri_ext",
+           "Hold one dumbbell with both hands overhead.|Lower it behind your head by bending your elbows.|Extend back up to full lockout.",
+           "Keep your elbows close to your ears."),
+        ex("close_grip_bench_press", "Close-Grip Bench Press", .barbell, [.triceps], [.chest, .frontDelts], "bench_press",
+           "Lie on the bench and grip the bar slightly narrower than shoulder width.|Lower the bar to your lower chest, elbows tucked.|Press back up to lockout.",
+           "A shoulder-width grip is plenty narrow - going too narrow stresses the wrists."),
+        ex("bench_dip", "Triceps Dip", .bodyweight, [.triceps], [.chest, .frontDelts], "bench_dip",
+           "Support yourself on parallel bars, torso upright.|Lower until your elbows reach about 90 degrees.|Press back up.",
+           "Keep your torso upright and elbows tucked back to focus on triceps."),
+        ex("seated_dip_machine", "Seated Dip (Machine)", .machine, [.triceps, .chest], [.frontDelts], "seated_dip_machine",
+           "Sit tall in the dip machine with your back against the pad and grip the handles.|Press the handles down until your arms are almost locked out.|Allow the handles to rise slowly until your elbows reach 90 degrees.",
+           "Keep your shoulders depressed down away from your ears as the handles rise."),
+        ex("wrist_curl", "Wrist Curl", .dumbbell, [.forearms], [], "wrist_curl",
+           "Sit with your forearms resting on your thighs, palms up, hands hanging over your knees.|Let the weight roll to your fingertips, then curl your wrists up.|Lower slowly.",
+           "Log the weight of ONE dumbbell."),
+
+        // ---- Legs ----
+        ex("barbell_back_squat", "Back Squat (Barbell)", .barbell, [.quads, .glutes], [.adductors, .hamstrings, .lowerBack, .abs], "squat",
+           "Set the bar on your upper back, grip it firmly and unrack.|Stand with feet shoulder width apart, toes slightly out.|Brace, then sit down and back until your thighs are at least parallel.|Drive up through your whole foot to stand.",
+           "Keep your knees tracking over your toes and your chest up."),
+        ex("pause_squat", "Pause Squat (Barbell)", .barbell, [.quads, .glutes], [.adductors, .hamstrings, .lowerBack, .abs], "squat",
+           "Unrack the barbell on your upper back and set your stance.|Descend under control into the bottom of your squat and hold a strict 2-3 second pause while staying tight.|Drive explosively back up without bouncing first.",
+           "Stay braced in the hole - do not relax your core or sink onto your calves."),
+        ex("front_squat", "Front Squat", .barbell, [.quads], [.glutes, .abs, .upperBack], "front_squat",
+           "Rest the bar on your front delts with elbows high.|Squat down keeping an upright torso.|Drive back up.",
+           "If your wrists are tight, use a cross-arm grip."),
+        ex("goblet_squat", "Goblet Squat", .dumbbell, [.quads, .glutes], [.abs, .adductors], "goblet_squat",
+           "Hold one dumbbell vertically against your chest.|Squat down between your knees, keeping your chest tall.|Stand back up.",
+           "Log the weight of the single dumbbell."),
+        ex("smith_machine_squat", "Squat (Smith Machine)", .smith, [.quads, .glutes], [.adductors, .hamstrings], "smith_squat",
+           "Set the bar on your upper back and unrack with feet slightly in front of the bar.|Squat down until thighs are parallel.|Drive back up and re-rack.",
+           "Placing your feet slightly forward increases quad and glute leverage."),
+        ex("leg_press", "Leg Press", .machine, [.quads, .glutes], [.hamstrings, .adductors], "leg_press",
+           "Sit with your back flat against the pad and feet shoulder width on the platform.|Lower the platform until your knees are around 90 degrees.|Press back up without locking your knees.",
+           "Do not let your lower back peel off the seat."),
+        ex("seated_leg_press_machine", "Seated Leg Press (Machine)", .machine, [.quads, .glutes], [.hamstrings, .adductors], "seated_leg_press",
+           "Adjust the seat position on the horizontal leg press so your knees start near 90 degrees.|Place your feet hip-to-shoulder width on the footplate and press until your legs are extended.|Return slowly without letting the weight stack touch.",
+           "Place feet lower on the platform to bias quads, or higher to bias glutes."),
+        ex("leg_press_plate_loaded", "Leg Press (Plate Loaded)", .plateLoaded, [.quads, .glutes], [.hamstrings, .adductors], "leg_press",
+           "Load plates evenly onto the 45-degree sled and sit with your lower back and hips pressed firmly into the pad.|Press the platform up, rotate the safety handles out, and lower the sled until your thighs are at least 90 degrees to your shins.|Drive through your mid-foot and heels to press the sled back up, then re-engage the safeties.",
+           "Stop the descent just before your tailbone curls off the seat pad."),
+        ex("smith_machine_leg_press", "Leg Press (Smith Machine)", .smith, [.quads, .glutes], [.hamstrings, .adductors], "leg_press",
+           "Lie on your back under a Smith machine bar with your hips directly beneath the bar and place the arches of your feet against the bar.|Push the bar up to unhook it, then bend your knees to lower the bar under control.|Press back up to extension and re-hook the bar securely.",
+           "Make sure the safety stops are set before starting your set."),
+        ex("hack_squat_plate_loaded", "Hack Squat (Plate Loaded)", .plateLoaded, [.quads, .glutes], [.hamstrings, .adductors], "hack_squat",
+           "Step into the hack squat sled with your shoulders under the pads and back flat against the backrest.|Unhook the safety handles and lower all the way down under control.|Drive through your feet to stand back up.",
+           "A lower, narrower foot placement maximizes knee flexion and quad stimulus."),
+        ex("glute_lunge_plate_loaded", "Glute Lunge (Plate Loaded)", .plateLoaded, [.glutes, .quads], [.hamstrings], "lunge",
+           "Load plates onto the lunge machine, place your working foot on the front platform, and step your rear leg back.|Grip the handles, hinge slightly forward at the hips, and lower into a deep split-squat stretch.|Drive through your front heel to stand tall.",
+           "A slight forward torso lean increases hip flexion and glute recruitment."),
+        ex("walking_lunge", "Walking Lunge", .dumbbell, [.quads, .glutes], [.hamstrings, .adductors], "lunge",
+           "Hold a dumbbell in each hand and step forward into a long stride.|Lower your back knee toward the floor.|Push through your front foot and step through into the next rep.",
+           "Log the weight of ONE dumbbell."),
+        ex("reverse_lunge", "Reverse Lunge", .dumbbell, [.quads, .glutes], [.hamstrings, .adductors], "lunge",
+           "Stand tall holding dumbbells at your sides.|Step back and lower your rear knee toward the floor.|Push through your front heel to return.",
+           "Log the weight of ONE dumbbell."),
+        ex("bodyweight_lunge", "Lunge (Bodyweight)", .bodyweight, [.quads, .glutes], [.hamstrings, .adductors], "lunge",
+           "Stand tall with your hands on your hips or in front of your chest.|Step forward or backward and lower your rear knee until both knees are at roughly 90 degrees.|Push through your front foot to return to standing.",
+           "Keep your front knee tracking in line with your toes."),
+        ex("bulgarian_split_squat", "Bulgarian Split Squat", .dumbbell, [.quads, .glutes], [.adductors, .hamstrings], "split_squat",
+           "Place your rear foot on a bench behind you.|Lower straight down until your front thigh is about parallel.|Drive up through the front heel.",
+           "Log the weight of ONE dumbbell."),
+        ex("barbell_split_squat", "Split Squat (Barbell)", .barbell, [.quads, .glutes], [.hamstrings, .adductors, .abs], "split_squat",
+           "Unrack a barbell across your upper back and step into a staggered split stance.|Lower your back knee straight down toward the floor while keeping your torso upright.|Drive through your front foot to return to the top.",
+           "Complete all reps on one leg before switching sides."),
+        ex("step_up", "Step-Up", .dumbbell, [.quads, .glutes], [.hamstrings], "step_up",
+           "Stand facing a box or bench and place your entire working foot on top.|Drive through your front heel to stand all the way up on the box without pushing off your trailing foot.|Lower yourself slowly back to the floor.",
+           "Control the descent to avoid bouncing off your back leg."),
+        ex("box_jump", "Box Jump", .bodyweight, [.quads, .glutes], [.calves, .hamstrings], "box_jump",
+           "Stand an arm's length from a sturdy plyo box with feet hip-width apart.|Hinge back slightly and swing your arms to jump explosively onto the box, landing softly with knees bent.|Stand tall at the top, then step down one foot at a time.",
+           "Step down rather than rebounding to protect your Achilles tendons."),
+        ex("leg_extension", "Leg Extension", .machine, [.quads], [], "leg_extension",
+           "Sit with the pad on your lower shins and the knee joint lined up with the machine's pivot.|Extend your legs until they are straight.|Lower slowly.",
+           "Pull yourself down into the seat using the side handles."),
+        ex("lying_leg_curl", "Lying Leg Curl", .machine, [.hamstrings], [.calves], "leg_curl",
+           "Lie face down with the pad just above your heels.|Curl your heels toward your glutes.|Lower slowly to full extension.",
+           "Keep your hips pressed into the bench pad so your lower back does not take over."),
+        ex("seated_leg_curl", "Seated Leg Curl", .machine, [.hamstrings], [.calves], "seated_leg_curl",
+           "Sit with the pad behind your lower calves and the thigh pad secured.|Curl your legs underneath you.|Return slowly.",
+           "Clamp the thigh pad down tightly so your hips stay fixed."),
+        ex("romanian_deadlift", "Romanian Deadlift", .barbell, [.hamstrings, .glutes], [.lowerBack, .forearms, .traps], "rdl",
+           "Stand holding the bar at your thighs, knees soft.|Push your hips straight back, sliding the bar down your legs.|Lower until you feel a deep hamstring stretch, back flat.|Drive your hips forward to stand.",
+           "The bar stays in contact with your legs the whole way."),
+        ex("dumbbell_rdl", "Dumbbell Romanian Deadlift", .dumbbell, [.hamstrings, .glutes], [.lowerBack, .forearms], "db_rdl",
+           "Hold a dumbbell in each hand in front of your thighs.|Hinge at the hips, lowering the weights along your legs.|Return to standing by squeezing your glutes.",
+           "Log the weight of ONE dumbbell."),
+        ex("good_morning", "Good Morning", .barbell, [.hamstrings, .glutes, .lowerBack], [], "good_morning",
+           "Place the bar on your upper back as for a squat.|Push your hips back and lean forward with a flat back until your torso is near parallel.|Squeeze your glutes to return to upright.",
+           "Start light - this is hard on the lower back."),
+        ex("hip_thrust", "Barbell Hip Thrust", .barbell, [.glutes], [.hamstrings, .adductors], "hip_thrust",
+           "Sit with your upper back against a bench and the bar over your hips (use a pad).|Drive through your heels, lifting your hips until your torso is parallel to the floor.|Squeeze your glutes at the top, then lower.",
+           "Keep your chin tucked and ribs down."),
+        ex("machine_hip_thrust", "Hip Thrust (Machine)", .machine, [.glutes], [.hamstrings, .adductors], "hip_thrust",
+           "Rest your upper back on the pad, secure the hip belt or roller pad across your pelvis, and set your feet shoulder-width on the platform.|Drive through your heels to extend your hips to full lockout.|Pause for a second at the top, then lower under control.",
+           "Position your feet so your shins are vertical at the top of the rep."),
+        ex("glute_bridge", "Glute Bridge", .bodyweight, [.glutes], [.hamstrings], "glute_bridge",
+           "Lie on your back with knees bent and feet flat.|Drive through your heels to lift your hips.|Squeeze at the top, then lower.",
+           "Hold for a count at the top without overarching your lower back."),
+        ex("cable_glute_kickback", "Glute Kickback (Cable)", .cable, [.glutes], [.hamstrings], "glute_kickback",
+           "Attach an ankle cuff to a low pulley, face the machine, and hinge forward slightly while holding the frame.|Kick your working leg back and slightly out until your hip is fully extended.|Return slowly without swinging your lower back.",
+           "Keep your core braced so the motion comes purely from hip extension."),
+        ex("machine_glute_kickback", "Glute Kickback (Machine)", .machine, [.glutes], [.hamstrings], "glute_kickback",
+           "Brace your torso on the pad and place your working foot against the kickback plate.|Drive through your heel to extend your leg back until your glute is fully contracted.|Return slowly to the starting stretch.",
+           "Complete all reps on one leg before switching."),
+        ex("standing_calf_raise", "Standing Calf Raise", .machine, [.calves], [], "calf_raise",
+           "Stand with the balls of your feet on the platform and shoulders under the pads.|Lower your heels for a full stretch.|Rise as high as you can on your toes, pause, repeat.",
+           "Pause for a full second at the bottom stretch to remove Achilles bounce."),
+        ex("standing_calf_raise_bodyweight", "Standing Calf Raise (Bodyweight)", .bodyweight, [.calves], [], "calf_raise",
+           "Stand with the balls of your feet on the edge of a step, holding a rail or wall for balance.|Lower your heels below the step for a full calf stretch.|Press up onto your tiptoes as high as possible, pause, and lower slowly.",
+           "Work one leg at a time to increase the load without weights."),
+        ex("seated_calf_raise", "Seated Calf Raise", .machine, [.calves], [], "seated_calf_raise",
+           "Sit with the pads on your lower thighs and balls of your feet on the platform.|Lower your heels, then raise them as high as possible.",
+           "Bent knees target the soleus muscle underneath the gastrocnemius."),
+        ex("seated_calf_raise_plate_loaded", "Seated Calf Raise (Plate Loaded)", .plateLoaded, [.calves], [], "seated_calf_raise",
+           "Load plates onto the front horn, sit with the balls of your feet on the step, and clamp the thigh pad over your lower quads.|Press up on your toes to release the safety stop, then lower your heels into a deep stretch.|Drive as high onto your toes as possible and pause at the top.",
+           "Use a 2-second pause in the bottom stretch on every rep."),
+        ex("calf_press_seated_leg_press", "Calf Press on Seated Leg Press", .machine, [.calves], [], "calf_press",
+           "Sit in the leg press and place only the balls of your feet along the bottom edge of the platform.|Extend your legs until your knees are nearly straight.|Allow your toes to flex back for a deep calf stretch, then press through the balls of your feet.",
+           "Keep a micro-bend in your knees for safety while pressing with your ankles."),
+        ex("calf_press_leg_press", "Calf Press on Leg Press", .plateLoaded, [.calves], [], "calf_press",
+           "Sit in the 45-degree leg press with the sled unlocked and knees nearly straight with a soft bend.|Place only the balls of your feet on the bottom lip of the footplate.|Let your heels drop back toward you into a deep calf stretch.|Extend your ankles forcefully to press the sled forward with your calves.",
+           "Do not bend or pump your knees - keep them fixed with a soft bend so all work is at the ankle."),
+        ex("standing_calf_raise_barbell", "Standing Calf Raise (Barbell)", .barbell, [.calves], [], "barbell_calf_raise",
+           "Place a barbell across your upper back and stand with the balls of your feet on a raised block.|Lower your heels below the block level for a deep calf stretch.|Press forcefully through the balls of your feet to reach full extension at the top.|Pause for a second at peak contraction, then lower under control.",
+           "Keep your knees straight but not hyperextended."),
+        ex("barbell_lunge", "Lunge (Barbell)", .barbell, [.quads, .glutes], [.hamstrings, .adductors], "barbell_lunge",
+           "Rest a barbell across your upper traps and stand tall.|Step forward into a long stride and lower your rear knee toward the floor.|Drive back through your front heel to return to the starting position.|Keep your torso upright and core braced throughout.",
+           "Keep your front knee tracking over your middle toes."),
+        ex("hip_abduction_machine", "Hip Abduction (Machine)", .machine, [.abductors, .glutes], [], "hip_abduction",
+           "Sit with the pads against the outside of your knees.|Push your legs apart against the resistance.|Return slowly.",
+           "Lean slightly forward while holding the handles to engage the upper glutes more."),
+        ex("hip_adduction_machine", "Hip Adduction (Machine)", .machine, [.adductors], [], "hip_adduction",
+           "Sit with the pads against the inside of your knees.|Squeeze your legs together.|Return slowly.",
+           "Control the eccentric into a comfortable inner-thigh stretch."),
+        ex("kettlebell_swing", "Kettlebell Swing", .kettlebell, [.glutes, .hamstrings], [.lowerBack, .frontDelts, .abs], "kb_swing",
+           "Stand with feet a little wider than your shoulders, kettlebell on the floor in front of you.|Hike the bell back between your legs.|Snap your hips forward to swing the bell to chest height.|Let it fall back and hinge to absorb it.",
+           "It is a hip hinge, not a squat or front raise."),
+        ex("burpee", "Burpee", .bodyweight, [.quads, .chest, .frontDelts], [.glutes, .triceps, .abs, .calves], "burpee",
+           "Stand tall, then squat down and place your hands on the floor.|Kick your feet back into a plank and perform a push-up.|Jump your feet back in under your hips and leap up with hands overhead.",
+           "Move at a steady, sustainable pace to maintain clean form."),
+
+        // ---- Core ----
+        ex("crunch", "Crunch", .bodyweight, [.abs], [.obliques], "crunch",
+           "Lie on your back with knees bent and hands by your temples.|Curl your shoulders off the floor by contracting your abs.|Lower slowly.",
+           "Do not pull on your neck."),
+        ex("machine_crunch", "Crunch (Machine)", .machine, [.abs], [.obliques], "machine_crunch",
+           "Sit in the ab crunch machine, hook your feet under the pads, and grip the top handles.|Curl your ribcage down toward your pelvis by flexing your spine.|Return slowly without letting the stack rest.",
+           "Focus on rounding your upper back rather than pulling with your arms."),
+        ex("oblique_crunch", "Oblique Crunch", .bodyweight, [.obliques], [.abs], "crunch",
+           "Lie on your back with knees bent and rotated to one side, or cross one ankle over the opposite knee.|Curl your opposite shoulder up and across toward your hip.|Lower slowly and repeat for both sides.",
+           "Exhale at the top to deepen oblique contraction."),
+        ex("bicycle_crunch", "Bicycle Crunch", .bodyweight, [.abs, .obliques], [], "bicycle_crunch",
+           "Lie flat on your back with your lower back pressed into the floor and hands lightly behind your head.|Extend one leg straight out while bringing the opposite knee in and rotating your torso to meet it with your elbow.|Alternate sides in a smooth pedaling motion.",
+           "Rotate your whole ribcage toward your knee rather than just swinging your elbows."),
+        ex("sit_up", "Sit-Up", .bodyweight, [.abs], [.obliques], "sit_up",
+           "Lie on your back, knees bent and feet anchored.|Curl all the way up until your torso is upright.|Lower with control.",
+           ""),
+        ex("ab_wheel", "Ab Wheel", .bodyweight, [.abs], [.obliques, .lats, .frontDelts], "ab_rollout",
+           "Kneel on a pad holding the ab wheel handles directly beneath your shoulders.|Brace your abs and glutes, tucking your pelvis slightly.|Roll the wheel forward as far as you can without your lower back arching.|Pull back to the starting position by contracting your abs and lats.",
+           "Never let your lower back sag - shorten the range of motion until you build strength."),
+        ex("hanging_leg_raise", "Hanging Leg Raise", .bodyweight, [.abs], [.forearms, .obliques], "leg_raise",
+           "Hang from a bar with an overhand grip.|Raise your legs, keeping them straight if you can, until they are parallel to the floor or higher.|Lower slowly without swinging.",
+           "Bend your knees to make it easier."),
+        ex("captains_chair_knee_raise", "Knee Raise (Captain's Chair)", .bodyweight, [.abs], [.obliques], "knee_raise",
+           "Support yourself on the forearm pads with your back pressed firmly against the backrest.|Brace your core and curl your knees up toward your chest, lifting your pelvis slightly at the top.|Lower your legs slowly under control.",
+           "Curl your pelvis upward at the top to work the abs rather than just the hip flexors."),
+        ex("lying_leg_raise", "Flat Leg Raise", .bodyweight, [.abs], [.obliques], "lying_leg_raise",
+           "Lie flat on your back with legs straight and hands tucked under your glutes or at your sides.|Keeping your lower back pressed into the floor, raise your legs until they are vertical.|Lower slowly to just above the floor without letting your back arch.",
+           "Press your lower back into the mat throughout the entire set."),
+        ex("v_up", "V Up", .bodyweight, [.abs], [.obliques], "v_up",
+           "Lie flat on your back with your arms extended overhead and legs straight.|Simultaneously lift your legs and torso off the floor, reaching your hands toward your feet to form a V shape.|Lower back down under control without resting completely.",
+           "Bend your knees slightly (tuck V-up) if keeping your legs straight strains your lower back."),
+        ex("torso_rotation_machine", "Torso Rotation (Machine)", .machine, [.obliques], [.abs], "russian_twist",
+           "Kneel or sit in the torso rotation machine and brace your upper body against the chest pads.|Rotate your lower body or torso through the full comfortable range of motion by contracting your obliques.|Return slowly under control and complete all reps before switching sides.",
+           "Use smooth, controlled rotation - never jerk weight with your lower back."),
+        ex("bird_dog", "Bird Dog", .bodyweight, [.lowerBack, .abs], [.glutes], "bird_dog",
+           "Start on all fours with hands under shoulders and knees under hips, spine neutral.|Extend one arm straight forward and the opposite leg straight back until both are parallel to the floor.|Hold for a beat without rotating your hips, then return and switch sides.",
+           "Imagine balancing a glass of water on your lower back."),
+        ex("plank", "Plank", .bodyweight, [.abs], [.obliques, .glutes, .frontDelts], "plank",
+           "Support yourself on your forearms and toes, elbows under your shoulders.|Keep your body in a straight line from head to heels.|Hold, breathing steadily.",
+           "Squeeze your glutes and avoid letting your hips sag.", track: .duration),
+        ex("reverse_plank", "Reverse Plank", .bodyweight, [.glutes, .hamstrings, .lowerBack], [.abs, .rearDelts], "plank",
+           "Sit on the floor with legs extended in front of you and place your hands on the floor slightly behind your hips.|Press through your palms and heels to lift your hips until your body forms a straight line from head to heels.|Hold while squeezing your glutes and keeping your chest open.",
+           "Do not let your hips dip toward the floor.", track: .duration),
+        ex("side_plank", "Side Plank", .bodyweight, [.obliques], [.abs, .glutes, .abductors], "side_plank",
+           "Lie on your side and prop yourself up on one forearm.|Lift your hips so your body forms a straight line.|Hold, then switch sides.",
+           "Log each side as its own set.", track: .duration),
+
+        // ---- Olympic & Conditioning ----
+        ex("clean_and_jerk", "Clean and Jerk", .barbell, [.glutes, .quads, .frontDelts, .traps], [.hamstrings, .triceps, .lowerBack, .abs], "clean_and_jerk",
+           "Set up with the bar over midfoot, chest up and hips down.|Drive through the floor and extend hips explosively to clean the bar to your shoulders.|Dip your knees briefly and drive the bar overhead, splitting your feet for a solid lockout.|Step your front foot back and rear foot forward to complete the lift.",
+           "The jerk is driven by explosive leg drive into the lockout."),
+        ex("indoor_cycling", "Cycling (Indoor)", .machine, [.quads, .glutes], [.hamstrings, .calves], "stationary_bike",
+           "Adjust the saddle height so your knee has a slight bend at the bottom of the pedal stroke.|Grip the handlebars comfortably and maintain a stable pelvis.|Pedal at a steady cadence against resistance.|Breathe rhythmically throughout the session.",
+           "Keep your knees tracking straight forward rather than flaring out.", track: .duration),
+        ex("rowing_machine", "Rowing (Machine)", .machine, [.upperBack, .lats, .quads], [.hamstrings, .glutes, .biceps, .lowerBack], "rowing_machine",
+           "Fasten your feet into the footplates and grab the handle with an overhand grip.|Drive back with your legs first, swing your torso open, then pull the handle to your lower ribs.|Extend your arms forward, hinge your torso forward, then slide your knees to return.",
+           "Power comes 60% from legs, 20% from core swing, 20% from arm pull.", track: .duration),
+        ex("jump_rope", "Jump Rope", .bodyweight, [.calves], [.quads, .forearms, .abs], "jump_rope",
+           "Hold the handles at hip level with elbows tucked close to your ribs.|Rotate the rope using your wrists rather than your entire arms.|Bounce lightly on the balls of your feet just high enough for the rope to clear.",
+           "Stay on the balls of your feet with knees slightly soft.", track: .duration),
+        ex("running", "Running", .bodyweight, [.quads, .glutes, .calves], [.hamstrings, .abs], "high_knees",
+           "Maintain an upright posture with a slight forward lean from the ankles.|Strike the ground under your center of mass with mid-foot contact.|Drive elbows backward rhythmically.|Breathe deeply and rhythmically.",
+           "Avoid overstriding ahead of your hips.", track: .duration),
+        ex("running_treadmill", "Running (Treadmill)", .machine, [.quads, .glutes, .calves], [.hamstrings, .abs], "treadmill",
+           "Set your desired speed and slight incline (1% simulates outdoor resistance).|Run tall with relaxed shoulders and midfoot strike.|Keep cadence around 170-180 strides per minute.",
+           "Look forward, not down at the console.", track: .duration),
+        ex("walking", "Walking", .bodyweight, [.quads, .glutes, .calves], [.hamstrings], "high_knees",
+           "Walk with a tall posture and shoulders relaxed back.|Roll from heel to toe with each stride.|Swing arms naturally opposite your stride.",
+           "Great for active recovery and low-impact conditioning.", track: .duration),
+        ex("stretching", "Stretching", .bodyweight, [], [], "hamstring_stretch",
+           "Move slowly into each stretch position until you feel mild tension, never sharp pain.|Hold each position while breathing slowly and deeply for 20-40 seconds.|Do not bounce - sink into the stretch as your muscles relax.",
+           "Focus on relaxing into the stretch on each exhale.", track: .duration),
+    ]
+
     public static func defaultExercises() -> [Exercise] {
-        return [
-            Exercise(
-                id: "bench_press",
-                name: "Barbell Bench Press",
-                equipment: .barbell,
-                trackType: .weightReps,
-                primaryMuscles: [.chest],
-                secondaryMuscles: [.frontDelts, .triceps],
-                instructions: "1. Lie flat on the bench with eyes under the bar.\n2. Grip bar slightly wider than shoulder width.\n3. Lower bar with control to mid-chest.\n4. Press up powerfully to lockout.",
-                tips: "Keep shoulder blades retracted and feet planted firmly on the floor.",
-                isFavorite: true
-            ),
-            Exercise(
-                id: "squat",
-                name: "Barbell Back Squat",
-                equipment: .barbell,
-                trackType: .weightReps,
-                primaryMuscles: [.quads, .glutes],
-                secondaryMuscles: [.hamstrings, .lowerBack],
-                instructions: "1. Rest bar securely across upper traps.\n2. Set feet shoulder-width with toes slightly flared.\n3. Descend until hip crease is below knee level.\n4. Drive up through midfoot.",
-                tips: "Brace your core before every repetition.",
-                isFavorite: true
-            ),
-            Exercise(
-                id: "deadlift",
-                name: "Conventional Deadlift",
-                equipment: .barbell,
-                trackType: .weightReps,
-                primaryMuscles: [.lowerBack, .hamstrings, .glutes],
-                secondaryMuscles: [.traps, .upperBack, .forearms],
-                instructions: "1. Stand with bar over mid-foot.\n2. Bend at hips and knees to grip bar.\n3. Pull chest up, flatten back, take slack out.\n4. Drive floor away with legs until standing tall.",
-                tips: "Keep the bar in contact with your shins and thighs throughout.",
-                isFavorite: true
-            ),
-            Exercise(
-                id: "overhead_press",
-                name: "Overhead Press",
-                equipment: .barbell,
-                trackType: .weightReps,
-                primaryMuscles: [.frontDelts, .sideDelts],
-                secondaryMuscles: [.triceps, .traps],
-                instructions: "1. Grip bar at shoulder width resting on anterior deltoids.\n2. Squeeze glutes and core.\n3. Press overhead in a straight vertical bar path.\n4. Lock out directly above head.",
-                tips: "Do not hyperextend lower back.",
-                isFavorite: true
-            ),
-            Exercise(
-                id: "barbell_row",
-                name: "Barbell Bent-Over Row",
-                equipment: .barbell,
-                trackType: .weightReps,
-                primaryMuscles: [.lats, .upperBack],
-                secondaryMuscles: [.biceps, .rearDelts],
-                instructions: "1. Hinge at hips with torso at roughly 45 degrees.\n2. Pull bar toward lower ribs/navel.\n3. Squeeze shoulder blades together at top.",
-                tips: "Avoid using torso momentum to swing the bar.",
-                isFavorite: true
-            ),
-            Exercise(
-                id: "pull_up",
-                name: "Pull-Up",
-                equipment: .bodyweight,
-                trackType: .bodyweightReps,
-                primaryMuscles: [.lats],
-                secondaryMuscles: [.biceps, .upperBack],
-                instructions: "1. Overhand grip slightly wider than shoulders.\n2. Pull elbows down and back toward ribs.\n3. Chin clears bar at the top.",
-                tips: "Control the descent to full extension.",
-                isFavorite: true
-            ),
-            Exercise(
-                id: "incline_dumbbell_press",
-                name: "Incline Dumbbell Press",
-                equipment: .dumbbell,
-                trackType: .weightReps,
-                primaryMuscles: [.chest],
-                secondaryMuscles: [.frontDelts, .triceps],
-                instructions: "1. Set bench to 30 degrees incline.\n2. Press dumbbells upward together over upper chest.\n3. Lower with control until comfortable stretch in pecs.",
-                tips: "Angle elbows at roughly 45 degrees from torso.",
-                isFavorite: false
-            ),
-            Exercise(
-                id: "lateral_raise",
-                name: "Dumbbell Lateral Raise",
-                equipment: .dumbbell,
-                trackType: .weightReps,
-                primaryMuscles: [.sideDelts],
-                secondaryMuscles: [.traps],
-                instructions: "1. Stand tall holding dumbbells at sides.\n2. Raise arms out to sides until parallel to floor.\n3. Lower slowly under control.",
-                tips: "Lead with elbows and avoid shrugging.",
-                isFavorite: false
-            ),
-            Exercise(
-                id: "bicep_curl",
-                name: "Dumbbell Bicep Curl",
-                equipment: .dumbbell,
-                trackType: .weightReps,
-                primaryMuscles: [.biceps],
-                secondaryMuscles: [.forearms],
-                instructions: "1. Hold dumbbells at sides with palms facing forward.\n2. Curl weights up while keeping elbows pinned.\n3. Squeeze at top and lower under control.",
-                tips: "Keep wrists straight.",
-                isFavorite: false
-            ),
-            Exercise(
-                id: "tricep_pushdown",
-                name: "Cable Tricep Pushdown",
-                equipment: .cable,
-                trackType: .weightReps,
-                primaryMuscles: [.triceps],
-                secondaryMuscles: [],
-                instructions: "1. Grip rope or bar attachment at chest height.\n2. Push down extending elbows fully.\n3. Control the return to starting position.",
-                tips: "Keep elbows glued to sides.",
-                isFavorite: false
-            ),
-            Exercise(
-                id: "leg_press",
-                name: "Leg Press",
-                equipment: .machine,
-                trackType: .weightReps,
-                primaryMuscles: [.quads, .glutes],
-                secondaryMuscles: [.hamstrings],
-                instructions: "1. Place feet hip-width on sled.\n2. Lower sled until knees reach 90 degrees.\n3. Press sled back up without locking knees.",
-                tips: "Do not let lower back round off the pad.",
-                isFavorite: false
-            ),
-            Exercise(
-                id: "hanging_leg_raise",
-                name: "Hanging Leg Raise",
-                equipment: .bodyweight,
-                trackType: .bodyweightReps,
-                primaryMuscles: [.abs],
-                secondaryMuscles: [.obliques],
-                instructions: "1. Hang from pull-up bar.\n2. Engage core and raise legs until parallel to ground (or higher).\n3. Lower with control without swinging.",
-                tips: "Posterior pelvic tilt engages lower abs.",
-                isFavorite: false
-            )
-        ]
+        curatedExercises + ExerciseLibrary.loadBundled()
     }
 
     public static func defaultRoutines() -> [Routine] {
-        return [
+        [
             Routine(
-                id: "push_pull_legs_push",
+                id: "routine_push",
                 name: "Push Day",
-                notes: "Chest, Shoulders & Triceps focus",
+                notes: "Chest, shoulders, and triceps",
                 exercises: [
-                    RoutineExercise(exerciseId: "bench_press", position: 0, targetSets: [
-                        RoutineSet(position: 0, targetReps: 8),
-                        RoutineSet(position: 1, targetReps: 8),
-                        RoutineSet(position: 2, targetReps: 8)
-                    ]),
-                    RoutineExercise(exerciseId: "incline_dumbbell_press", position: 1, targetSets: [
-                        RoutineSet(position: 0, targetReps: 10),
-                        RoutineSet(position: 1, targetReps: 10),
-                        RoutineSet(position: 2, targetReps: 10)
-                    ]),
-                    RoutineExercise(exerciseId: "overhead_press", position: 2, targetSets: [
-                        RoutineSet(position: 0, targetReps: 8),
-                        RoutineSet(position: 1, targetReps: 8)
-                    ]),
-                    RoutineExercise(exerciseId: "lateral_raise", position: 3, targetSets: [
-                        RoutineSet(position: 0, targetReps: 12),
-                        RoutineSet(position: 1, targetReps: 12),
-                        RoutineSet(position: 2, targetReps: 12)
-                    ]),
-                    RoutineExercise(exerciseId: "tricep_pushdown", position: 4, targetSets: [
-                        RoutineSet(position: 0, targetReps: 12),
-                        RoutineSet(position: 1, targetReps: 12)
-                    ])
+                    RoutineExercise(exerciseId: "barbell_bench_press", position: 0, targetSetsCount: 3, repsMin: 5, repsMax: 8, restSeconds: 150),
+                    RoutineExercise(exerciseId: "incline_dumbbell_press", position: 1, targetSetsCount: 3, repsMin: 8, repsMax: 12, restSeconds: 120),
+                    RoutineExercise(exerciseId: "overhead_press", position: 2, targetSetsCount: 3, repsMin: 6, repsMax: 10, restSeconds: 120),
+                    RoutineExercise(exerciseId: "lateral_raise", position: 3, targetSetsCount: 3, repsMin: 12, repsMax: 15, restSeconds: 60),
+                    RoutineExercise(exerciseId: "triceps_pushdown", position: 4, targetSetsCount: 3, repsMin: 10, repsMax: 15, restSeconds: 60),
                 ]
             ),
             Routine(
-                id: "push_pull_legs_pull",
+                id: "routine_pull",
                 name: "Pull Day",
-                notes: "Back & Biceps focus",
+                notes: "Back and biceps",
                 exercises: [
-                    RoutineExercise(exerciseId: "deadlift", position: 0, targetSets: [
-                        RoutineSet(position: 0, targetReps: 5),
-                        RoutineSet(position: 1, targetReps: 5),
-                        RoutineSet(position: 2, targetReps: 5)
-                    ]),
-                    RoutineExercise(exerciseId: "pull_up", position: 1, targetSets: [
-                        RoutineSet(position: 0, targetReps: 8),
-                        RoutineSet(position: 1, targetReps: 8),
-                        RoutineSet(position: 2, targetReps: 8)
-                    ]),
-                    RoutineExercise(exerciseId: "barbell_row", position: 2, targetSets: [
-                        RoutineSet(position: 0, targetReps: 10),
-                        RoutineSet(position: 1, targetReps: 10),
-                        RoutineSet(position: 2, targetReps: 10)
-                    ]),
-                    RoutineExercise(exerciseId: "bicep_curl", position: 3, targetSets: [
-                        RoutineSet(position: 0, targetReps: 12),
-                        RoutineSet(position: 1, targetReps: 12),
-                        RoutineSet(position: 2, targetReps: 12)
-                    ])
+                    RoutineExercise(exerciseId: "barbell_row", position: 0, targetSetsCount: 3, repsMin: 6, repsMax: 10, restSeconds: 150),
+                    RoutineExercise(exerciseId: "lat_pulldown", position: 1, targetSetsCount: 3, repsMin: 8, repsMax: 12, restSeconds: 90),
+                    RoutineExercise(exerciseId: "seated_cable_row", position: 2, targetSetsCount: 3, repsMin: 10, repsMax: 12, restSeconds: 90),
+                    RoutineExercise(exerciseId: "face_pull", position: 3, targetSetsCount: 3, repsMin: 12, repsMax: 15, restSeconds: 60),
+                    RoutineExercise(exerciseId: "dumbbell_curl", position: 4, targetSetsCount: 3, repsMin: 10, repsMax: 12, restSeconds: 60),
                 ]
             ),
             Routine(
-                id: "push_pull_legs_legs",
+                id: "routine_legs",
                 name: "Leg Day",
-                notes: "Quads, Hamstrings & Core focus",
+                notes: "Quads, hamstrings, glutes, and calves",
                 exercises: [
-                    RoutineExercise(exerciseId: "squat", position: 0, targetSets: [
-                        RoutineSet(position: 0, targetReps: 6),
-                        RoutineSet(position: 1, targetReps: 6),
-                        RoutineSet(position: 2, targetReps: 6)
-                    ]),
-                    RoutineExercise(exerciseId: "leg_press", position: 1, targetSets: [
-                        RoutineSet(position: 0, targetReps: 10),
-                        RoutineSet(position: 1, targetReps: 10),
-                        RoutineSet(position: 2, targetReps: 10)
-                    ]),
-                    RoutineExercise(exerciseId: "hanging_leg_raise", position: 2, targetSets: [
-                        RoutineSet(position: 0, targetReps: 15),
-                        RoutineSet(position: 1, targetReps: 15)
-                    ])
+                    RoutineExercise(exerciseId: "barbell_back_squat", position: 0, targetSetsCount: 3, repsMin: 5, repsMax: 8, restSeconds: 180),
+                    RoutineExercise(exerciseId: "romanian_deadlift", position: 1, targetSetsCount: 3, repsMin: 8, repsMax: 10, restSeconds: 150),
+                    RoutineExercise(exerciseId: "leg_press", position: 2, targetSetsCount: 3, repsMin: 10, repsMax: 12, restSeconds: 120),
+                    RoutineExercise(exerciseId: "lying_leg_curl", position: 3, targetSetsCount: 3, repsMin: 10, repsMax: 15, restSeconds: 90),
+                    RoutineExercise(exerciseId: "standing_calf_raise", position: 4, targetSetsCount: 4, repsMin: 12, repsMax: 15, restSeconds: 60),
                 ]
-            )
+            ),
         ]
+    }
+}
+
+/// Loads the bundled `exercise_library.json` (800+ public-domain exercises), deduplicating against `ExerciseSeed.curatedExercises`.
+public enum ExerciseLibrary {
+    private struct LibraryFile: Decodable {
+        let exercises: [LibraryEntry]
+    }
+
+    private struct LibraryEntry: Decodable {
+        let id: String
+        let name: String
+        let equipment: String
+        let track: String
+        let primary: [String]
+        let secondary: [String]
+        let steps: [String]
+        let tips: String?
+    }
+
+    public static func loadBundled() -> [Exercise] {
+        var urls: [URL] = []
+        #if SWIFT_PACKAGE
+        if let u = Bundle.module.url(forResource: "exercise_library", withExtension: "json") {
+            urls.append(u)
+        }
+        #endif
+        if let u = Bundle.main.url(forResource: "exercise_library", withExtension: "json") {
+            urls.append(u)
+        }
+        for url in urls {
+            if let data = try? Data(contentsOf: url) {
+                return parse(data: data)
+            }
+        }
+        return []
+    }
+
+    public static func parse(data: Data) -> [Exercise] {
+        guard let file = try? JSONDecoder().decode(LibraryFile.self, from: data) else { return [] }
+        let curatedIds = Set(ExerciseSeed.curatedExercises.map(\.id))
+        let curatedNames = Set(ExerciseSeed.curatedExercises.map { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+        let curatedKeys = Set(ExerciseSeed.curatedExercises.map { "\(normName($0.name, $0.equipment))|\($0.equipment.rawValue)" })
+
+        var out: [Exercise] = []
+        out.reserveCapacity(file.exercises.count)
+        for e in file.exercises {
+            guard let eq = Equipment.fromAndroidKey(e.equipment),
+                  let tr = TrackType.fromAndroidKey(e.track),
+                  !e.steps.isEmpty else { continue }
+            let prim = e.primary.compactMap { Muscle.fromAndroidKey($0) }
+            guard !prim.isEmpty else { continue }
+            let sec = e.secondary.compactMap { Muscle.fromAndroidKey($0) }
+            let lowerName = e.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let key = "\(normName(e.name, eq))|\(eq.rawValue)"
+            guard !curatedIds.contains(e.id), !curatedNames.contains(lowerName), !curatedKeys.contains(key) else { continue }
+            out.append(Exercise(
+                id: e.id,
+                name: e.name,
+                equipment: eq,
+                trackType: tr,
+                primaryMuscles: prim,
+                secondaryMuscles: sec,
+                instructions: e.steps.joined(separator: "\n"),
+                tips: e.tips ?? "",
+                isBuiltIn: true
+            ))
+        }
+        return out
+    }
+
+    private static func normName(_ raw: String, _ eq: Equipment) -> String {
+        var s = ExerciseNaming.title(name: raw, equipment: eq).name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        for prefix in ["machine ", "barbell ", "dumbbell ", "cable ", "smith machine ", "plate loaded ", "ez bar "] {
+            if s.hasPrefix(prefix) { s = String(s.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces) }
+        }
+        return s
     }
 }

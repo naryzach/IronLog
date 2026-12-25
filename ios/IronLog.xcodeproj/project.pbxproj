@@ -9,42 +9,90 @@
 /* Begin PBXBuildFile section */
 		A1000001 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000001 /* AppState.swift */; };
 		A1000002 /* IronLogApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000002 /* IronLogApp.swift */; };
-		A1000003 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000003 /* MainTabView.swift */; };
-		A1000004 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000004 /* SettingsView.swift */; };
-		A1000005 /* HomeWorkoutsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000005 /* HomeWorkoutsView.swift */; };
-		A1000006 /* RoutineEditSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000006 /* RoutineEditSheet.swift */; };
-		A1000007 /* StatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000007 /* StatsView.swift */; };
+		A1000003 /* IronLogTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000003 /* IronLogTheme.swift */; };
+		A1000004 /* ChartsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000004 /* ChartsView.swift */; };
+		A1000005 /* CommonComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000005 /* CommonComponents.swift */; };
+		A1000006 /* MuscleMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000006 /* MuscleMapView.swift */; };
+		A1000007 /* PlateViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000007 /* PlateViews.swift */; };
 		A1000008 /* ActiveWorkoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000008 /* ActiveWorkoutView.swift */; };
-		A1000009 /* ExercisesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000009 /* ExercisesView.swift */; };
-		A100000A /* PlateCalculatorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000A /* PlateCalculatorSheet.swift */; };
-		A100000B /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000B /* HistoryView.swift */; };
-		A100000C /* Analytics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000C /* Analytics.swift */; };
-		A100000D /* PlateCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000D /* PlateCalculator.swift */; };
-		A100000E /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000E /* Models.swift */; };
-		A100000F /* OneRepMax.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000F /* OneRepMax.swift */; };
-		A1000010 /* ExerciseSeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000010 /* ExerciseSeed.swift */; };
-		A1000011 /* IronLogRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000011 /* IronLogRepository.swift */; };
+		A1000009 /* AppearanceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000009 /* AppearanceView.swift */; };
+		A100000A /* ExerciseStatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000A /* ExerciseStatsView.swift */; };
+		A100000B /* ExercisesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000B /* ExercisesView.swift */; };
+		A100000C /* FocusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000C /* FocusView.swift */; };
+		A100000D /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000D /* HistoryView.swift */; };
+		A100000E /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000E /* MainTabView.swift */; };
+		A100000F /* OneRmCalculatorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000F /* OneRmCalculatorView.swift */; };
+		A1000010 /* PlateCalculatorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000010 /* PlateCalculatorSheet.swift */; };
+		A1000011 /* ProgramsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000011 /* ProgramsView.swift */; };
+		A1000012 /* RoutineEditView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000012 /* RoutineEditView.swift */; };
+		A1000013 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000013 /* SettingsView.swift */; };
+		A1000014 /* StartSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000014 /* StartSheet.swift */; };
+		A1000015 /* StatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000015 /* StatsView.swift */; };
+		A1000016 /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000016 /* TodayView.swift */; };
+		A1000017 /* WeakSpotSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000017 /* WeakSpotSheet.swift */; };
+		A1000018 /* WorkoutSummaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000018 /* WorkoutSummaryView.swift */; };
+		A2000001 /* Analytics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000001 /* Analytics.swift */; };
+		A2000002 /* DemoBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000002 /* DemoBuilder.swift */; };
+		A2000003 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000003 /* Models.swift */; };
+		A2000004 /* OneRepMax.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000004 /* OneRepMax.swift */; };
+		A2000005 /* PlateCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000005 /* PlateCalculator.swift */; };
+		A2000006 /* Programs.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000006 /* Programs.swift */; };
+		A2000007 /* SetPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000007 /* SetPlan.swift */; };
+		A2000008 /* StepSizes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000008 /* StepSizes.swift */; };
+		A2000009 /* StopwatchMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000009 /* StopwatchMath.swift */; };
+		A200000A /* Supersets.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200000A /* Supersets.swift */; };
+		A200000B /* Timeframe.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200000B /* Timeframe.swift */; };
+		A200000C /* VolumeLandmarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200000C /* VolumeLandmarks.swift */; };
+		A200000D /* WeakSpots.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200000D /* WeakSpots.swift */; };
+		A200000E /* ExerciseSeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200000E /* ExerciseSeed.swift */; };
+		A200000F /* IronLogRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200000F /* IronLogRepository.swift */; };
+		A2000010 /* RoutineImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000010 /* RoutineImporter.swift */; };
+		A3000001 /* exercise_library.json in Resources */ = {isa = PBXBuildFile; fileRef = B3000001 /* exercise_library.json */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		C1000001 /* IronLog.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = IronLog.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B1000001 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppState.swift"; sourceTree = "<group>"; };
 		B1000002 /* IronLogApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "IronLogApp.swift"; sourceTree = "<group>"; };
-		B1000003 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/MainTabView.swift"; sourceTree = "<group>"; };
-		B1000004 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/SettingsView.swift"; sourceTree = "<group>"; };
-		B1000005 /* HomeWorkoutsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/HomeWorkoutsView.swift"; sourceTree = "<group>"; };
-		B1000006 /* RoutineEditSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/RoutineEditSheet.swift"; sourceTree = "<group>"; };
-		B1000007 /* StatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/StatsView.swift"; sourceTree = "<group>"; };
+		B1000003 /* IronLogTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Theme/IronLogTheme.swift"; sourceTree = "<group>"; };
+		B1000004 /* ChartsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Components/ChartsView.swift"; sourceTree = "<group>"; };
+		B1000005 /* CommonComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Components/CommonComponents.swift"; sourceTree = "<group>"; };
+		B1000006 /* MuscleMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Components/MuscleMapView.swift"; sourceTree = "<group>"; };
+		B1000007 /* PlateViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Components/PlateViews.swift"; sourceTree = "<group>"; };
 		B1000008 /* ActiveWorkoutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/ActiveWorkoutView.swift"; sourceTree = "<group>"; };
-		B1000009 /* ExercisesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/ExercisesView.swift"; sourceTree = "<group>"; };
-		B100000A /* PlateCalculatorSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/PlateCalculatorSheet.swift"; sourceTree = "<group>"; };
-		B100000B /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/HistoryView.swift"; sourceTree = "<group>"; };
-		B100000C /* Analytics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/Analytics.swift"; sourceTree = "<group>"; };
-		B100000D /* PlateCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/PlateCalculator.swift"; sourceTree = "<group>"; };
-		B100000E /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/Models.swift"; sourceTree = "<group>"; };
-		B100000F /* OneRepMax.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/OneRepMax.swift"; sourceTree = "<group>"; };
-		B1000010 /* ExerciseSeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Storage/ExerciseSeed.swift"; sourceTree = "<group>"; };
-		B1000011 /* IronLogRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Storage/IronLogRepository.swift"; sourceTree = "<group>"; };
+		B1000009 /* AppearanceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/AppearanceView.swift"; sourceTree = "<group>"; };
+		B100000A /* ExerciseStatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/ExerciseStatsView.swift"; sourceTree = "<group>"; };
+		B100000B /* ExercisesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/ExercisesView.swift"; sourceTree = "<group>"; };
+		B100000C /* FocusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/FocusView.swift"; sourceTree = "<group>"; };
+		B100000D /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/HistoryView.swift"; sourceTree = "<group>"; };
+		B100000E /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/MainTabView.swift"; sourceTree = "<group>"; };
+		B100000F /* OneRmCalculatorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/OneRmCalculatorView.swift"; sourceTree = "<group>"; };
+		B1000010 /* PlateCalculatorSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/PlateCalculatorSheet.swift"; sourceTree = "<group>"; };
+		B1000011 /* ProgramsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/ProgramsView.swift"; sourceTree = "<group>"; };
+		B1000012 /* RoutineEditView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/RoutineEditView.swift"; sourceTree = "<group>"; };
+		B1000013 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/SettingsView.swift"; sourceTree = "<group>"; };
+		B1000014 /* StartSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/StartSheet.swift"; sourceTree = "<group>"; };
+		B1000015 /* StatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/StatsView.swift"; sourceTree = "<group>"; };
+		B1000016 /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/TodayView.swift"; sourceTree = "<group>"; };
+		B1000017 /* WeakSpotSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/WeakSpotSheet.swift"; sourceTree = "<group>"; };
+		B1000018 /* WorkoutSummaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/WorkoutSummaryView.swift"; sourceTree = "<group>"; };
+		B2000001 /* Analytics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/Analytics.swift"; sourceTree = "<group>"; };
+		B2000002 /* DemoBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/DemoBuilder.swift"; sourceTree = "<group>"; };
+		B2000003 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/Models.swift"; sourceTree = "<group>"; };
+		B2000004 /* OneRepMax.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/OneRepMax.swift"; sourceTree = "<group>"; };
+		B2000005 /* PlateCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/PlateCalculator.swift"; sourceTree = "<group>"; };
+		B2000006 /* Programs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/Programs.swift"; sourceTree = "<group>"; };
+		B2000007 /* SetPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/SetPlan.swift"; sourceTree = "<group>"; };
+		B2000008 /* StepSizes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/StepSizes.swift"; sourceTree = "<group>"; };
+		B2000009 /* StopwatchMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/StopwatchMath.swift"; sourceTree = "<group>"; };
+		B200000A /* Supersets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/Supersets.swift"; sourceTree = "<group>"; };
+		B200000B /* Timeframe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/Timeframe.swift"; sourceTree = "<group>"; };
+		B200000C /* VolumeLandmarks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/VolumeLandmarks.swift"; sourceTree = "<group>"; };
+		B200000D /* WeakSpots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/WeakSpots.swift"; sourceTree = "<group>"; };
+		B200000E /* ExerciseSeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Storage/ExerciseSeed.swift"; sourceTree = "<group>"; };
+		B200000F /* IronLogRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Storage/IronLogRepository.swift"; sourceTree = "<group>"; };
+		B2000010 /* RoutineImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Storage/RoutineImporter.swift"; sourceTree = "<group>"; };
+		B3000001 /* exercise_library.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "Resources/exercise_library.json"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -89,15 +137,28 @@
 			children = (
 				B1000001 /* AppState.swift */,
 				B1000002 /* IronLogApp.swift */,
-				B1000003 /* MainTabView.swift */,
-				B1000004 /* SettingsView.swift */,
-				B1000005 /* HomeWorkoutsView.swift */,
-				B1000006 /* RoutineEditSheet.swift */,
-				B1000007 /* StatsView.swift */,
+				B1000003 /* IronLogTheme.swift */,
+				B1000004 /* ChartsView.swift */,
+				B1000005 /* CommonComponents.swift */,
+				B1000006 /* MuscleMapView.swift */,
+				B1000007 /* PlateViews.swift */,
 				B1000008 /* ActiveWorkoutView.swift */,
-				B1000009 /* ExercisesView.swift */,
-				B100000A /* PlateCalculatorSheet.swift */,
-				B100000B /* HistoryView.swift */,
+				B1000009 /* AppearanceView.swift */,
+				B100000A /* ExerciseStatsView.swift */,
+				B100000B /* ExercisesView.swift */,
+				B100000C /* FocusView.swift */,
+				B100000D /* HistoryView.swift */,
+				B100000E /* MainTabView.swift */,
+				B100000F /* OneRmCalculatorView.swift */,
+				B1000010 /* PlateCalculatorSheet.swift */,
+				B1000011 /* ProgramsView.swift */,
+				B1000012 /* RoutineEditView.swift */,
+				B1000013 /* SettingsView.swift */,
+				B1000014 /* StartSheet.swift */,
+				B1000015 /* StatsView.swift */,
+				B1000016 /* TodayView.swift */,
+				B1000017 /* WeakSpotSheet.swift */,
+				B1000018 /* WorkoutSummaryView.swift */,
 			);
 			name = IronLogApp;
 			path = IronLogApp;
@@ -106,12 +167,23 @@
 		E1000005 /* IronLogKit */ = {
 			isa = PBXGroup;
 			children = (
-				B100000C /* Analytics.swift */,
-				B100000D /* PlateCalculator.swift */,
-				B100000E /* Models.swift */,
-				B100000F /* OneRepMax.swift */,
-				B1000010 /* ExerciseSeed.swift */,
-				B1000011 /* IronLogRepository.swift */,
+				B2000001 /* Analytics.swift */,
+				B2000002 /* DemoBuilder.swift */,
+				B2000003 /* Models.swift */,
+				B2000004 /* OneRepMax.swift */,
+				B2000005 /* PlateCalculator.swift */,
+				B2000006 /* Programs.swift */,
+				B2000007 /* SetPlan.swift */,
+				B2000008 /* StepSizes.swift */,
+				B2000009 /* StopwatchMath.swift */,
+				B200000A /* Supersets.swift */,
+				B200000B /* Timeframe.swift */,
+				B200000C /* VolumeLandmarks.swift */,
+				B200000D /* WeakSpots.swift */,
+				B200000E /* ExerciseSeed.swift */,
+				B200000F /* IronLogRepository.swift */,
+				B2000010 /* RoutineImporter.swift */,
+				B3000001 /* exercise_library.json */,
 			);
 			name = IronLogKit;
 			path = IronLogKit;
@@ -126,6 +198,7 @@
 			buildPhases = (
 				H1000001 /* Sources */,
 				D1000001 /* Frameworks */,
+				R1000001 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -169,6 +242,17 @@
 		};
 /* End PBXProject section */
 
+/* Begin PBXResourcesBuildPhase section */
+		R1000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A3000001 /* exercise_library.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		H1000001 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -176,21 +260,44 @@
 			files = (
 				A1000001 /* AppState.swift in Sources */,
 				A1000002 /* IronLogApp.swift in Sources */,
-				A1000003 /* MainTabView.swift in Sources */,
-				A1000004 /* SettingsView.swift in Sources */,
-				A1000005 /* HomeWorkoutsView.swift in Sources */,
-				A1000006 /* RoutineEditSheet.swift in Sources */,
-				A1000007 /* StatsView.swift in Sources */,
+				A1000003 /* IronLogTheme.swift in Sources */,
+				A1000004 /* ChartsView.swift in Sources */,
+				A1000005 /* CommonComponents.swift in Sources */,
+				A1000006 /* MuscleMapView.swift in Sources */,
+				A1000007 /* PlateViews.swift in Sources */,
 				A1000008 /* ActiveWorkoutView.swift in Sources */,
-				A1000009 /* ExercisesView.swift in Sources */,
-				A100000A /* PlateCalculatorSheet.swift in Sources */,
-				A100000B /* HistoryView.swift in Sources */,
-				A100000C /* Analytics.swift in Sources */,
-				A100000D /* PlateCalculator.swift in Sources */,
-				A100000E /* Models.swift in Sources */,
-				A100000F /* OneRepMax.swift in Sources */,
-				A1000010 /* ExerciseSeed.swift in Sources */,
-				A1000011 /* IronLogRepository.swift in Sources */,
+				A1000009 /* AppearanceView.swift in Sources */,
+				A100000A /* ExerciseStatsView.swift in Sources */,
+				A100000B /* ExercisesView.swift in Sources */,
+				A100000C /* FocusView.swift in Sources */,
+				A100000D /* HistoryView.swift in Sources */,
+				A100000E /* MainTabView.swift in Sources */,
+				A100000F /* OneRmCalculatorView.swift in Sources */,
+				A1000010 /* PlateCalculatorSheet.swift in Sources */,
+				A1000011 /* ProgramsView.swift in Sources */,
+				A1000012 /* RoutineEditView.swift in Sources */,
+				A1000013 /* SettingsView.swift in Sources */,
+				A1000014 /* StartSheet.swift in Sources */,
+				A1000015 /* StatsView.swift in Sources */,
+				A1000016 /* TodayView.swift in Sources */,
+				A1000017 /* WeakSpotSheet.swift in Sources */,
+				A1000018 /* WorkoutSummaryView.swift in Sources */,
+				A2000001 /* Analytics.swift in Sources */,
+				A2000002 /* DemoBuilder.swift in Sources */,
+				A2000003 /* Models.swift in Sources */,
+				A2000004 /* OneRepMax.swift in Sources */,
+				A2000005 /* PlateCalculator.swift in Sources */,
+				A2000006 /* Programs.swift in Sources */,
+				A2000007 /* SetPlan.swift in Sources */,
+				A2000008 /* StepSizes.swift in Sources */,
+				A2000009 /* StopwatchMath.swift in Sources */,
+				A200000A /* Supersets.swift in Sources */,
+				A200000B /* Timeframe.swift in Sources */,
+				A200000C /* VolumeLandmarks.swift in Sources */,
+				A200000D /* WeakSpots.swift in Sources */,
+				A200000E /* ExerciseSeed.swift in Sources */,
+				A200000F /* IronLogRepository.swift in Sources */,
+				A2000010 /* RoutineImporter.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -253,7 +360,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 20;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = IronLog;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -264,7 +371,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.5.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.ryangustafson.IronLog;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -277,7 +384,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 20;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = IronLog;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -288,7 +395,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.5.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.ryangustafson.IronLog;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

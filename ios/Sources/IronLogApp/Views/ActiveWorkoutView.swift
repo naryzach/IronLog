@@ -3,301 +3,1120 @@ import SwiftUI
 import IronLogKit
 #endif
 
+// MARK: - Pinnable Workout Stats Bar
+
+public struct WorkoutStatsBar: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.ironLogPalette) private var palette
+    let workout: Workout
+    let pinned: Bool
+    let showPinButton: Bool
+    let onTogglePin: () -> Void
+
+    public var body: some View {
+        let elapsed = max(0, Int64(appState.nowDate.timeIntervalSince1970 * 1000) - workout.startedAt)
+        HStack(spacing: 8) {
+            StatTile("Duration", value: WeightFormatter.formatDuration(elapsed / 1000))
+            StatTile("Volume", value: WeightFormatter.formatVolume(workout.totalVolumeKg, unit: appState.weightUnit))
+            StatTile("Sets", value: "\(workout.completedSetsCount)")
+            if showPinButton {
+                Button(action: onTogglePin) {
+                    Image(systemName: pinned ? "pin.fill" : "pin")
+                        .font(.caption.weight(.bold))
+                        .foregroundColor(pinned ? palette.onPrimaryContainer : palette.onSurfaceVariant)
+                        .frame(width: 32, height: 52)
+                        .background(pinned ? palette.primaryContainer : palette.surfaceContainer)
+                        .clipShape(RoundedRectangle(cornerRadius: palette.cardCornerRadius))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: palette.cardCornerRadius)
+                                .stroke(palette.isClean && !pinned ? palette.outlineVariant : Color.clear, lineWidth: 1)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+// MARK: - Active Workout View (Table + Focus Mode + Supersets + 1RM + RestBar)
+
 public struct ActiveWorkoutView: View {
-    @EnvironmentObject var state: AppState
-    @State private var showingAddExercisePicker = false
-    @State private var showingDiscardAlert = false
-    @State private var timerNow = Date()
-    let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.ironLogPalette) private var palette
+
+    @State private var showingPicker: Bool = false
+    @State private var replacingEntryId: String? = nil
+    @State private var isReordering: Bool = false
+    @State private var showingRenameAlert: Bool = false
+    @State private var renameText: String = ""
+    @State private var showingSaveRoutineAlert: Bool = false
+    @State private var routineNameText: String = ""
+    @State private var showingConfirmFinish: Bool = false
+    @State private var showingConfirmDiscard: Bool = false
+    @State private var showingOneRmSheet: Bool = false
+    @State private var oneRmSeed: (weightKg: Double, reps: Int) = (0, 5)
+    @State private var plateSheetTarget: (exercise: Exercise, entryId: String, set: WorkoutSet)? = nil
+    @State private var tmEditTarget: WorkoutExercise? = nil
+    @State private var tmInputText: String = ""
+    @State private var inspectExerciseId: String? = nil
+    @State private var undoDeleted: (entryId: String, set: WorkoutSet, index: Int)? = nil
+    @State private var showingEquipment: Bool = false
+    @State private var finishedWorkoutForSummary: Workout? = nil
 
     public init() {}
 
-    private var workoutDurationText: String {
-        guard let w = state.activeWorkout else { return "00:00" }
-        let elapsed = Int64(timerNow.timeIntervalSince1970 - Double(w.startedAt) / 1000.0)
-        return WeightFormatter.formatDuration(max(0, elapsed))
-    }
-
     public var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                // Rest timer banner if active
-                if let remaining = state.restTimerSecondsRemaining {
-                    HStack {
-                        Image(systemName: "timer")
-                        Text("Rest: \(WeightFormatter.formatDuration(Int64(remaining)))")
-                            .fontWeight(.semibold)
-                        Spacer()
-                        Button("Skip") {
-                            state.stopRestTimer()
-                        }
-                        .font(.caption)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Color.white.opacity(0.3))
-                        .cornerRadius(6)
-                    }
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(Color.orange)
-                }
-
-                ScrollView {
-                    VStack(spacing: 16) {
-                        // Header Stats Card
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Duration: \(workoutDurationText)")
-                                    .font(.subheadline)
-                                    .fontWeight(.semibold)
-                                Text("Total Volume: \(state.displayWeight(fromKg: state.activeWorkout?.totalVolumeKg ?? 0)) \(state.weightUnit.label)")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-                            Spacer()
-                        }
-                        .padding()
-                        .background(Color(UIColor.secondarySystemBackground))
-                        .cornerRadius(12)
-
-                        // Exercises in this workout
-                        if let w = state.activeWorkout {
-                            ForEach(Array(w.exercises.enumerated()), id: \.element.id) { exIdx, we in
-                                ActiveExerciseCard(exerciseIndex: exIdx, workoutExercise: we)
-                            }
-                        }
-
-                        // Add Exercise Button
-                        Button {
-                            showingAddExercisePicker = true
-                        } label: {
-                            HStack {
-                                Image(systemName: "plus")
-                                Text("Add Exercise")
-                            }
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding()
-                            .background(Color.blue.opacity(0.15))
-                            .foregroundColor(.blue)
-                            .cornerRadius(12)
-                        }
-                    }
-                    .padding()
+            Group {
+                if let workout = appState.activeWorkout {
+                    workoutContent(workout)
+                } else {
+                    EmptyView()
                 }
             }
-            .navigationTitle(state.activeWorkout?.name ?? "Workout")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Discard") {
-                        showingDiscardAlert = true
+            .background(palette.background.ignoresSafeArea())
+            .onAppear { appState.syncIdleTimer() }
+            .onDisappear { appState.syncIdleTimer() }
+            .sheet(isPresented: $showingPicker) {
+                ExercisePickerSheet(
+                    multiSelect: replacingEntryId == nil,
+                    onPick: { ids, asSuperset in
+                        if let rep = replacingEntryId, let first = ids.first {
+                            appState.replaceExercise(entryId: rep, with: first)
+                            replacingEntryId = nil
+                        } else {
+                            appState.addExercisesToActiveWorkout(ids, asSuperset: asSuperset)
+                        }
+                        showingPicker = false
                     }
-                    .foregroundColor(.red)
+                )
+                .environmentObject(appState)
+                .environment(\.ironLogPalette, palette)
+            }
+            .sheet(isPresented: $showingOneRmSheet) {
+                OneRmCalculatorSheet(
+                    unit: appState.weightUnit,
+                    defaultFormula: appState.settings.oneRmFormula,
+                    initialWeightKg: oneRmSeed.weightKg,
+                    initialReps: oneRmSeed.reps
+                )
+                .environment(\.ironLogPalette, palette)
+            }
+            .sheet(isPresented: Binding(
+                get: { plateSheetTarget != nil },
+                set: { if !$0 { plateSheetTarget = nil } }
+            )) {
+                if let t = plateSheetTarget {
+                    PlateCalculatorSheet(
+                        exercise: t.exercise,
+                        weightKg: t.set.weightKg,
+                        onApplyWeightKg: { kg in
+                            var updated = t.set
+                            updated.weightKg = kg
+                            appState.updateSet(entryId: t.entryId, updated: updated)
+                        },
+                        onEditEquipment: { showingEquipment = true }
+                    )
+                    .environmentObject(appState)
+                    .environment(\.ironLogPalette, palette)
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Finish") {
-                        state.finishActiveWorkout()
+            }
+            .sheet(isPresented: $showingEquipment) {
+                NavigationStack {
+                    EquipmentView()
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) { Button("Done") { showingEquipment = false } }
+                        }
+                }
+                .environmentObject(appState)
+                .environment(\.ironLogPalette, palette)
+            }
+            .sheet(item: Binding(
+                get: { inspectExerciseId.flatMap { appState.exercisesById[$0] } },
+                set: { if $0 == nil { inspectExerciseId = nil } }
+            )) { ex in
+                NavigationStack {
+                    ExerciseDetailView(exercise: ex)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) { Button("Done") { inspectExerciseId = nil } }
+                        }
+                }
+                .environmentObject(appState)
+                .environment(\.ironLogPalette, palette)
+            }
+            .alert("Rename workout", isPresented: $showingRenameAlert) {
+                TextField("Workout name", text: $renameText)
+                Button("Save") {
+                    let trimmed = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty { appState.mutateActiveWorkout { $0.name = trimmed } }
+                }
+                Button("Cancel", role: .cancel) {}
+            }
+            .alert("Save as routine", isPresented: $showingSaveRoutineAlert) {
+                TextField("Routine name", text: $routineNameText)
+                Button("Save") {
+                    if let w = appState.activeWorkout {
+                        _ = appState.saveWorkoutAsRoutine(w, name: routineNameText.trimmingCharacters(in: .whitespacesAndNewlines))
                     }
-                    .fontWeight(.bold)
                 }
+                Button("Cancel", role: .cancel) {}
             }
-            .onReceive(timer) { _ in
-                timerNow = Date()
-            }
-            .sheet(isPresented: $showingAddExercisePicker) {
-                ExercisePickerSheet { exId in
-                    state.addExerciseToActiveWorkout(exId)
+            .alert("Training Max (\(appState.weightUnit.label))", isPresented: Binding(
+                get: { tmEditTarget != nil },
+                set: { if !$0 { tmEditTarget = nil } }
+            )) {
+                TextField("Weight", text: $tmInputText).keyboardType(.decimalPad)
+                Button("Save") {
+                    if let entry = tmEditTarget,
+                       let val = Double(tmInputText.replacingOccurrences(of: ",", with: ".")), val > 0 {
+                        appState.updateTrainingMax(entryId: entry.id, newTmKg: appState.weightUnit.toKg(val))
+                    }
+                    tmEditTarget = nil
                 }
+                Button("Cancel", role: .cancel) { tmEditTarget = nil }
             }
-            .alert("Discard Workout?", isPresented: $showingDiscardAlert) {
-                Button("Keep Going", role: .cancel) {}
-                Button("Discard", role: .destructive) {
-                    state.cancelActiveWorkout()
+            .alert("Finish workout?", isPresented: $showingConfirmFinish) {
+                Button("Finish") {
+                    _ = appState.finishActiveWorkout(discardUnfinishedSets: true)
                 }
+                Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Are you sure you want to discard this workout? All progress will be lost.")
+                let unfinished = (appState.activeWorkout?.exercises.flatMap(\.sets).filter { !$0.completed }.count) ?? 0
+                Text(unfinished > 0
+                     ? "\(WeightFormatter.count(unfinished, "unfinished set")) will be removed when you finish."
+                     : "Save this workout to your history?")
+            }
+            .alert("Discard workout?", isPresented: $showingConfirmDiscard) {
+                Button("Discard", role: .destructive) { appState.discardActiveWorkout() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This workout and all sets logged in it will be deleted.")
             }
         }
     }
-}
 
-private struct ActiveExerciseCard: View {
-    let exerciseIndex: Int
-    let workoutExercise: WorkoutExercise
-    @EnvironmentObject var state: AppState
+    @ViewBuilder
+    private func workoutContent(_ workout: Workout) -> some View {
+        let exMap = appState.exercisesById
+        let bests = Analytics.exerciseBests(
+            excludingWorkoutId: workout.id,
+            records: appState.allSetRecords,
+            formula: appState.settings.oneRmFormula
+        )
+        let nextSetSeed = nextUncompletedSetSeed(for: workout, exMap: exMap)
 
-    private var exercise: Exercise? {
-        state.exercises.first { $0.id == workoutExercise.exerciseId }
-    }
+        ZStack(alignment: .bottom) {
+            VStack(spacing: 0) {
+                // Top App Bar
+                topBar(workout, nextSetSeed: nextSetSeed)
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(exercise?.name ?? workoutExercise.exerciseId)
-                    .font(.headline)
-                Spacer()
-
-                if exercise?.equipment.isBarLoaded ?? false {
-                    Button {
-                        let lastSetWeight = workoutExercise.sets.last?.weightKg ?? 60.0
-                        let displayVal = state.weightUnit.fromKg(lastSetWeight)
-                        state.plateCalculatorTarget = displayVal
-                        state.showingPlateCalculator = true
-                    } label: {
-                        Label("Plates", systemImage: "circle.circle")
-                            .font(.caption)
-                    }
-                    .buttonStyle(.bordered)
+                if appState.settings.focusMode {
+                    FocusView(
+                        workout: workout,
+                        onOpenExercise: { inspectExerciseId = $0 },
+                        onReplaceExercise: { id in replacingEntryId = id; showingPicker = true },
+                        onAddExercise: { replacingEntryId = nil; showingPicker = true },
+                        onOpenPlates: { entry, set in
+                            if let ex = exMap[entry.exerciseId] {
+                                plateSheetTarget = (ex, entry.id, set)
+                            }
+                        },
+                        onEditTrainingMax: { entry in
+                            tmEditTarget = entry
+                            tmInputText = (entry.trainingMaxKg ?? 0) > 0 ? WeightFormatter.formatKg(entry.trainingMaxKg!, unit: appState.weightUnit) : ""
+                        },
+                        onOpenOneRmSheet: { wKg, reps in
+                            oneRmSeed = (wKg, reps)
+                            showingOneRmSheet = true
+                        },
+                        onFinish: { handleFinishTap(workout) }
+                    )
+                } else {
+                    tableWorkoutView(workout, exMap: exMap, bests: bests, nextSetSeed: nextSetSeed)
                 }
             }
 
-            // Sets Header
-            HStack {
-                Text("SET")
-                    .frame(width: 36, alignment: .leading)
-                Text("WEIGHT (\(state.weightUnit.label))")
-                    .frame(maxWidth: .infinity, alignment: .center)
-                Text("REPS")
-                    .frame(maxWidth: .infinity, alignment: .center)
-                Text("DONE")
-                    .frame(width: 44, alignment: .trailing)
-            }
-            .font(.caption2)
-            .foregroundColor(.secondary)
-            .fontWeight(.bold)
-
-            // Sets List
-            ForEach(Array(workoutExercise.sets.enumerated()), id: \.element.id) { sIdx, s in
-                SetInputRow(exerciseIndex: exerciseIndex, setIndex: sIdx, set: s)
-            }
-
-            Button {
-                state.addSetToExercise(exerciseIndex: exerciseIndex)
-            } label: {
-                HStack {
-                    Image(systemName: "plus")
-                    Text("Add Set")
-                }
-                .font(.subheadline)
-                .foregroundColor(.blue)
-            }
-            .padding(.top, 4)
-        }
-        .padding()
-        .background(Color(UIColor.secondarySystemBackground))
-        .cornerRadius(14)
-    }
-}
-
-private struct SetInputRow: View {
-    let exerciseIndex: Int
-    let setIndex: Int
-    let set: WorkoutSet
-    @EnvironmentObject var state: AppState
-
-    @State private var weightString: String = ""
-    @State private var repsString: String = ""
-
-    var body: some View {
-        HStack {
-            Text("\(setIndex + 1)")
-                .font(.subheadline)
-                .fontWeight(.bold)
-                .frame(width: 36, alignment: .leading)
-
-            TextField("0", text: $weightString)
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.center)
-                .textFieldStyle(.roundedBorder)
-                .onChange(of: weightString) { newStr in
-                    if let val = Double(newStr) {
-                        let kg = state.weightUnit.toKg(val)
-                        if var w = state.activeWorkout {
-                            w.exercises[exerciseIndex].sets[setIndex].weightKg = kg
-                            state.activeWorkout = w
-                        }
-                    }
-                }
-
-            TextField("0", text: $repsString)
-                .keyboardType(.numberPad)
-                .multilineTextAlignment(.center)
-                .textFieldStyle(.roundedBorder)
-                .onChange(of: repsString) { newStr in
-                    if let r = Int(newStr) {
-                        if var w = state.activeWorkout {
-                            w.exercises[exerciseIndex].sets[setIndex].reps = r
-                            state.activeWorkout = w
-                        }
-                    }
-                }
-
-            Button {
-                state.toggleSetCompleted(exerciseIndex: exerciseIndex, setIndex: setIndex)
-            } label: {
-                Image(systemName: set.completed ? "checkmark.circle.fill" : "circle")
-                    .font(.title2)
-                    .foregroundColor(set.completed ? .green : .secondary)
-            }
-            .frame(width: 44, alignment: .trailing)
-        }
-        .onAppear {
-            let displayVal = state.weightUnit.fromKg(set.weightKg)
-            weightString = WeightFormatter.format(displayVal)
-            repsString = "\(set.reps)"
-        }
-    }
-}
-
-public struct ExercisePickerSheet: View {
-    @Environment(\.dismiss) var dismiss
-    @EnvironmentObject var state: AppState
-    let onSelect: (String) -> Void
-    @State private var searchText = ""
-
-    public var body: some View {
-        NavigationStack {
-            List {
-                ForEach(filteredExercises) { ex in
+            // Floating Undo Toast + Dark Floating Rest Bar (in Table View)
+            VStack(spacing: 8) {
+                if let undo = undoDeleted {
                     HStack {
-                        Image(systemName: ex.equipment.sfSymbol)
-                            .foregroundColor(.blue)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(ex.name)
-                                .font(.body)
-                            Text(ex.primaryMuscles.map { $0.label }.joined(separator: ", "))
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
+                        Text("Set deleted")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundColor(palette.inverseOnSurface)
                         Spacer()
+                        Button("Undo") {
+                            appState.restoreDeletedSet(entryId: undo.entryId, set: undo.set, index: undo.index)
+                            undoDeleted = nil
+                        }
+                        .font(.subheadline.weight(.bold))
+                        .foregroundColor(palette.primary)
                     }
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        onSelect(ex.id)
-                        dismiss()
-                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .background(palette.inverseSurface)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .shadow(radius: 6)
+                    .padding(.horizontal, 16)
+                }
+
+                if !appState.settings.focusMode, let rest = appState.restTimer {
+                    restBarView(rest)
+                        .padding(.horizontal, 16)
                 }
             }
-            .searchable(text: $searchText, prompt: "Search exercises...")
-            .navigationTitle("Select Exercise")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+            .padding(.bottom, 12)
+        }
+    }
+
+    private func topBar(_ workout: Workout, nextSetSeed: (key: String, weightKg: Double, reps: Int)) -> some View {
+        HStack(spacing: 8) {
+            // Non-blocking minimize button
+            Button {
+                appState.minimizeActiveWorkout()
+            } label: {
+                Image(systemName: "chevron.down")
+                    .font(.body.weight(.semibold))
+                    .foregroundColor(palette.onSurface)
+                    .frame(width: 36, height: 36)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Minimize workout")
+
+            Button {
+                renameText = workout.name
+                showingRenameAlert = true
+            } label: {
+                Text(workout.name)
+                    .font(.headline.weight(.bold))
+                    .foregroundColor(palette.onSurface)
+                    .lineLimit(1)
+            }
+            .buttonStyle(.plain)
+
+            Spacer()
+
+            // Compact Focus Mode toggle
+            Button {
+                appState.updateSettings { $0.focusMode.toggle() }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: appState.settings.focusMode ? "list.bullet.rectangle" : "scope")
+                        .font(.caption.weight(.bold))
+                    Text(appState.settings.focusMode ? "Table" : "Focus")
+                        .font(.caption.weight(.semibold))
+                }
+                .foregroundColor(appState.settings.focusMode ? palette.onPrimaryContainer : palette.onSurfaceVariant)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(appState.settings.focusMode ? palette.primaryContainer : palette.surfaceContainer)
+                .clipShape(Capsule())
+                .overlay(Capsule().stroke(appState.settings.focusMode ? Color.clear : palette.outlineVariant, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+
+            // Finish button
+            Button {
+                handleFinishTap(workout)
+            } label: {
+                Text("Finish")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundColor(palette.onPrimary)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(palette.primary)
+                    .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+
+            // More menu
+            Menu {
+                Button {
+                    oneRmSeed = (nextSetSeed.weightKg, nextSetSeed.reps)
+                    showingOneRmSheet = true
+                } label: {
+                    Label("1RM Calculator", systemImage: "function")
+                }
+                Button {
+                    withAnimation { isReordering.toggle() }
+                } label: {
+                    Label(isReordering ? "Done reordering" : "Reorder exercises", systemImage: "arrow.up.arrow.down")
+                }
+                Button {
+                    renameText = workout.name
+                    showingRenameAlert = true
+                } label: {
+                    Label("Rename workout", systemImage: "pencil")
+                }
+                Button {
+                    routineNameText = workout.name
+                    showingSaveRoutineAlert = true
+                } label: {
+                    Label("Save as routine", systemImage: "bookmark.fill")
+                }
+                Divider()
+                Button(role: .destructive) {
+                    showingConfirmDiscard = true
+                } label: {
+                    Label("Discard workout", systemImage: "trash")
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(.title3)
+                    .foregroundColor(palette.onSurfaceVariant)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(palette.background)
+    }
+
+    private func handleFinishTap(_ workout: Workout) {
+        let unfinished = workout.exercises.flatMap(\.sets).filter { !$0.completed }.count
+        if appState.settings.confirmFinishWorkout || unfinished > 0 {
+            showingConfirmFinish = true
+        } else {
+            _ = appState.finishActiveWorkout(discardUnfinishedSets: true)
+        }
+    }
+
+    private func nextUncompletedSetSeed(for workout: Workout, exMap: [String: Exercise]) -> (key: String, weightKg: Double, reps: Int) {
+        for entry in workout.orderedExercises {
+            let ex = exMap[entry.exerciseId]
+            let prev = appState.previousSets(for: entry.exerciseId, in: workout)
+            let ordered = entry.orderedSets
+            if let idx = ordered.firstIndex(where: { !$0.completed }) {
+                let s = ordered[idx]
+                let filled = SetFill.fill(set: s, placeholder: SetFill.placeholder(index: idx, sets: ordered, previous: prev), track: ex?.trackType)
+                return ("\(entry.id)-\(s.id)", filled.weightKg, filled.reps > 0 ? filled.reps : 5)
+            }
+        }
+        return ("none", 0, 5)
+    }
+
+    // MARK: - Table View
+
+    @ViewBuilder
+    private func tableWorkoutView(
+        _ workout: Workout,
+        exMap: [String: Exercise],
+        bests: [String: ExerciseBest],
+        nextSetSeed: (key: String, weightKg: Double, reps: Int)
+    ) -> some View {
+        let entries = workout.orderedExercises
+        let marks = SupersetMarks.ofExercises(entries)
+
+        VStack(spacing: 0) {
+            if appState.settings.pinWorkoutStats {
+                WorkoutStatsBar(workout: workout, pinned: true, showPinButton: true) {
+                    appState.updateSettings { $0.pinWorkoutStats = false }
+                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
+            }
+
+            if isReordering {
+                // Collapse-on-drag / reorder mode: compact numbered cards!
+                VStack(spacing: 6) {
+                    HStack {
+                        Text("Drag handles to reorder exercises")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(palette.primary)
+                        Spacer()
+                        Button("Done") { withAnimation { isReordering = false } }
+                            .font(.subheadline.weight(.bold))
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 6)
+
+                    List {
+                        ForEach(Array(entries.enumerated()), id: \.element.id) { idx, entry in
+                            let ex = exMap[entry.exerciseId]
+                            HStack(spacing: 10) {
+                                Text("\(idx + 1).")
+                                    .font(.subheadline.weight(.bold).monospacedDigit())
+                                    .foregroundColor(palette.primary)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(ex?.displayName ?? "Unknown exercise")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundColor(palette.onSurface)
+                                    Text("\(ex?.equipmentLabel ?? "") · \(WeightFormatter.count(entry.sets.count, "set"))")
+                                        .font(.caption)
+                                        .foregroundColor(palette.onSurfaceVariant)
+                                }
+                                Spacer()
+                            }
+                            .listRowBackground(palette.surfaceContainerLow)
+                        }
+                        .onMove { src, dst in
+                            appState.moveExercises(from: src, to: dst)
+                        }
+                    }
+                    .environment(\.editMode, .constant(.active))
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                }
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 12) {
+                        if !appState.settings.pinWorkoutStats {
+                            WorkoutStatsBar(workout: workout, pinned: false, showPinButton: true) {
+                                appState.updateSettings { $0.pinWorkoutStats = true }
+                            }
+                        }
+
+                        ForEach(Array(entries.enumerated()), id: \.element.id) { idx, entry in
+                            WorkoutExerciseCard(
+                                index: idx,
+                                totalCount: entries.count,
+                                workout: workout,
+                                entry: entry,
+                                exercise: exMap[entry.exerciseId],
+                                supersetMark: marks[idx],
+                                best: bests[entry.exerciseId],
+                                onOpenExercise: { inspectExerciseId = entry.exerciseId },
+                                onEditTrainingMax: {
+                                    tmEditTarget = entry
+                                    tmInputText = (entry.trainingMaxKg ?? 0) > 0 ? WeightFormatter.formatKg(entry.trainingMaxKg!, unit: appState.weightUnit) : ""
+                                },
+                                onReplace: { replacingEntryId = entry.id; showingPicker = true },
+                                onReorderMode: { withAnimation { isReordering = true } },
+                                onOpenPlates: { set in
+                                    if let ex = exMap[entry.exerciseId] {
+                                        plateSheetTarget = (ex, entry.id, set)
+                                    }
+                                },
+                                onDeleteSet: { set in
+                                    if let deleted = appState.deleteSet(entryId: entry.id, setId: set.id) {
+                                        undoDeleted = deleted
+                                    }
+                                }
+                            )
+                        }
+
+                        // Add Exercise button
+                        Button {
+                            replacingEntryId = nil
+                            showingPicker = true
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "plus")
+                                Text("Add exercise").fontWeight(.semibold)
+                            }
+                            .foregroundColor(palette.primary)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 46)
+                            .background(palette.surfaceContainerLow)
+                            .clipShape(RoundedRectangle(cornerRadius: palette.cardCornerRadius))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: palette.cardCornerRadius)
+                                    .stroke(palette.outlineVariant, lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+
+                        // Embedded collapsible 1RM Calculator card
+                        OneRmCalculatorCard(
+                            unit: appState.weightUnit,
+                            defaultFormula: appState.settings.oneRmFormula,
+                            initialWeightKg: nextSetSeed.weightKg,
+                            initialReps: nextSetSeed.reps,
+                            seedKey: nextSetSeed.key,
+                            forceCollapsed: isReordering
+                        )
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.top, 4)
+                    .padding(.bottom, 100)
                 }
             }
         }
     }
 
-    private var filteredExercises: [Exercise] {
-        if searchText.trimmingCharacters(in: .whitespaces).isEmpty {
-            return state.exercises
+    // MARK: - Dark Floating Rest Bar
+
+    private func restBarView(_ rest: RestTimerState) -> some View {
+        let remaining = rest.remainingSeconds(at: appState.nowDate)
+        return HStack(spacing: 10) {
+            Image(systemName: "timer")
+                .foregroundColor(palette.inverseOnSurface)
+            Text(WeightFormatter.formatDuration(Int64(remaining)))
+                .font(.title3.weight(.bold).monospacedDigit())
+                .foregroundColor(palette.inverseOnSurface)
+            Spacer()
+            Button("-15s") { appState.adjustRestTimer(by: -15) }
+                .font(.caption.weight(.bold))
+                .foregroundColor(palette.inverseOnSurface)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .background(Color.white.opacity(0.14))
+                .clipShape(Capsule())
+            Button("+15s") { appState.adjustRestTimer(by: 15) }
+                .font(.caption.weight(.bold))
+                .foregroundColor(palette.inverseOnSurface)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .background(Color.white.opacity(0.14))
+                .clipShape(Capsule())
+            Button("Skip") { appState.stopRestTimer() }
+                .font(.caption.weight(.bold))
+                .foregroundColor(palette.onPrimary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(palette.primary)
+                .clipShape(Capsule())
         }
-        return state.exercises.filter {
-            $0.name.localizedCaseInsensitiveContains(searchText) ||
-            $0.primaryMuscles.contains { $0.label.localizedCaseInsensitiveContains(searchText) }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(palette.inverseSurface)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: Color.black.opacity(0.28), radius: 8, x: 0, y: 4)
+    }
+}
+
+// MARK: - Exercise Card inside Active Workout Table
+
+private struct WorkoutExerciseCard: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.ironLogPalette) private var palette
+
+    let index: Int
+    let totalCount: Int
+    let workout: Workout
+    let entry: WorkoutExercise
+    let exercise: Exercise?
+    let supersetMark: SupersetMark?
+    let best: ExerciseBest?
+    let onOpenExercise: () -> Void
+    let onEditTrainingMax: () -> Void
+    let onReplace: () -> Void
+    let onReorderMode: () -> Void
+    let onOpenPlates: (WorkoutSet) -> Void
+    let onDeleteSet: (WorkoutSet) -> Void
+
+    @State private var noteOpen: Bool
+    @State private var noteText: String
+
+    init(
+        index: Int,
+        totalCount: Int,
+        workout: Workout,
+        entry: WorkoutExercise,
+        exercise: Exercise?,
+        supersetMark: SupersetMark?,
+        best: ExerciseBest?,
+        onOpenExercise: @escaping () -> Void,
+        onEditTrainingMax: @escaping () -> Void,
+        onReplace: @escaping () -> Void,
+        onReorderMode: @escaping () -> Void,
+        onOpenPlates: @escaping (WorkoutSet) -> Void,
+        onDeleteSet: @escaping (WorkoutSet) -> Void
+    ) {
+        self.index = index
+        self.totalCount = totalCount
+        self.workout = workout
+        self.entry = entry
+        self.exercise = exercise
+        self.supersetMark = supersetMark
+        self.best = best
+        self.onOpenExercise = onOpenExercise
+        self.onEditTrainingMax = onEditTrainingMax
+        self.onReplace = onReplace
+        self.onReorderMode = onReorderMode
+        self.onOpenPlates = onOpenPlates
+        self.onDeleteSet = onDeleteSet
+        self._noteOpen = State(initialValue: !entry.notes.isEmpty)
+        self._noteText = State(initialValue: entry.notes)
+    }
+
+    var body: some View {
+        let track = exercise?.trackType ?? .weightReps
+        let canPlates = exercise?.equipment.supportsPlateView == true
+        let unit = appState.weightUnit
+        let prevSets = appState.previousSets(for: entry.exerciseId, in: workout)
+        let ordered = entry.orderedSets
+        let accent: Color? = supersetMark.map { SupersetColors.color(slot: $0.slot, palette: palette) }
+        let cardBg: Color = supersetMark.map { SupersetColors.tintedCardColor(slot: $0.slot, palette: palette) } ?? palette.surfaceContainerLow
+
+        AppCard(containerColor: cardBg, cornerRadius: 20) {
+            HStack(spacing: 0) {
+                if let accent = accent {
+                    Rectangle()
+                        .fill(accent)
+                        .frame(width: 5)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    // Header row
+                    HStack(alignment: .top) {
+                        Button(action: onOpenExercise) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                if let m = supersetMark, let accent = accent {
+                                    Text("SUPERSET · \(m.position) of \(m.size)")
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundColor(accent)
+                                }
+                                Text(exercise?.displayName ?? "Unknown exercise")
+                                    .font(.headline.weight(.bold))
+                                    .foregroundColor(palette.primary)
+                                    .lineLimit(2)
+                                if let ex = exercise {
+                                    Text(ex.equipmentLabel)
+                                        .font(.caption)
+                                        .foregroundColor(palette.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+
+                        Spacer()
+
+                        Menu {
+                            Button(action: onOpenExercise) { Label("Exercise info", systemImage: "info.circle") }
+                            if entry.trainingMaxKg != nil {
+                                Button(action: onEditTrainingMax) { Label("Set Training Max", systemImage: "slider.horizontal.3") }
+                            }
+                            Button { appState.addSet(entryId: entry.id, type: .warmup) } label: {
+                                Label("Add warm-up set", systemImage: "flame")
+                            }
+                            Button(action: onReplace) { Label("Replace exercise", systemImage: "arrow.left.arrow.right") }
+                            if !noteOpen {
+                                Button { noteOpen = true } label: { Label("Add note", systemImage: "note.text.badge.plus") }
+                            } else {
+                                Button {
+                                    noteText = ""
+                                    noteOpen = false
+                                    appState.mutateActiveWorkout { w in
+                                        if let i = w.exercises.firstIndex(where: { $0.id == entry.id }) { w.exercises[i].notes = "" }
+                                    }
+                                } label: { Label("Remove note", systemImage: "note.text") }
+                            }
+                            if index < totalCount - 1 {
+                                Button { appState.joinExerciseWithNext(index: index) } label: {
+                                    Label(supersetMark == nil ? "Superset with below" : "Add below to superset", systemImage: "link")
+                                }
+                            }
+                            if supersetMark != nil {
+                                Button { appState.leaveSuperset(index: index) } label: {
+                                    Label("Remove from superset", systemImage: "link.badge.plus")
+                                }
+                            }
+                            if index > 0 {
+                                Button { appState.moveExercise(from: index, delta: -1) } label: { Label("Move up", systemImage: "chevron.up") }
+                            }
+                            if index < totalCount - 1 {
+                                Button { appState.moveExercise(from: index, delta: 1) } label: { Label("Move down", systemImage: "chevron.down") }
+                            }
+                            Button(action: onReorderMode) { Label("Reorder exercises", systemImage: "arrow.up.arrow.down") }
+                            Divider()
+                            Button(role: .destructive) { appState.removeExercise(entryId: entry.id) } label: {
+                                Label("Remove exercise", systemImage: "trash")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.body)
+                                .foregroundColor(palette.onSurfaceVariant)
+                                .frame(width: 32, height: 32)
+                        }
+                    }
+
+                    // Training Max chip
+                    if let tmKg = entry.trainingMaxKg {
+                        Button(action: onEditTrainingMax) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "slider.horizontal.3").font(.caption2)
+                                Text(tmKg > 0 ? "TM: \(WeightFormatter.formatKg(tmKg, unit: unit)) \(unit.label)" : "Set Training Max")
+                                    .font(.caption.weight(.semibold))
+                            }
+                            .foregroundColor(palette.onSecondaryContainer)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(palette.secondaryContainer)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    // Inline exercise note
+                    if noteOpen {
+                        TextField("Note for this exercise", text: $noteText)
+                            .font(.subheadline)
+                            .padding(8)
+                            .background(palette.surface)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(palette.outlineVariant, lineWidth: 1))
+                            .onChange(of: noteText) { val in
+                                appState.mutateActiveWorkout { w in
+                                    if let i = w.exercises.firstIndex(where: { $0.id == entry.id }) {
+                                        w.exercises[i].notes = val
+                                    }
+                                }
+                            }
+                    }
+
+                    // Table Header
+                    HStack(spacing: 6) {
+                        Text("SET").frame(width: 32)
+                        Text("PREVIOUS").frame(maxWidth: .infinity)
+                        if track != .duration {
+                            Text(track == .bodyweightReps ? "+\(unit.label.uppercased())" : unit.label.uppercased())
+                                .frame(width: 72)
+                        }
+                        Text(track == .duration ? "SECONDS" : "REPS")
+                            .frame(width: track == .duration ? 104 : 64)
+                        Spacer().frame(width: 36)
+                    }
+                    .font(.caption2.weight(.semibold))
+                    .foregroundColor(palette.onSurfaceVariant)
+                    .padding(.top, 2)
+
+                    // Set Rows
+                    ForEach(Array(ordered.enumerated()), id: \.element.id) { sIdx, set in
+                        let workNumber = ordered.prefix(sIdx + 1).filter { $0.type != .warmup }.count
+                        let prev = SetFill.previousSet(index: sIdx, sets: ordered, previous: prevSets)
+                        let ph = SetFill.placeholder(index: sIdx, sets: ordered, previous: prevSets)
+                        let isPr = Analytics.isPersonalRecord(set, best: best, formula: appState.settings.oneRmFormula)
+
+                        WorkoutSetRowView(
+                            workoutId: workout.id,
+                            entryId: entry.id,
+                            workNumber: workNumber,
+                            set: set,
+                            previous: prev,
+                            placeholder: ph,
+                            track: track,
+                            unit: unit,
+                            isPr: isPr,
+                            canPlates: canPlates,
+                            onOpenPlates: { onOpenPlates(set) },
+                            onDelete: { onDeleteSet(set) }
+                        )
+                    }
+
+                    // + Add Set button
+                    Button {
+                        appState.addSet(entryId: entry.id, type: .normal)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "plus").font(.caption.weight(.bold))
+                            Text("Add set").font(.subheadline.weight(.semibold))
+                        }
+                        .foregroundColor(palette.primary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(palette.surfaceContainerHigh.opacity(0.6))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 2)
+                }
+                .padding(12)
+            }
+        }
+    }
+}
+
+// MARK: - Individual Set Row (with ghost placeholders, RPE strip, timed-set stopwatch, plate button, swipe/menu delete)
+
+private struct WorkoutSetRowView: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.ironLogPalette) private var palette
+
+    let workoutId: String
+    let entryId: String
+    let workNumber: Int
+    let set: WorkoutSet
+    let previous: WorkoutSet?
+    let placeholder: WorkoutSet?
+    let track: TrackType
+    let unit: WeightUnit
+    let isPr: Bool
+    let canPlates: Bool
+    let onOpenPlates: () -> Void
+    let onDelete: () -> Void
+
+    @State private var weightText: String
+    @State private var repsText: String
+    @State private var showRpeStrip: Bool = false
+    @FocusState private var focusedField: Field?
+
+    private enum Field { case weight, reps }
+
+    init(
+        workoutId: String,
+        entryId: String,
+        workNumber: Int,
+        set: WorkoutSet,
+        previous: WorkoutSet?,
+        placeholder: WorkoutSet?,
+        track: TrackType,
+        unit: WeightUnit,
+        isPr: Bool,
+        canPlates: Bool,
+        onOpenPlates: @escaping () -> Void,
+        onDelete: @escaping () -> Void
+    ) {
+        self.workoutId = workoutId
+        self.entryId = entryId
+        self.workNumber = workNumber
+        self.set = set
+        self.previous = previous
+        self.placeholder = placeholder
+        self.track = track
+        self.unit = unit
+        self.isPr = isPr
+        self.canPlates = canPlates
+        self.onOpenPlates = onOpenPlates
+        self.onDelete = onDelete
+        self._weightText = State(initialValue: set.weightKg > 0 ? WeightFormatter.formatKg(set.weightKg, unit: unit) : "")
+        let countVal = track == .duration ? set.durationSec : set.reps
+        self._repsText = State(initialValue: countVal > 0 ? "\(countVal)" : "")
+    }
+
+    private var weightPlaceholder: String {
+        if let pct = set.trainingWeightPercent { return "\(WeightFormatter.format(pct))%" }
+        if set.isTrainingWeight && (placeholder?.weightKg ?? 0) <= 0 { return "TW" }
+        if let ph = placeholder, ph.weightKg > 0 { return WeightFormatter.formatKg(ph.weightKg, unit: unit) }
+        return track == .bodyweightReps ? "BW" : "0"
+    }
+
+    private var repsPlaceholder: String {
+        if track == .duration {
+            return (placeholder?.durationSec ?? 0) > 0 ? "\(placeholder!.durationSec)" : "sec"
+        }
+        return (placeholder?.reps ?? 0) > 0 ? "\(placeholder!.reps)" : "0"
+    }
+
+    var body: some View {
+        let timerHere = track == .duration && !set.completed && appState.stopwatch?.setId == set.id
+        let timerElsewhere = track == .duration && !set.completed && appState.stopwatch != nil && !timerHere
+
+        VStack(spacing: 4) {
+            HStack(spacing: 6) {
+                // Set Type badge + menu
+                Menu {
+                    ForEach(SetType.allCases, id: \.self) { t in
+                        Button {
+                            var updated = set
+                            updated.type = t
+                            appState.updateSet(entryId: entryId, updated: updated)
+                        } label: {
+                            Label(t.label, systemImage: t == set.type ? "checkmark" : "circle")
+                        }
+                    }
+                    if track != .duration {
+                        Button {
+                            withAnimation { showRpeStrip.toggle() }
+                        } label: {
+                            Label(showRpeStrip ? "Hide RPE" : "Set RPE", systemImage: "gauge")
+                        }
+                    }
+                    if canPlates {
+                        Button(action: onOpenPlates) { Label("Plate calculator", systemImage: "scalemass") }
+                    }
+                    Divider()
+                    Button(role: .destructive, action: onDelete) { Label("Delete set", systemImage: "trash") }
+                } label: {
+                    Text(set.isTrainingWeight ? "TW" : (set.type == .normal ? "\(workNumber)" : set.type.short))
+                        .font(.caption.weight(.bold).monospacedDigit())
+                        .foregroundColor(set.isTrainingWeight ? palette.onPrimaryContainer : Fmt.setTypeColor(set.type, palette: palette))
+                        .frame(width: 32, height: 34)
+                        .background(set.isTrainingWeight ? palette.primaryContainer : Color.clear)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+
+                // Previous column or PR badge (tap to copy previous)
+                Button {
+                    if let prev = previous, !isPr {
+                        focusedField = nil
+                        appState.updateSet(entryId: entryId, updated: SetFill.take(set: set, from: prev, track: track))
+                    }
+                } label: {
+                    if isPr {
+                        HStack(spacing: 3) {
+                            Image(systemName: "trophy.fill").font(.caption2)
+                            Text("PR").font(.caption.weight(.bold))
+                        }
+                        .foregroundColor(palette.tertiary)
+                        .frame(maxWidth: .infinity)
+                    } else {
+                        Text(Fmt.previousText(previous, unit: unit, track: track))
+                            .font(.caption.monospacedDigit())
+                            .foregroundColor(palette.onSurfaceVariant)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                .buttonStyle(.plain)
+
+                // Weight field
+                if track != .duration {
+                    HStack(spacing: 2) {
+                        TextField(weightPlaceholder, text: $weightText)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.center)
+                            .font(.subheadline.weight(.semibold).monospacedDigit())
+                            .foregroundColor(palette.onSurface)
+                            .focused($focusedField, equals: .weight)
+                            .onChange(of: weightText) { raw in
+                                let cleaned = raw.replacingOccurrences(of: ",", with: ".")
+                                let val = max(0, Double(cleaned) ?? 0)
+                                var updated = set
+                                updated.weightKg = unit.toKg(val)
+                                appState.updateSet(entryId: entryId, updated: updated)
+                            }
+                        if canPlates && focusedField == .weight {
+                            Button {
+                                focusedField = nil
+                                onOpenPlates()
+                            } label: {
+                                Image(systemName: "scalemass.fill")
+                                    .font(.caption2)
+                                    .foregroundColor(palette.primary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 4)
+                    .frame(width: (canPlates && focusedField == .weight) ? 88 : 72, height: 36)
+                    .background(set.isTrainingWeight && !set.completed ? palette.primary.opacity(0.14) : palette.surfaceContainerHighest)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+
+                // Reps or Duration / Stopwatch field
+                if timerHere {
+                    let secs = appState.currentStopwatchSeconds(for: set.id)
+                    let target = appState.stopwatch?.targetSec ?? 0
+                    Button {
+                        let finalSecs = appState.stopStopwatch()
+                        if finalSecs > 0 {
+                            var updated = set
+                            updated.durationSec = finalSecs
+                            appState.updateSet(entryId: entryId, updated: updated)
+                            repsText = "\(finalSecs)"
+                        }
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text("\(secs)")
+                                .font(.subheadline.weight(.bold).monospacedDigit())
+                                .foregroundColor(palette.primary)
+                            if target > 0 {
+                                Text("/\(target)")
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundColor(palette.primary.opacity(0.65))
+                            }
+                            Image(systemName: "stop.fill")
+                                .font(.caption2)
+                                .foregroundColor(palette.primary)
+                        }
+                        .frame(width: 104, height: 36)
+                        .background(palette.primary.opacity(0.16))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    HStack(spacing: 2) {
+                        TextField(repsPlaceholder, text: $repsText)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.center)
+                            .font(.subheadline.weight(.semibold).monospacedDigit())
+                            .foregroundColor(palette.onSurface)
+                            .focused($focusedField, equals: .reps)
+                            .onChange(of: repsText) { raw in
+                                let n = max(0, Int(raw.filter(\.isNumber)) ?? 0)
+                                var updated = set
+                                if track == .duration { updated.durationSec = n } else { updated.reps = n }
+                                appState.updateSet(entryId: entryId, updated: updated)
+                            }
+                        if track == .duration && !set.completed && !timerElsewhere {
+                            Button {
+                                focusedField = nil
+                                let target = set.durationSec > 0 ? set.durationSec : (placeholder?.durationSec ?? 0)
+                                appState.startStopwatch(workoutId: workoutId, setId: set.id, targetSec: target)
+                            } label: {
+                                Image(systemName: "play.fill")
+                                    .font(.caption2)
+                                    .foregroundColor(palette.primary)
+                            }
+                            .buttonStyle(.plain)
+                        } else if let rpe = set.rpe, focusedField != .reps {
+                            Text("@\(WeightFormatter.format(rpe))")
+                                .font(.caption2.weight(.bold))
+                                .foregroundColor(palette.primary)
+                        }
+                    }
+                    .padding(.horizontal, 4)
+                    .frame(width: track == .duration ? 104 : 64, height: 36)
+                    .background(palette.surfaceContainerHighest)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+
+                // Done checkmark button
+                Button {
+                    focusedField = nil
+                    appState.toggleSetCompleted(entryId: entryId, setId: set.id)
+                } label: {
+                    Image(systemName: "checkmark")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundColor(set.completed ? palette.onPrimary : palette.onSurfaceVariant.opacity(0.6))
+                        .frame(width: 36, height: 36)
+                        .background(set.completed ? palette.primary : palette.surfaceContainerHighest)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.vertical, 3)
+            .padding(.horizontal, 2)
+
+            // RPE strip when editing reps or toggled
+            if (focusedField == .reps || showRpeStrip) && track != .duration {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        Text("RPE")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(palette.onSurfaceVariant)
+                        ForEach([6.0, 6.5, 7.0, 7.5, 8.0, 8.5, 9.0, 9.5, 10.0], id: \.self) { val in
+                            let selected = set.rpe.map { abs($0 - val) < 0.01 } ?? false
+                            Button {
+                                var updated = set
+                                updated.rpe = selected ? nil : val
+                                appState.updateSet(entryId: entryId, updated: updated)
+                            } label: {
+                                Text(WeightFormatter.format(val))
+                                    .font(.caption.weight(.semibold).monospacedDigit())
+                                    .foregroundColor(selected ? palette.onPrimary : palette.onSurface)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 5)
+                                    .background(selected ? palette.primary : palette.surfaceContainerHighest)
+                                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.leading, 38)
+                    .padding(.bottom, 4)
+                }
+            }
+        }
+        .background(set.completed ? palette.primary.opacity(0.10) : Color.clear)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .onChange(of: set.weightKg) { newKg in
+            if focusedField != .weight {
+                weightText = newKg > 0 ? WeightFormatter.formatKg(newKg, unit: unit) : ""
+            }
+        }
+        .onChange(of: set.reps) { newReps in
+            if focusedField != .reps && track != .duration {
+                repsText = newReps > 0 ? "\(newReps)" : ""
+            }
+        }
+        .onChange(of: set.durationSec) { newSec in
+            if focusedField != .reps && track == .duration {
+                repsText = newSec > 0 ? "\(newSec)" : ""
+            }
+        }
+        .contextMenu {
+            if canPlates { Button(action: onOpenPlates) { Label("Plate calculator", systemImage: "scalemass") } }
+            Button(role: .destructive, action: onDelete) { Label("Delete set", systemImage: "trash") }
         }
     }
 }

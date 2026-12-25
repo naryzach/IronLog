@@ -17,7 +17,10 @@ let package = Package(
         .target(
             name: "IronLogKit",
             dependencies: [],
-            path: "Sources/IronLogKit"
+            path: "Sources/IronLogKit",
+            resources: [
+                .process("Resources")
+            ]
         ),
         .testTarget(
             name: "IronLogKitTests",
