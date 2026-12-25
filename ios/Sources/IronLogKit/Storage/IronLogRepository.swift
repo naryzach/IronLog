@@ -534,6 +534,7 @@ public final class IronLogRepository: @unchecked Sendable {
                 var rIds = Set(routines.map(\.id))
                 for r in payload.routines {
                     if let idx = routines.firstIndex(where: { $0.id == r.id }) {
+                        guard routines[idx] != r else { continue }
                         routines[idx] = r
                     } else if !rIds.contains(r.id) {
                         routines.append(r)
@@ -543,6 +544,7 @@ public final class IronLogRepository: @unchecked Sendable {
                 }
                 for p in payload.programs {
                     if let idx = programs.firstIndex(where: { $0.id == p.id }) {
+                        guard programs[idx] != p else { continue }
                         programs[idx] = p
                     } else {
                         programs.append(p)
