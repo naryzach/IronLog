@@ -1,6 +1,6 @@
 # Releasing IronLog to Google Play closed testing
 
-Application id `com.naryzach.ironlog` (phone and watch) · phone 1.5.2 (versionCode 22), watch 1.5.0 (versionCode 19) · targets Android 16 (API 36) · min Android 8.0 (API 26) on the phone, Wear OS 3 (API 30) on the watch. The watch app is covered in section 8.
+Application id `com.naryzach.ironlog` (phone and watch) · phone 1.5.3 (versionCode 24), watch 1.5.0 (versionCode 19) · targets Android 16 (API 36) · min Android 8.0 (API 26) on the phone, Wear OS 3 (API 30) on the watch. The watch app is covered in section 8.
 
 What I could not do for you: anything that needs your Google Play developer account. Everything below is ready to paste or upload.
 

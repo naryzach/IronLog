@@ -77,7 +77,7 @@ The screenshots show invented training data, not anyone's real history. The Wear
 
 First test build. Please try: starting a workout from a routine, logging sets (tap last time's numbers to copy them), supersets, the Simple/Detailed routine editor, the workout notification (Complete set), and Import & export. Tell me what felt slow, confusing or wrong.
 
-### 1.5.2 release notes, phone (500 chars max)
+### 1.5.2 and 1.5.3 release notes, phone (500 chars max)
 
 Fixed: a backup to your own server no longer breaks off when you leave the app or the screen goes off, and one that was cut off can't pass for a real backup any more. While restoring, the screen now stays on. Tell me if a backup ever ends with an error.
 
