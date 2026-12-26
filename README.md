@@ -41,7 +41,7 @@ On Linux or macOS use `sh ./gradlew` in place of `gradlew.bat`.
 
 ```
 gradlew.bat :app:assembleDebug        # APK: app/build/outputs/apk/debug/app-debug.apk
-gradlew.bat :app:testDebugUnitTest    # 245 unit tests
+gradlew.bat :app:testDebugUnitTest    # 253 unit tests
 gradlew.bat :app:installDebug         # install on a connected device / emulator
 gradlew.bat :wear:installDebug        # install the watch app on a connected Wear OS watch / emulator
 gradlew.bat :wear:testDebugUnitTest   # 9 watch tests (guards that the two WearProtocol.kt copies match)
@@ -60,6 +60,8 @@ Release builds are signed with the Play upload key described by `keystore.proper
 **Google Drive / Dropbox / OneDrive / Nextcloud:** Settings > Backup > *Cloud service or folder* > Choose folder, and pick a folder from that provider in the system picker. IronLog never sees your cloud password; it only gets access to the folder you chose.
 
 **NAS:** enable WebDAV on the NAS (Synology: *WebDAV Server* package; QNAP: *WebDAV*; Nextcloud: `https://host/remote.php/dav/files/USER/`), then Settings > Backup > *NAS / WebDAV server*, enter the address, user and password, and press *Test connection & save*. The password is stored encrypted with a key in the Android Keystore and is excluded from Android's own backups. For a self-signed HTTPS certificate the app shows you the certificate fingerprint and lets you trust that one certificate; it never switches certificate checking off. Plain `http://` works on a home network (the app warns you).
+
+A backup you start by hand goes on when you leave the app or the screen goes off. It runs as a job of its own, because Android closes an app's connections a few seconds after that. On a NAS a backup is called `.<name>.tmp` until all of it has arrived, so one that broke off never shows up as a backup; the next good backup clears it away.
 
 SMB-only NAS: any file-manager app that mounts SMB shares as a storage provider (e.g. Solid Explorer, CX File Explorer) appears in the folder picker, so you can still back up to the share.
 

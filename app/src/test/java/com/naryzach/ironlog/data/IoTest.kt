@@ -115,13 +115,13 @@ class IoTest {
             val dest = WebDavBackupDestination(server.url("/dav").toString(), "me", "secret", "IronLog")
             val tmp = File.createTempFile("bkup", ".zip").apply { writeText("payload") }
 
-            // upload: MKCOL (created) then PUT (created)
-            server.enqueue(MockResponse().setResponseCode(201))
-            server.enqueue(MockResponse().setResponseCode(201))
+            // upload: MKCOL (created), PUT under another name (created), then MOVE to its own
+            repeat(3) { server.enqueue(MockResponse().setResponseCode(201)) }
             dest.upload("ironlog-backup-20260101-000000.zip", tmp)
-            val mkcol = server.takeRequest(); val put = server.takeRequest()
+            val mkcol = server.takeRequest(); val put = server.takeRequest(); val move = server.takeRequest()
             assertEquals("MKCOL", mkcol.method); assertEquals("/dav/IronLog/", mkcol.path)
-            assertEquals("PUT", put.method); assertEquals("/dav/IronLog/ironlog-backup-20260101-000000.zip", put.path)
+            assertEquals("PUT", put.method); assertEquals("/dav/IronLog/.ironlog-backup-20260101-000000.zip.tmp", put.path)
+            assertEquals("MOVE", move.method); assertEquals(server.url("/dav/IronLog/ironlog-backup-20260101-000000.zip").toString(), move.getHeader("Destination"))
             assertTrue(put.getHeader("Authorization")!!.startsWith("Basic "))
             assertEquals("payload", put.body.readUtf8())
 
