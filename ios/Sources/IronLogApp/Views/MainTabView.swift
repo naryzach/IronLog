@@ -126,7 +126,7 @@ public struct MainTabView: View {
                             .fill(palette.outlineVariant.opacity(0.6))
                             .frame(height: 0.5)
                     }
-                    .ignoresSafeArea(edges: .bottom)
+                    .ignoresSafeArea(edges: [.bottom, .horizontal])
             )
 
             // Raised 60pt center FAB

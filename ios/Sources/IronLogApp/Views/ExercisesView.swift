@@ -374,6 +374,8 @@ public struct ExerciseDetailView: View {
                 ExerciseStatsView(exercise: ex)
             }
         }
+        // The tabs stay at the top, however little is below them.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(palette.background.ignoresSafeArea())
         .navigationTitle(ex.displayName)
         .navigationBarTitleDisplayMode(.inline)
