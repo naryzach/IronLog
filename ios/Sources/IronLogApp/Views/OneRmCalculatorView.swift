@@ -50,11 +50,11 @@ public struct OneRmCalculatorCard: View {
     }
 
     private var parsedWeight: Double {
-        Double(weightText.replacingOccurrences(of: ",", with: ".")) ?? 0
+        max(0, Limits.number(weightText) ?? 0)
     }
 
     private var parsedReps: Int {
-        Int(repsText) ?? 0
+        Limits.whole(Limits.number(repsText) ?? 0, max: 1000)
     }
 
     private var oneRm: Double {
@@ -157,8 +157,8 @@ public struct OneRmCalculatorSheet: View {
     }
 
     private var oneRm: Double {
-        let w = Double(weightText.replacingOccurrences(of: ",", with: ".")) ?? 0
-        let r = Int(repsText) ?? 0
+        let w = max(0, Limits.number(weightText) ?? 0)
+        let r = Limits.whole(Limits.number(repsText) ?? 0, max: 1000)
         return (w > 0 && r > 0) ? OneRepMax.calculate(weight: w, reps: r, formula: formula) : 0
     }
 
@@ -176,6 +176,7 @@ public struct OneRmCalculatorSheet: View {
                 .padding(20)
             }
             .background(palette.background)
+            .keyboardDone()
             .navigationTitle("1RM Calculator")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -199,8 +200,8 @@ private struct OneRmCalculatorBody: View {
     let onUserEdit: () -> Void
 
     private var step: Double { unit == .kg ? 2.5 : 5.0 }
-    private var curWeight: Double { Double(weightText.replacingOccurrences(of: ",", with: ".")) ?? 0 }
-    private var curReps: Int { Int(repsText) ?? 0 }
+    private var curWeight: Double { max(0, Limits.number(weightText) ?? 0) }
+    private var curReps: Int { Limits.whole(Limits.number(repsText) ?? 0, max: 1000) }
 
     private let percentages: [(Double, String)] = [
         (1.00, "1 rep"),
@@ -223,7 +224,7 @@ private struct OneRmCalculatorBody: View {
                         .font(.caption)
                         .foregroundColor(palette.onSurfaceVariant)
                     HStack(spacing: 4) {
-                        stepBtn("minus") {
+                        stepBtn("minus", "Less weight") {
                             onUserEdit()
                             weightText = WeightFormatter.format(max(0, curWeight - step))
                         }
@@ -235,7 +236,7 @@ private struct OneRmCalculatorBody: View {
                             .background(palette.surfaceContainerHighest)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                             .onChange(of: weightText) { _ in onUserEdit() }
-                        stepBtn("plus") {
+                        stepBtn("plus", "More weight") {
                             onUserEdit()
                             weightText = WeightFormatter.format(curWeight + step)
                         }
@@ -246,7 +247,7 @@ private struct OneRmCalculatorBody: View {
                         .font(.caption)
                         .foregroundColor(palette.onSurfaceVariant)
                     HStack(spacing: 4) {
-                        stepBtn("minus") {
+                        stepBtn("minus", "Fewer reps") {
                             onUserEdit()
                             repsText = "\(max(1, curReps - 1))"
                         }
@@ -258,7 +259,7 @@ private struct OneRmCalculatorBody: View {
                             .background(palette.surfaceContainerHighest)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                             .onChange(of: repsText) { _ in onUserEdit() }
-                        stepBtn("plus") {
+                        stepBtn("plus", "More reps") {
                             onUserEdit()
                             repsText = "\(min(30, curReps + 1))"
                         }
@@ -337,7 +338,7 @@ private struct OneRmCalculatorBody: View {
         }
     }
 
-    private func stepBtn(_ icon: String, action: @escaping () -> Void) -> some View {
+    private func stepBtn(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.caption.weight(.bold))
@@ -346,6 +347,7 @@ private struct OneRmCalculatorBody: View {
                 .background(palette.secondaryContainer)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
         }
+        .accessibilityLabel(label)
         .buttonStyle(.plain)
     }
 }

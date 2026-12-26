@@ -165,8 +165,7 @@ public struct TodayView: View {
     }
 
     private func inProgressCard(_ active: Workout) -> some View {
-        let elapsed = max(0, Int64(appState.nowDate.timeIntervalSince1970 * 1000) - active.startedAt)
-        return Button {
+        Button {
             appState.resumeActiveWorkout()
         } label: {
             AppCard(containerColor: palette.primaryContainer) {
@@ -179,9 +178,11 @@ public struct TodayView: View {
                             .font(.title3.weight(.bold))
                             .foregroundColor(palette.onPrimaryContainer)
                             .lineLimit(1)
-                        Text(WeightFormatter.formatDuration(elapsed / 1000))
-                            .font(.subheadline.monospacedDigit())
-                            .foregroundColor(palette.onPrimaryContainer)
+                        EverySecond(countingFrom: active.startedAt) { now in
+                            Text(active.runningTime(at: now))
+                                .font(.subheadline.monospacedDigit())
+                                .foregroundColor(palette.onPrimaryContainer)
+                        }
                     }
                     Spacer()
                     Text("Resume")
@@ -268,8 +269,7 @@ public struct TodayView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 Button {
-                    appState.editingRoutineId = nil
-                    appState.showingRoutineEditor = true
+                    appState.openRoutineEditor(nil)
                 } label: {
                     Text("Create a routine")
                         .fontWeight(.medium)
@@ -316,6 +316,8 @@ public struct TodayView: View {
                 .font(.caption2.weight(dot.isToday ? .bold : .regular))
                 .foregroundColor(dot.isToday ? palette.primary : palette.onSurfaceVariant)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Fmt.shortDay(dot.date) + (dot.trained ? ", trained" : ""))
     }
 
     private func recentWorkoutRow(_ w: Workout) -> some View {

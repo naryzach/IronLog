@@ -1,6 +1,6 @@
 import Foundation
 import SwiftUI
-import Combine
+import UserNotifications
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -24,55 +24,79 @@ public final class AppState: ObservableObject {
     @Published public var activeWorkout: Workout? = nil
     /// Non-blocking presentation: when true, the active workout view is open; when false, the user can browse tabs and tap Resume!
     @Published public var presentingActiveWorkout: Bool = false
+    private var workoutScreenIsClosing = false
+    private var reopenWorkoutScreen = false
+    private var closings = 0
     @Published public var showingStartSheet: Bool = false
     @Published public var editingRoutineId: String? = nil
     @Published public var showingRoutineEditor: Bool = false
 
-    /// Monotonic rest timer surviving backgrounding via `endDate`.
+    /// Counts down to `endDate`, so it stays right while the app is in the background.
     @Published public var restTimer: RestTimerState? = nil
-    @Published public var nowDate: Date = Date()
-
     /// Timed-set stopwatch state.
     @Published public var stopwatch: StopwatchState? = nil
-    private var stopwatchTargetNotified: Bool = false
+    /// Somebody tried to start a workout while another one is still open.
+    @Published public var showingAlreadyRunning: Bool = false
+    /// The workout that was just finished, to show what it added up to once its screen has closed.
+    public var justFinished: Workout? = nil
+    @Published public var dataProblem: DataFile.Problem? = nil
 
-    private var ticker: AnyCancellable?
+    private var restEnd: Timer?
+    private var stopwatchTarget: Timer?
+    private var observers: [NSObjectProtocol] = []
 
-    public init(repository: IronLogRepository = IronLogRepository(baseDirectory: IronLogRepository.defaultLocation())) {
+    public init(repository: IronLogRepository = IronLogRepository(baseDirectory: IronLogRepository.defaultLocation(), saveDelay: 0.4)) {
         self.repository = repository
-        // Restore any unfinished workout persisted in storage
-        if let unfinished = repository.workouts.first(where: { $0.finishedAt == nil }) {
-            self.activeWorkout = unfinished
+        self.activeWorkout = repository.unfinishedWorkout
+        repository.file.onProblem { [weak self] problem in self?.dataProblem = problem }
+        #if canImport(UIKit)
+        let center = NotificationCenter.default
+        for name in [UIApplication.willResignActiveNotification, UIApplication.willTerminateNotification] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.repository.flush()
+            })
         }
-        startTicker()
+        observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.checkTimers()
+        })
+        #endif
     }
 
     deinit {
-        ticker?.cancel()
+        observers.forEach(NotificationCenter.default.removeObserver)
     }
 
-    private func startTicker() {
-        ticker = Timer.publish(every: 0.5, on: .main, in: .common)
-            .autoconnect()
-            .sink { [weak self] date in
-                guard let self = self else { return }
-                self.nowDate = date
-                if let rest = self.restTimer, rest.isExpired(at: date) {
-                    self.restTimer = nil
-                    self.triggerHapticNotification(0)
-                }
-                if let sw = self.stopwatch, sw.frozenSec == nil, sw.targetSec > 0, !self.stopwatchTargetNotified {
-                    let elapsed = StopwatchMath.elapsedSeconds(startedAtMs: sw.startedAtMs, nowMs: Self.monotonicMs())
-                    if elapsed >= sw.targetSec {
-                        self.stopwatchTargetNotified = true
-                        self.triggerHapticNotification(0)
-                    }
-                }
-            }
+    /// Timers stand still while the app is in the background, so look again when it is back.
+    private func checkTimers() {
+        if restTimer?.isExpired() == true { restTimer = nil }
+        scheduleRestEnd()
+        scheduleStopwatchTarget()
     }
 
-    public static func monotonicMs() -> Int64 {
-        Int64(ProcessInfo.processInfo.systemUptime * 1000.0)
+    private func scheduleRestEnd() {
+        restEnd?.invalidate()
+        restEnd = nil
+        guard let rest = restTimer else { return }
+        restEnd = after(rest.endDate.timeIntervalSinceNow) { [weak self] in
+            guard let self, self.restTimer?.isExpired() == true else { return }
+            self.restTimer = nil
+            self.triggerHapticNotification(0)
+        }
+    }
+
+    private func scheduleStopwatchTarget() {
+        stopwatchTarget?.invalidate()
+        stopwatchTarget = nil
+        guard let running = stopwatch, running.frozenSec == nil, running.targetSec > 0 else { return }
+        let left = Double(running.targetSec) - Double(StopwatchMath.nowMs() - running.startedAtMs) / 1000
+        guard left > 0 else { return }
+        stopwatchTarget = after(left) { [weak self] in self?.triggerHapticNotification(0) }
+    }
+
+    private func after(_ seconds: TimeInterval, _ action: @escaping () -> Void) -> Timer {
+        let timer = Timer(timeInterval: max(0.05, seconds), repeats: false) { _ in action() }
+        RunLoop.main.add(timer, forMode: .common)
+        return timer
     }
 
     public func triggerHapticNotification(_ type: Int = 0) {
@@ -103,32 +127,61 @@ public final class AppState: ObservableObject {
 
     public var settings: AppSettings { repository.settings }
     public var exercises: [Exercise] { repository.exercises }
-    public var exercisesById: [String: Exercise] {
-        Dictionary(uniqueKeysWithValues: repository.exercises.map { ($0.id, $0) })
-    }
+    public var exercisesById: [String: Exercise] { derived.exercisesById }
     public var workouts: [Workout] { repository.workouts }
-    public var finishedWorkouts: [Workout] {
-        repository.workouts
-            .filter { $0.finishedAt != nil }
-            .sorted { $0.startedAt > $1.startedAt }
-    }
+    /// Newest first.
+    public var finishedWorkouts: [Workout] { derived.finished }
     public var routines: [Routine] { repository.routines }
     public var programs: [ProgramEntity] { repository.programs }
     public var weightUnit: WeightUnit { repository.settings.unit }
+    public var allSetRecords: [SetRecord] { derived.records }
 
-    public var allSetRecords: [SetRecord] {
-        SetRecord.fromFinishedWorkouts(repository.workouts)
+    /// Completed sets per exercise.
+    public func exerciseUsageCounts() -> [String: Int] { derived.usage }
+
+    /// Things the screens ask for many times while they are drawn, worked out once for every change of the data.
+    private struct Derived {
+        let revision: Int
+        let exercisesById: [String: Exercise]
+        let finished: [Workout]
+        let records: [SetRecord]
+        let usage: [String: Int]
     }
 
-    public func exerciseUsageCounts() -> [String: Int] {
-        var counts: [String: Int] = [:]
-        for w in finishedWorkouts {
-            for we in w.exercises {
-                let done = we.sets.filter(\.completed).count
-                if done > 0 { counts[we.exerciseId, default: 0] += done }
-            }
-        }
-        return counts
+    private var lastDerived: Derived?
+
+    private var derived: Derived {
+        if let lastDerived, lastDerived.revision == repository.revision { return lastDerived }
+        let revision = repository.revision
+        let records = SetRecord.fromFinishedWorkouts(repository.workouts)
+        let fresh = Derived(
+            revision: revision,
+            exercisesById: Dictionary(repository.exercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
+            finished: repository.workouts.filter { $0.finishedAt != nil }.sorted { $0.startedAt > $1.startedAt },
+            records: records,
+            usage: records.reduce(into: [:]) { $0[$1.exerciseId, default: 0] += 1 }
+        )
+        lastDerived = fresh
+        return fresh
+    }
+
+    // MARK: - One screen after another
+
+    /// What to do once the open sheet has closed. iOS ignores a screen that is opened while another one is closing.
+    private var afterSheet: (() -> Void)?
+
+    public func whenSheetCloses(_ action: @escaping () -> Void) { afterSheet = action }
+
+    /// To be called by the `onDismiss` of a sheet.
+    public func sheetClosed() {
+        let action = afterSheet
+        afterSheet = nil
+        action?()
+    }
+
+    public func openRoutineEditor(_ id: String?) {
+        editingRoutineId = id
+        showingRoutineEditor = true
     }
 
     public func updateSettings(_ mutate: (inout AppSettings) -> Void) {
@@ -170,13 +223,61 @@ public final class AppState: ObservableObject {
 
     // MARK: - Active Workout Lifecycle
 
-    public func startEmptyWorkout() {
-        let w = Workout(name: "Workout")
-        activeWorkout = w
-        repository.saveWorkout(w)
+    /// iOS drops a screen that is opened while the last one is still sliding away. It would stay "open" but unseen, and
+    /// Resume would do nothing. So opening waits until the workout screen is really gone.
+    private func showWorkoutScreen() {
+        if workoutScreenIsClosing { reopenWorkoutScreen = true } else { presentingActiveWorkout = true }
+    }
+
+    private func hideWorkoutScreen() {
+        reopenWorkoutScreen = false
+        guard presentingActiveWorkout else { return }
+        presentingActiveWorkout = false
+        workoutScreenIsClosing = true
+        closings += 1
+        let closing = closings
+        // In case iOS never says that it is gone.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            if self?.closings == closing { self?.workoutScreenClosed() }
+        }
+    }
+
+    /// The workout screen has left the display.
+    public func workoutScreenClosed() {
+        guard workoutScreenIsClosing else { return }
+        workoutScreenIsClosing = false
+        guard reopenWorkoutScreen, activeWorkout != nil else { return }
+        reopenWorkoutScreen = false
+        justFinished = nil
         presentingActiveWorkout = true
         syncIdleTimer()
+    }
+
+    /// Opens a new workout. Only one can be in progress, so one that is open already is never replaced without asking.
+    private func begin(_ workout: Workout) {
+        guard activeWorkout == nil else {
+            showingAlreadyRunning = true
+            return
+        }
+        activeWorkout = workout
+        repository.saveWorkout(workout)
+        showWorkoutScreen()
+        syncIdleTimer()
         refresh()
+    }
+
+    /// Takes up the unfinished workout that is in the data, after an import replaced all of it.
+    public func reloadActiveWorkout() {
+        stopStopwatch()
+        stopRestTimer()
+        activeWorkout = repository.unfinishedWorkout
+        if activeWorkout == nil { hideWorkoutScreen() }
+        syncIdleTimer()
+        refresh()
+    }
+
+    public func startEmptyWorkout() {
+        begin(Workout(name: "Workout"))
     }
 
     public func startWorkout(from routine: Routine) {
@@ -237,12 +338,7 @@ public final class AppState: ObservableObject {
             ))
         }
 
-        let w = Workout(name: routine.name, notes: routine.notes, routineId: routine.id, exercises: workoutExercises)
-        activeWorkout = w
-        repository.saveWorkout(w)
-        presentingActiveWorkout = true
-        syncIdleTimer()
-        refresh()
+        begin(Workout(name: routine.name, notes: routine.notes, routineId: routine.id, exercises: workoutExercises))
     }
 
     public func repeatWorkout(_ source: Workout) {
@@ -269,15 +365,11 @@ public final class AppState: ObservableObject {
                 sets: sets.isEmpty ? [WorkoutSet(position: 0)] : sets
             )
         }
-        let w = Workout(name: source.name, startedAt: now, notes: "", routineId: source.routineId, exercises: exercisesCopy)
-        activeWorkout = w
-        repository.saveWorkout(w)
-        presentingActiveWorkout = true
-        syncIdleTimer()
-        refresh()
+        begin(Workout(name: source.name, startedAt: now, notes: "", routineId: source.routineId, exercises: exercisesCopy))
     }
 
-    public func createPastWorkout() -> Workout {
+    /// A form for a workout that was done earlier. It is only stored when the user saves it.
+    public func draftOfPastWorkout() -> Workout {
         let cal = Calendar.current
         let yesterday = cal.date(byAdding: .day, value: -1, to: Date()) ?? Date()
         var comps = cal.dateComponents([.year, .month, .day], from: yesterday)
@@ -285,10 +377,7 @@ public final class AppState: ObservableObject {
         comps.minute = 0
         let start = cal.date(from: comps) ?? yesterday
         let startMs = Int64(start.timeIntervalSince1970 * 1000)
-        let w = Workout(name: "Past Workout", startedAt: startMs, finishedAt: startMs + 3600 * 1000)
-        repository.saveWorkout(w)
-        refresh()
-        return w
+        return Workout(name: "Past workout", startedAt: startMs, finishedAt: startMs + 3600 * 1000)
     }
 
     public func mutateActiveWorkout(_ mutate: (inout Workout) -> Void) {
@@ -311,24 +400,40 @@ public final class AppState: ObservableObject {
         refresh()
     }
 
-    public func finishActiveWorkout(discardUnfinishedSets: Bool = true) -> Workout? {
-        guard var w = activeWorkout else { return nil }
-        _ = stopStopwatch()
-        if discardUnfinishedSets {
-            w.exercises = w.exercises.compactMap { ex in
-                var copy = ex
-                copy.sets = copy.sets.filter(\.completed)
-                return copy.sets.isEmpty ? nil : copy
+    /// Finishes the workout. Sets that are not ticked off are removed, or with `completeAll` ticked off.
+    /// A workout with nothing in it is not kept.
+    public func finishActiveWorkout(completeAll: Bool = false) {
+        // A hold that is still being timed keeps its time.
+        if let running = stopwatch {
+            let seconds = stopStopwatch()
+            mutateActiveWorkout { w in
+                for i in w.exercises.indices {
+                    if let j = w.exercises[i].sets.firstIndex(where: { $0.id == running.setId }), seconds > 0 {
+                        w.exercises[i].sets[j].durationSec = seconds
+                    }
+                }
             }
         }
-        w.finishedAt = Int64(Date().timeIntervalSince1970 * 1000)
-        repository.saveWorkout(w)
+        guard let open = activeWorkout else { return }
+        let exMap = exercisesById
+        let finished = open.finished(
+            at: Int64(Date().timeIntervalSince1970 * 1000),
+            completeAll: completeAll,
+            previous: { previousSets(for: $0, in: open) },
+            track: { exMap[$0]?.trackType }
+        )
+        guard let finished else {
+            discardActiveWorkout()
+            return
+        }
+        repository.saveWorkout(finished)
+        repository.flush()
         activeWorkout = nil
-        presentingActiveWorkout = false
+        justFinished = finished
+        hideWorkoutScreen()
         stopRestTimer()
         syncIdleTimer()
         refresh()
-        return w
     }
 
     public func discardActiveWorkout() {
@@ -337,21 +442,21 @@ public final class AppState: ObservableObject {
         }
         _ = stopStopwatch()
         activeWorkout = nil
-        presentingActiveWorkout = false
+        hideWorkoutScreen()
         stopRestTimer()
         syncIdleTimer()
         refresh()
     }
 
     public func minimizeActiveWorkout() {
-        presentingActiveWorkout = false
+        hideWorkoutScreen()
         syncIdleTimer()
         refresh()
     }
 
     public func resumeActiveWorkout() {
         guard activeWorkout != nil else { return }
-        presentingActiveWorkout = true
+        showWorkoutScreen()
         syncIdleTimer()
         refresh()
     }
@@ -398,7 +503,7 @@ public final class AppState: ObservableObject {
         mutateActiveWorkout { w in
             guard let eIdx = w.exercises.firstIndex(where: { $0.id == entryId }),
                   let sIdx = w.exercises[eIdx].sets.firstIndex(where: { $0.id == updated.id }) else { return }
-            w.exercises[eIdx].sets[sIdx] = updated
+            w.exercises[eIdx].sets[sIdx] = updated.limited
             if updated.isTrainingWeight {
                 let eq = exMap[w.exercises[eIdx].exerciseId]?.equipment
                 w.exercises[eIdx].sets = SetStructure.syncFromTrainingWeight(
@@ -415,6 +520,7 @@ public final class AppState: ObservableObject {
         let exMap = exercisesById
         mutateActiveWorkout { w in
             guard let eIdx = w.exercises.firstIndex(where: { $0.id == entryId }) else { return }
+            let newTmKg = Limits.weightKg(newTmKg)
             w.exercises[eIdx].trainingMaxKg = newTmKg
             let eq = exMap[w.exercises[eIdx].exerciseId]?.equipment
             w.exercises[eIdx].sets = SetStructure.syncFromTrainingMax(
@@ -585,44 +691,80 @@ public final class AppState: ObservableObject {
     public func startRestTimer(seconds: Int) {
         let secs = max(1, seconds)
         restTimer = RestTimerState(endDate: Date().addingTimeInterval(Double(secs)), totalSeconds: secs)
-        refresh()
+        restTimerChanged()
+    }
+
+    private func restTimerChanged() {
+        scheduleRestEnd()
+        RestAlert.update(restTimer?.endDate)
     }
 
     public func adjustRestTimer(by deltaSeconds: Int) {
         guard let cur = restTimer else { return }
         restTimer = cur.adjusted(by: deltaSeconds, now: Date())
-        refresh()
+        restTimerChanged()
     }
 
     public func stopRestTimer() {
+        guard restTimer != nil else { return }
         restTimer = nil
-        refresh()
+        restTimerChanged()
     }
 
     // MARK: - Timed-Set Stopwatch
 
     public func startStopwatch(workoutId: String, setId: String, targetSec: Int) {
-        stopwatchTargetNotified = false
         stopwatch = StopwatchState(
             workoutId: workoutId,
             setId: setId,
-            startedAtMs: Self.monotonicMs(),
+            startedAtMs: StopwatchMath.nowMs(),
             targetSec: max(0, targetSec)
         )
-        refresh()
+        scheduleStopwatchTarget()
     }
 
+    @discardableResult
     public func stopStopwatch() -> Int {
         guard let cur = stopwatch else { return 0 }
-        let secs = cur.frozenSec ?? StopwatchMath.elapsedSeconds(startedAtMs: cur.startedAtMs, nowMs: Self.monotonicMs())
+        let secs = cur.frozenSec ?? StopwatchMath.elapsedSeconds(startedAtMs: cur.startedAtMs, nowMs: StopwatchMath.nowMs())
         stopwatch = nil
-        stopwatchTargetNotified = false
-        refresh()
+        scheduleStopwatchTarget()
         return secs
     }
 
     public func currentStopwatchSeconds(for setId: String) -> Int {
         guard let sw = stopwatch, sw.setId == setId else { return 0 }
-        return sw.frozenSec ?? StopwatchMath.elapsedSeconds(startedAtMs: sw.startedAtMs, nowMs: Self.monotonicMs())
+        return sw.frozenSec ?? StopwatchMath.elapsedSeconds(startedAtMs: sw.startedAtMs, nowMs: StopwatchMath.nowMs())
+    }
+}
+
+// MARK: - Notification at the end of the rest
+
+/// Tells the user that the rest is over when the phone is locked or another app is open. While IronLog itself is on the
+/// screen, iOS does not show it, and the app gives a buzz instead.
+enum RestAlert {
+    private static let id = "rest-over"
+    private static var wanted: Date?
+
+    static func update(_ end: Date?) {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [id])
+        center.removeDeliveredNotifications(withIdentifiers: [id])
+        wanted = end
+        guard let end, end.timeIntervalSinceNow > 1 else { return }
+        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            DispatchQueue.main.async { if granted { add(end) } }
+        }
+    }
+
+    private static func add(_ end: Date) {
+        // The question may have been answered late, or the rest skipped meanwhile.
+        guard wanted == end, end.timeIntervalSinceNow > 1 else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Rest is over"
+        content.body = "Time for your next set."
+        content.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: end.timeIntervalSinceNow, repeats: false)
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
     }
 }

@@ -78,6 +78,12 @@ public struct IronBarChart: View {
             let count = max(1, points.count)
             let slot = size.width / CGFloat(count)
             let barW = slot * 0.62
+            // In the middle of its bar, but never cut off at the edge.
+            func draw(_ text: Text, middle: CGFloat, y: CGFloat, anchor: UnitPoint) {
+                let text = ctx.resolve(text)
+                let half = text.measure(in: size).width / 2
+                ctx.draw(text, at: CGPoint(x: min(max(middle, half), max(half, size.width - half)), y: y), anchor: anchor)
+            }
 
             for (i, p) in points.enumerated() {
                 let h = CGFloat(p.value / maxVal) * chartH
@@ -91,13 +97,14 @@ public struct IronBarChart: View {
                     let valText = Text(compactChartNumber(p.value) + valueSuffix)
                         .font(.system(size: 10, weight: isLast ? .semibold : .regular).monospacedDigit())
                         .foregroundColor(palette.onSurfaceVariant)
-                    ctx.draw(valText, at: CGPoint(x: x + barW / 2, y: topPad + chartH - drawH - 2), anchor: .bottom)
+                    draw(valText, middle: x + barW / 2, y: topPad + chartH - drawH - 2, anchor: .bottom)
                 }
-                if i % max(1, labelEvery) == 0 || isLast {
+                // The last one always, so the one right before it may have to go.
+                if isLast || (i % max(1, labelEvery) == 0 && CGFloat(points.count - 1 - i) * slot > 44) {
                     let lbl = Text(p.label)
                         .font(.system(size: 10))
                         .foregroundColor(palette.onSurfaceVariant)
-                    ctx.draw(lbl, at: CGPoint(x: CGFloat(i) * slot + slot / 2, y: topPad + chartH + 4), anchor: .top)
+                    draw(lbl, middle: CGFloat(i) * slot + slot / 2, y: topPad + chartH + 4, anchor: .top)
                 }
             }
         }

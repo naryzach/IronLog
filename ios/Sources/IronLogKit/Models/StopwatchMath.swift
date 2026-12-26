@@ -27,6 +27,11 @@ public struct StopwatchState: Equatable, Sendable {
 public enum StopwatchMath {
     public static let maxSeconds = 9999
 
+    /// Milliseconds on a clock that nobody can set and that keeps running while the phone sleeps.
+    public static func nowMs() -> Int64 {
+        Int64(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1_000_000)
+    }
+
     public static func elapsedSeconds(startedAtMs: Int64, nowMs: Int64) -> Int {
         let diff = max(Int64(0), nowMs - startedAtMs) / 1000
         return Int(min(Int64(maxSeconds), diff))

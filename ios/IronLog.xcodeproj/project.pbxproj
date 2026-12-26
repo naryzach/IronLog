@@ -48,7 +48,25 @@
 		A200000F /* IronLogRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200000F /* IronLogRepository.swift */; };
 		A2000010 /* RoutineImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000010 /* RoutineImporter.swift */; };
 		A3000001 /* exercise_library.json in Resources */ = {isa = PBXBuildFile; fileRef = B3000001 /* exercise_library.json */; };
+		A1000019 /* InputComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000019 /* InputComponents.swift */; };
+		A100001A /* DataManagerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100001A /* DataManagerView.swift */; };
+		A100001B /* WorkoutEditView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100001B /* WorkoutEditView.swift */; };
+		A2000011 /* ExerciseSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000011 /* ExerciseSearch.swift */; };
+		A2000012 /* WorkoutEnding.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000012 /* WorkoutEnding.swift */; };
+		A2000013 /* DataFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000013 /* DataFile.swift */; };
+		A4000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B4000001 /* Assets.xcassets */; };
+		A5000001 /* ScreensTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5000001 /* ScreensTest.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		K2000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = I1000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F1000001;
+			remoteInfo = IronLog;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		C1000001 /* IronLog.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = IronLog.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -93,10 +111,26 @@
 		B200000F /* IronLogRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Storage/IronLogRepository.swift"; sourceTree = "<group>"; };
 		B2000010 /* RoutineImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Storage/RoutineImporter.swift"; sourceTree = "<group>"; };
 		B3000001 /* exercise_library.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "Resources/exercise_library.json"; sourceTree = "<group>"; };
+		B1000019 /* InputComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Components/InputComponents.swift"; sourceTree = "<group>"; };
+		B100001A /* DataManagerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/DataManagerView.swift"; sourceTree = "<group>"; };
+		B100001B /* WorkoutEditView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/WorkoutEditView.swift"; sourceTree = "<group>"; };
+		B2000011 /* ExerciseSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/ExerciseSearch.swift"; sourceTree = "<group>"; };
+		B2000012 /* WorkoutEnding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/WorkoutEnding.swift"; sourceTree = "<group>"; };
+		B2000013 /* DataFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Storage/DataFile.swift"; sourceTree = "<group>"; };
+		B4000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Assets.xcassets"; sourceTree = "<group>"; };
+		C2000001 /* IronLogUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = IronLogUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B5000001 /* ScreensTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ScreensTest.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		D1000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D2000001 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -110,6 +144,7 @@
 			isa = PBXGroup;
 			children = (
 				E1000002 /* Sources */,
+				E2000001 /* IronLogUITests */,
 				E1000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -128,6 +163,7 @@
 			isa = PBXGroup;
 			children = (
 				C1000001 /* IronLog.app */,
+				C2000001 /* IronLogUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -135,6 +171,10 @@
 		E1000004 /* IronLogApp */ = {
 			isa = PBXGroup;
 			children = (
+				B4000001 /* Assets.xcassets */,
+				B100001B /* WorkoutEditView.swift */,
+				B100001A /* DataManagerView.swift */,
+				B1000019 /* InputComponents.swift */,
 				B1000001 /* AppState.swift */,
 				B1000002 /* IronLogApp.swift */,
 				B1000003 /* IronLogTheme.swift */,
@@ -167,6 +207,9 @@
 		E1000005 /* IronLogKit */ = {
 			isa = PBXGroup;
 			children = (
+				B2000013 /* DataFile.swift */,
+				B2000012 /* WorkoutEnding.swift */,
+				B2000011 /* ExerciseSearch.swift */,
 				B2000001 /* Analytics.swift */,
 				B2000002 /* DemoBuilder.swift */,
 				B2000003 /* Models.swift */,
@@ -189,6 +232,15 @@
 			path = IronLogKit;
 			sourceTree = "<group>";
 		};
+		E2000001 /* IronLogUITests */ = {
+			isa = PBXGroup;
+			children = (
+				B5000001 /* ScreensTest.swift */,
+			);
+			name = IronLogUITests;
+			path = Tests/IronLogUITests;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -209,6 +261,23 @@
 			productReference = C1000001 /* IronLog.app */;
 			productType = "com.apple.product-type.application";
 		};
+		F2000001 /* IronLogUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = G2000001 /* Build configuration list for PBXNativeTarget "IronLogUITests" */;
+			buildPhases = (
+				H2000001 /* Sources */,
+				D2000001 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				L2000001 /* PBXTargetDependency */,
+			);
+			name = IronLogUITests;
+			productName = IronLogUITests;
+			productReference = C2000001 /* IronLogUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -221,6 +290,10 @@
 				TargetAttributes = {
 					F1000001 = {
 						CreatedOnToolsVersion = 15.0;
+					};
+					F2000001 = {
+						CreatedOnToolsVersion = 15.0;
+						TestTargetID = F1000001;
 					};
 				};
 			};
@@ -238,6 +311,7 @@
 			projectRoot = "";
 			targets = (
 				F1000001 /* IronLog */,
+				F2000001 /* IronLogUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -247,6 +321,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A4000001 /* Assets.xcassets in Resources */,
 				A3000001 /* exercise_library.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -258,6 +333,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A2000013 /* DataFile.swift in Sources */,
+				A2000012 /* WorkoutEnding.swift in Sources */,
+				A2000011 /* ExerciseSearch.swift in Sources */,
+				A100001B /* WorkoutEditView.swift in Sources */,
+				A100001A /* DataManagerView.swift in Sources */,
+				A1000019 /* InputComponents.swift in Sources */,
 				A1000001 /* AppState.swift in Sources */,
 				A1000002 /* IronLogApp.swift in Sources */,
 				A1000003 /* IronLogTheme.swift in Sources */,
@@ -301,7 +382,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		H2000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A5000001 /* ScreensTest.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		L2000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = F1000001 /* IronLog */;
+			targetProxy = K2000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		J1000001 /* Debug */ = {
@@ -403,6 +500,34 @@
 			};
 			name = Release;
 		};
+		J2000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ryangustafson.IronLogUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = IronLog;
+			};
+			name = Debug;
+		};
+		J2000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ryangustafson.IronLogUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = IronLog;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -420,6 +545,15 @@
 			buildConfigurations = (
 				J1000001 /* Debug */,
 				J1000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		G2000001 /* Build configuration list for PBXNativeTarget "IronLogUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				J2000001 /* Debug */,
+				J2000002 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

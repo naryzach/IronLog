@@ -94,7 +94,7 @@ public struct SettingsView: View {
                         }
                     }
 
-                    Text("IronLog 1.5.1")
+                    Text("IronLog \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
                         .font(.caption)
                         .foregroundColor(palette.outline)
                         .padding(.top, 10)
@@ -150,6 +150,18 @@ public struct WorkoutSettingsView: View {
 
     @State private var weightStepsText: String = ""
     @State private var secondStepsText: String = ""
+
+    private func saveSteps() {
+        let weights = StepSizes.cleanWeight(StepSizes.decodeWeight(weightStepsText).map(Optional.some), unit: appState.weightUnit)
+        let seconds = StepSizes.cleanSeconds(StepSizes.decodeSeconds(secondStepsText).map(Optional.some))
+        weightStepsText = StepSizes.encodeWeight(weights)
+        secondStepsText = StepSizes.encodeSeconds(seconds)
+        guard weights != appState.settings.weightSteps || seconds != appState.settings.secondSteps else { return }
+        appState.updateSettings {
+            $0.weightSteps = weights
+            $0.secondSteps = seconds
+        }
+    }
 
     public var body: some View {
         let s = appState.settings
@@ -217,37 +229,34 @@ public struct WorkoutSettingsView: View {
                 ))
             }
 
-            Section("Focus Mode +/- step sizes") {
+            Section {
                 HStack {
                     Text("Weight (\(s.unit.label))")
                     Spacer()
                     TextField("5;2.5;1", text: $weightStepsText)
                         .multilineTextAlignment(.trailing)
-                        .onSubmit {
-                            let parsed = StepSizes.decodeWeight(weightStepsText)
-                            let clean = StepSizes.cleanWeight(parsed.map(Optional.some), unit: s.unit)
-                            appState.updateSettings { $0.weightSteps = clean }
-                            weightStepsText = StepSizes.encodeWeight(clean)
-                        }
+                        .onSubmit(saveSteps)
                 }
                 HStack {
                     Text("Seconds")
                     Spacer()
                     TextField("5;1", text: $secondStepsText)
                         .multilineTextAlignment(.trailing)
-                        .onSubmit {
-                            let parsed = StepSizes.decodeSeconds(secondStepsText)
-                            let clean = StepSizes.cleanSeconds(parsed.map(Optional.some))
-                            appState.updateSettings { $0.secondSteps = clean }
-                            secondStepsText = StepSizes.encodeSeconds(clean)
-                        }
+                        .onSubmit(saveSteps)
                 }
+            } header: {
+                Text("Focus Mode +/- step sizes")
+            } footer: {
+                Text("Separate them with semicolons. The first one is used until you tap the step size in Focus Mode.")
             }
         }
         .onAppear {
             weightStepsText = StepSizes.encodeWeight(appState.settings.weightSteps)
             secondStepsText = StepSizes.encodeSeconds(appState.settings.secondSteps)
         }
+        .onDisappear(perform: saveSteps)
+        .scrollDismissesKeyboard(.interactively)
+        .aboveTabBar()
         .navigationTitle("Workout & logging")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -305,6 +314,7 @@ public struct StatsSettingsView: View {
                 }
             }
         }
+        .aboveTabBar()
         .navigationTitle("Stats & volume tracking")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -316,12 +326,6 @@ public struct EquipmentView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.ironLogPalette) private var palette
 
-    @State private var barText = ""
-    @State private var ezText = ""
-    @State private var trapText = ""
-    @State private var smithText = ""
-    @State private var sledText = ""
-    @State private var handleText = ""
     @State private var newBarPlate = ""
     @State private var newDbPlate = ""
     @State private var colorPickerWeight: Double? = nil
@@ -352,29 +356,17 @@ public struct EquipmentView: View {
                 AppCard {
                     VStack(spacing: 10) {
                         HStack(spacing: 10) {
-                            barField("Barbell", text: $barText)
-                            barField("EZ bar", text: $ezText)
+                            barField("Barbell", \.barWeight, standard: EquipmentDefaults.bar(unit))
+                            barField("EZ bar", \.ezBarWeight, standard: EquipmentDefaults.ezBar(unit))
                         }
                         HStack(spacing: 10) {
-                            barField("Trap bar", text: $trapText)
-                            barField("Smith bar", text: $smithText)
+                            barField("Trap bar", \.trapBarWeight, standard: EquipmentDefaults.trapBar(unit))
+                            barField("Smith bar", \.smithBarWeight, standard: EquipmentDefaults.smithBar(unit))
                         }
                         HStack(spacing: 10) {
-                            barField("Plate-loaded sled", text: $sledText)
-                            barField("Dumbbell handle", text: $handleText)
+                            barField("Plate-loaded sled", \.plateLoadedBarWeight, standard: EquipmentDefaults.plateLoadedBar(unit))
+                            barField("Dumbbell handle", \.dumbbellHandleWeight, standard: EquipmentDefaults.dumbbellHandle(unit))
                         }
-                        Button("Save bar weights") {
-                            appState.updateSettings {
-                                $0.barWeight = Double(barText) ?? EquipmentDefaults.bar(unit)
-                                $0.ezBarWeight = Double(ezText) ?? EquipmentDefaults.ezBar(unit)
-                                $0.trapBarWeight = Double(trapText) ?? EquipmentDefaults.trapBar(unit)
-                                $0.smithBarWeight = Double(smithText) ?? EquipmentDefaults.smithBar(unit)
-                                $0.plateLoadedBarWeight = Double(sledText) ?? EquipmentDefaults.plateLoadedBar(unit)
-                                $0.dumbbellHandleWeight = Double(handleText) ?? EquipmentDefaults.dumbbellHandle(unit)
-                            }
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(palette.primary)
                     }
                     .padding(14)
                 }
@@ -409,19 +401,12 @@ public struct EquipmentView: View {
                 }
             }
             .padding(16)
-            .padding(.bottom, 40)
+            .padding(.bottom, 120)
         }
         .background(palette.background.ignoresSafeArea())
+        .keyboardDone()
         .navigationTitle("Bars & plates")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            barText = WeightFormatter.format(s.barWeight)
-            ezText = WeightFormatter.format(s.ezBarWeight)
-            trapText = WeightFormatter.format(s.trapBarWeight)
-            smithText = WeightFormatter.format(s.smithBarWeight)
-            sledText = WeightFormatter.format(s.plateLoadedBarWeight)
-            handleText = WeightFormatter.format(s.dumbbellHandleWeight)
-        }
         .sheet(isPresented: Binding(get: { colorPickerWeight != nil }, set: { if !$0 { colorPickerWeight = nil } })) {
             if let w = colorPickerWeight {
                 ColorChoiceSheet(
@@ -437,17 +422,15 @@ public struct EquipmentView: View {
         }
     }
 
-    private func barField(_ label: String, text: Binding<String>) -> some View {
+    /// Saves while typing. An empty field stands for the usual weight, which it shows as a hint.
+    private func barField(_ label: String, _ weight: WritableKeyPath<AppSettings, Double>, standard: Double) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(label)
                 .font(.caption)
                 .foregroundColor(palette.onSurfaceVariant)
-            TextField("0", text: text)
-                .keyboardType(.decimalPad)
-                .font(.subheadline.weight(.semibold).monospacedDigit())
-                .padding(8)
-                .background(palette.surfaceContainerHighest)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+            NumberField(WeightFormatter.format(standard), label: label, value: appState.settings[keyPath: weight]) { value in
+                appState.updateSettings { $0[keyPath: weight] = min(1000, value ?? standard) }
+            }
         }
         .frame(maxWidth: .infinity)
     }
@@ -471,8 +454,10 @@ public struct EquipmentView: View {
                                 .fill(PlateStyle.color(weight: w, unit: unit, overrides: appState.settings.plateColors))
                                 .frame(width: 26, height: 26)
                                 .overlay(Circle().stroke(palette.outlineVariant, lineWidth: 1))
+                                .frame(width: 36, height: 36)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Color of the \(WeightFormatter.format(w)) \(unit.label) plate")
 
                         Text("\(WeightFormatter.format(w)) \(unit.label)")
                             .font(.subheadline.weight(.semibold).monospacedDigit())
@@ -483,8 +468,9 @@ public struct EquipmentView: View {
                             if count <= 1 { copy.removeValue(forKey: w) } else { copy[w] = count - 1 }
                             onUpdate(copy)
                         } label: {
-                            Image(systemName: "minus.circle")
+                            Image(systemName: "minus.circle").frame(width: 32, height: 36)
                         }
+                        .accessibilityLabel("One \(WeightFormatter.format(w)) \(unit.label) plate less")
                         Text("\(count)")
                             .font(.subheadline.weight(.bold).monospacedDigit())
                             .frame(width: 26)
@@ -493,8 +479,9 @@ public struct EquipmentView: View {
                             copy[w] = count + 1
                             onUpdate(copy)
                         } label: {
-                            Image(systemName: "plus.circle")
+                            Image(systemName: "plus.circle").frame(width: 32, height: 36)
                         }
+                        .accessibilityLabel("One \(WeightFormatter.format(w)) \(unit.label) plate more")
 
                         Spacer()
                         Text(count % 2 == 1 ? "\(count / 2) pairs + 1" : "\(count / 2) pairs")
@@ -511,7 +498,7 @@ public struct EquipmentView: View {
                         .background(palette.surfaceContainerHighest)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                     Button("Add pair") {
-                        if let w = Double(newPlateText.wrappedValue.replacingOccurrences(of: ",", with: ".")), w > 0 {
+                        if let w = Limits.number(newPlateText.wrappedValue), w > 0, w <= 500 {
                             var copy = inventory
                             copy[w] = (copy[w] ?? 0) + 2
                             onUpdate(copy)
@@ -528,188 +515,5 @@ public struct EquipmentView: View {
             }
             .padding(14)
         }
-    }
-}
-
-// MARK: - Data Manager (JSON / Templates / CSV Export & Import + Erase All)
-
-public struct DataManagerView: View {
-    @EnvironmentObject private var appState: AppState
-    @Environment(\.ironLogPalette) private var palette
-
-    @State private var showingImportSheet: Bool = false
-    @State private var importMode: ImportMode = .merge
-    @State private var importText: String = ""
-    @State private var confirmErase: Bool = false
-    @State private var alertInfo: (title: String, body: String)? = nil
-
-    public init() {}
-
-    public var body: some View {
-        let unit = appState.weightUnit
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                SectionTitle("Export")
-                exportCard(
-                    title: "Data as JSON",
-                    body: "Workouts, routines, custom & modified programs, and custom exercises in an open, readable format."
-                ) {
-                    copyToClipboard(appState.repository.exportFullJson(), label: "Full JSON data")
-                }
-                exportCard(
-                    title: "Routines & programs (.json)",
-                    body: "Custom routines, custom programs, and modified stock programs — share or move templates without workout logs."
-                ) {
-                    copyToClipboard(appState.repository.exportTemplatesJson(), label: "Routines & programs JSON")
-                }
-                exportCard(
-                    title: "Workout log as CSV",
-                    body: "One row per set, in \(unit.label). Opens in Excel / Google Sheets and works for analysis in other tools."
-                ) {
-                    copyToClipboard(appState.repository.exportCsv(), label: "CSV workout log")
-                }
-
-                SectionTitle("Import")
-                Text("Paste a full IronLog JSON backup, routines & programs JSON, or AI-converted routine JSON (including markdown code fences).")
-                    .font(.subheadline)
-                    .foregroundColor(palette.onSurfaceVariant)
-
-                Button {
-                    showingImportSheet = true
-                } label: {
-                    Label("Import JSON (Merge or Replace)", systemImage: "square.and.arrow.down")
-                        .font(.headline)
-                        .foregroundColor(palette.onPrimary)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 46)
-                        .background(palette.primary)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    copyToClipboard(RoutineImporter.claudePrompt, label: "AI screenshot-to-routine prompt")
-                } label: {
-                    Label("Copy AI screenshot-to-routine prompt", systemImage: "doc.on.doc")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(palette.primary)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 44)
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(palette.outlineVariant, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-
-                SectionTitle("Danger zone")
-                Button {
-                    confirmErase = true
-                } label: {
-                    Label("Erase all workout data", systemImage: "trash.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(palette.error)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 44)
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(palette.error.opacity(0.6), lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(16)
-            .padding(.bottom, 40)
-        }
-        .background(palette.background.ignoresSafeArea())
-        .navigationTitle("Import & export")
-        .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $showingImportSheet) {
-            NavigationStack {
-                VStack(alignment: .leading, spacing: 12) {
-                    Picker("Import mode", selection: $importMode) {
-                        Text("Merge (safe)").tag(ImportMode.merge)
-                        Text("Replace all").tag(ImportMode.replace)
-                    }
-                    .pickerStyle(.segmented)
-
-                    if importMode == .replace {
-                        Text("Replace deletes your current workouts, routines, custom programs, and custom exercises first.")
-                            .font(.caption)
-                            .foregroundColor(palette.error)
-                    }
-
-                    TextEditor(text: $importText)
-                        .font(.caption.monospaced())
-                        .padding(8)
-                        .background(palette.surfaceContainerHighest)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                }
-                .padding(16)
-                .background(palette.background)
-                .navigationTitle("Import JSON")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showingImportSheet = false } }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Import") {
-                            do {
-                                let report = try appState.repository.importFullJson(importText, mode: importMode)
-                                appState.refresh()
-                                showingImportSheet = false
-                                importText = ""
-                                alertInfo = ("Import complete", report.summary)
-                            } catch {
-                                alertInfo = ("Import failed", error.localizedDescription)
-                            }
-                        }
-                        .disabled(importText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                }
-            }
-        }
-        .alert("Erase all workout data?", isPresented: $confirmErase) {
-            Button("Erase everything", role: .destructive) {
-                appState.discardActiveWorkout()
-                appState.repository.eraseAllWorkoutData()
-                appState.refresh()
-                alertInfo = ("Done", "All workout data was erased.")
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This permanently deletes every workout, routine, custom program, and custom exercise on this device. Export a backup first if you might want this back.")
-        }
-        .alert(
-            alertInfo?.title ?? "",
-            isPresented: Binding(get: { alertInfo != nil }, set: { if !$0 { alertInfo = nil } })
-        ) {
-            Button("OK") { alertInfo = nil }
-        } message: {
-            Text(alertInfo?.body ?? "")
-        }
-    }
-
-    private func exportCard(title: String, body: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            AppCard {
-                HStack(spacing: 12) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.body.weight(.semibold))
-                        .foregroundColor(palette.primary)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundColor(palette.onSurface)
-                        Text(body)
-                            .font(.caption)
-                            .foregroundColor(palette.onSurfaceVariant)
-                    }
-                    Spacer()
-                }
-                .padding(14)
-            }
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func copyToClipboard(_ text: String, label: String) {
-        #if canImport(UIKit)
-        UIPasteboard.general.string = text
-        #endif
-        alertInfo = ("Copied", "\(label) copied to clipboard.")
     }
 }

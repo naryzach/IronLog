@@ -18,8 +18,8 @@ public struct StartSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
                     sheetRow(icon: "plus", title: "Empty workout", subtitle: "Add exercises as you go") {
+                        appState.whenSheetCloses { appState.startEmptyWorkout() }
                         dismiss()
-                        appState.startEmptyWorkout()
                     }
                     sheetRow(icon: "sparkles", title: "Smart weak-spot workout", subtitle: "Build a routine targeting your least-worked muscles") {
                         showingWeakSpot = true
@@ -41,17 +41,14 @@ public struct StartSheet: View {
                                     subtitle: "\(WeightFormatter.count(routine.exercises.count, "exercise")) · \(WeightFormatter.count(routine.totalSets, "set"))",
                                     enabled: !routine.exercises.isEmpty
                                 ) {
+                                    appState.whenSheetCloses { appState.startWorkout(from: routine) }
                                     dismiss()
-                                    appState.startWorkout(from: routine)
                                 }
 
                                 Menu {
                                     Button {
+                                        appState.whenSheetCloses { appState.openRoutineEditor(routine.id) }
                                         dismiss()
-                                        appState.editingRoutineId = routine.id
-                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                                            appState.showingRoutineEditor = true
-                                        }
                                     } label: {
                                         Label("Edit", systemImage: "pencil")
                                     }
@@ -72,6 +69,7 @@ public struct StartSheet: View {
                                         .foregroundColor(palette.onSurfaceVariant)
                                         .frame(width: 44, height: 44)
                                 }
+                                .accessibilityLabel("More for \(routine.name)")
                                 .padding(.trailing, 8)
                             }
                         }
@@ -79,11 +77,8 @@ public struct StartSheet: View {
 
                     Divider().padding(.vertical, 6)
                     sheetRow(icon: "plus.rectangle.on.folder", title: "New routine", subtitle: "Plan a workout to repeat") {
+                        appState.whenSheetCloses { appState.openRoutineEditor(nil) }
                         dismiss()
-                        appState.editingRoutineId = nil
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                            appState.showingRoutineEditor = true
-                        }
                     }
                 }
                 .padding(.vertical, 12)
@@ -97,12 +92,9 @@ public struct StartSheet: View {
                 }
             }
             .sheet(isPresented: $showingWeakSpot) {
-                WeakSpotSheet(days: 30) { started in
-                    showingWeakSpot = false
+                WeakSpotSheet(days: 30) { toStart in
+                    if let toStart { appState.whenSheetCloses { appState.startWorkout(from: toStart) } }
                     dismiss()
-                    if started {
-                        appState.presentingActiveWorkout = true
-                    }
                 }
                 .environmentObject(appState)
                 .environment(\.ironLogPalette, palette)

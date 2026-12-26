@@ -98,7 +98,7 @@ public struct AppearanceView: View {
                 .padding(.top, 6)
             }
             .padding(16)
-            .padding(.bottom, 40)
+            .padding(.bottom, 120)
         }
         .background(palette.background.ignoresSafeArea())
         .navigationTitle("Appearance & colors")

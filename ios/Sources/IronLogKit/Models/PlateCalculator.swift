@@ -39,6 +39,11 @@ public enum PlateCalculator {
     public static let standardLbPlates: [Double: Int] = EquipmentDefaults.plates(.lb)
     public static let standardKgPlates: [Double: Int] = EquipmentDefaults.plates(.kg)
 
+    /// Hundredths, the unit the solver counts in. Out-of-range input is cut off instead of crashing.
+    private static func units(_ weight: Double) -> Int {
+        Limits.whole((weight * Double(scale)).rounded(), max: 10_000_000)
+    }
+
     public static func compute(target: Double, bar: Double, inventory: [Double: Int]) -> PlateLoad {
         if target <= bar + 1e-9 {
             return PlateLoad(
@@ -51,7 +56,7 @@ public enum PlateCalculator {
             )
         }
         let solver = Solver(inventory: inventory)
-        let wantUnits = Int((((target - bar) / 2.0) * Double(scale)).rounded())
+        let wantUnits = units((target - bar) / 2.0)
         let reached = solver.nearest(wantUnits)
         return PlateLoad(
             target: target,
@@ -67,7 +72,7 @@ public enum PlateCalculator {
     /// or `nil` when nothing further can be built from `inventory`.
     public static func step(current: Double, bar: Double, inventory: [Double: Int], direction: Int) -> Double? {
         let solver = Solver(inventory: inventory)
-        let curUnits = Int((((current - bar) / 2.0) * Double(scale)).rounded())
+        let curUnits = units((current - bar) / 2.0)
         if direction > 0 {
             return solver.nextAbove(curUnits).map { bar + 2.0 * Double($0) / Double(scale) }
         } else {
@@ -85,9 +90,9 @@ public enum PlateCalculator {
         init(inventory: [Double: Int]) {
             var list: [Int] = []
             for (w, count) in inventory.sorted(by: { $0.key > $1.key }) {
-                let units = Int((w * Double(scale)).rounded())
+                let units = PlateCalculator.units(w)
                 if units > 0 && count >= 2 {
-                    for _ in 0..<(count / 2) {
+                    for _ in 0..<min(50, count / 2) {
                         list.append(units)
                     }
                 }

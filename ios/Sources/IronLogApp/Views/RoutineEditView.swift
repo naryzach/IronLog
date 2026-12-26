@@ -23,7 +23,8 @@ public struct RoutineEditView: View {
     @State private var showingPicker: Bool = false
     @State private var replacingIndex: Int? = nil
     @State private var showingJsonImport: Bool = false
-    @State private var importText: String = ""
+    @State private var importReport: String? = nil
+    @State private var createdAt: Int64? = nil
     @State private var statusMessage: String? = nil
 
     public init(routineId: String? = nil) {
@@ -71,10 +72,11 @@ public struct RoutineEditView: View {
                         RoutineExerciseEditorCard(
                             index: idx,
                             totalCount: items.count,
-                            item: $items[idx],
+                            item: $items.element(item),
                             exercise: exMap[item.exerciseId],
                             mark: marks[idx],
                             unit: appState.weightUnit,
+                            defaultRest: appState.settings.defaultRestSeconds,
                             onJoinNext: {
                                 let updated = RoutineSupersets.joinWithNext(items.map(\.supersetId), index: idx)
                                 for i in items.indices { items[i].supersetId = updated[i] }
@@ -96,7 +98,9 @@ public struct RoutineEditView: View {
                                 showingPicker = true
                             },
                             onRemove: {
-                                items.remove(at: idx)
+                                items.removeAll { $0.id == item.id }
+                                let left = RoutineSupersets.normalize(items.map(\.supersetId))
+                                for i in items.indices { items[i].supersetId = left[i] }
                             }
                         )
                     }
@@ -145,7 +149,7 @@ public struct RoutineEditView: View {
                         }
                         if !items.isEmpty {
                             Button {
-                                let draft = Routine(id: routineId ?? UUID().uuidString, name: name.isEmpty ? "Routine" : name, notes: notes, exercises: items)
+                                let draft = Routine(id: routineId ?? UUID().uuidString, name: name.isEmpty ? "Routine" : name, notes: notes, exercises: items).renumbered
                                 let json = RoutineImporter.exportJSON(routines: [draft], exercises: appState.exercises, unit: appState.weightUnit)
                                 #if canImport(UIKit)
                                 UIPasteboard.general.string = json
@@ -158,6 +162,7 @@ public struct RoutineEditView: View {
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
+                    .accessibilityLabel("Routine options")
 
                     Button("Save") {
                         saveRoutine()
@@ -166,12 +171,14 @@ public struct RoutineEditView: View {
                     .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+            .keyboardDone()
             .onAppear {
                 if !loaded {
                     loaded = true
                     if let rid = routineId, let existing = appState.routines.first(where: { $0.id == rid }) {
                         name = existing.name
                         notes = existing.notes
+                        createdAt = existing.createdAt
                         items = existing.orderedExercises
                     }
                 }
@@ -203,40 +210,19 @@ public struct RoutineEditView: View {
                 .environmentObject(appState)
                 .environment(\.ironLogPalette, palette)
             }
-            .sheet(isPresented: $showingJsonImport) {
-                NavigationStack {
-                    VStack(spacing: 12) {
-                        Text("Paste routine JSON (including markdown code blocks from Claude/ChatGPT).")
-                            .font(.caption)
-                            .foregroundColor(palette.onSurfaceVariant)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        TextEditor(text: $importText)
-                            .font(.caption.monospaced())
-                            .padding(8)
-                            .background(palette.surfaceContainerHighest)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
-                    }
-                    .padding(16)
-                    .background(palette.background)
-                    .navigationTitle("Import routine JSON")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showingJsonImport = false } }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Import") {
-                                do {
-                                    let report = try appState.repository.importRoutinesText(importText, assumedUnit: appState.weightUnit)
-                                    appState.refresh()
-                                    showingJsonImport = false
-                                    importText = ""
-                                    statusMessage = report.summary
-                                } catch {
-                                    statusMessage = error.localizedDescription
-                                }
-                            }
-                        }
-                    }
+            .sheet(isPresented: $showingJsonImport, onDismiss: {
+                statusMessage = importReport
+                importReport = nil
+            }) {
+                PasteSheet(
+                    title: "Import routine JSON",
+                    hint: "Paste the routine here. The code block marks that Claude or ChatGPT put around it are fine."
+                ) { text in
+                    let report = try appState.repository.importRoutinesText(text, assumedUnit: appState.weightUnit)
+                    appState.refresh()
+                    importReport = report.summary + " You find it in the list of routines."
                 }
+                .environment(\.ironLogPalette, palette)
             }
             .alert("Routine", isPresented: Binding(get: { statusMessage != nil }, set: { if !$0 { statusMessage = nil } })) {
                 Button("OK") { statusMessage = nil }
@@ -275,8 +261,9 @@ public struct RoutineEditView: View {
             id: routineId ?? UUID().uuidString,
             name: trimmed,
             notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
-            exercises: items
-        )
+            exercises: items,
+            createdAt: createdAt ?? Int64(Date().timeIntervalSince1970 * 1000)
+        ).renumbered
         appState.repository.saveRoutine(routine)
         appState.refresh()
         dismiss()
@@ -291,6 +278,7 @@ private struct RoutineExerciseEditorCard: View {
     let exercise: Exercise?
     let mark: SupersetMark?
     let unit: WeightUnit
+    let defaultRest: Int
     let onJoinNext: () -> Void
     let onLeaveSuperset: () -> Void
     let onMoveUp: () -> Void
@@ -354,8 +342,9 @@ private struct RoutineExerciseEditorCard: View {
                         } label: {
                             Image(systemName: "ellipsis")
                                 .foregroundColor(palette.onSurfaceVariant)
-                                .frame(width: 30, height: 30)
+                                .frame(width: 32, height: 32)
                         }
+                        .accessibilityLabel("Options for \(exercise?.displayName ?? "exercise")")
                     }
 
                     if let plan = SetPlan.decode(item.setPlan) {
@@ -363,12 +352,18 @@ private struct RoutineExerciseEditorCard: View {
                     } else {
                         // Simple Mode: Sets, Min Reps, Max Reps, Rest
                         HStack(spacing: 10) {
-                            stepperPill(label: "Sets", value: $item.targetSetsCount, range: 1...20)
-                            stepperPill(label: "Min reps", value: $item.repsMin, range: 1...50)
-                            stepperPill(label: "Max reps", value: Binding(
+                            StepperPill(label: "Sets", value: $item.targetSetsCount, range: 1...20)
+                            StepperPill(label: "Min reps", value: Binding(
+                                get: { item.repsMin },
+                                set: {
+                                    item.repsMin = $0
+                                    item.repsMax = max(item.repsMax, $0)
+                                }
+                            ), range: 1...100)
+                            StepperPill(label: "Max reps", value: Binding(
                                 get: { max(item.repsMin, item.repsMax) },
                                 set: { item.repsMax = max(item.repsMin, $0) }
-                            ), range: 1...50)
+                            ), range: 1...100)
                         }
                     }
 
@@ -376,15 +371,11 @@ private struct RoutineExerciseEditorCard: View {
                     HStack(spacing: 8) {
                         HStack(spacing: 4) {
                             Image(systemName: "timer").font(.caption).foregroundColor(palette.onSurfaceVariant)
-                            Text("Rest \(item.restSeconds ?? 90)s")
+                            Text("Rest \(item.restSeconds ?? defaultRest)s")
                                 .font(.caption.weight(.medium).monospacedDigit())
                                 .foregroundColor(palette.onSurface)
-                            Button("-") { item.restSeconds = max(15, (item.restSeconds ?? 90) - 15) }
-                                .font(.caption.weight(.bold))
-                                .padding(.horizontal, 6)
-                            Button("+") { item.restSeconds = min(600, (item.restSeconds ?? 90) + 15) }
-                                .font(.caption.weight(.bold))
-                                .padding(.horizontal, 6)
+                            restButton("minus", "Less rest") { max(0, $0 - 15) }
+                            restButton("plus", "More rest") { min(600, $0 + 15) }
                         }
                         .padding(.horizontal, 8)
                         .padding(.vertical, 5)
@@ -405,29 +396,18 @@ private struct RoutineExerciseEditorCard: View {
         }
     }
 
-    private func stepperPill(label: String, value: Binding<Int>, range: ClosedRange<Int>) -> some View {
-        VStack(spacing: 3) {
-            Text(label)
-                .font(.caption2)
-                .foregroundColor(palette.onSurfaceVariant)
-            HStack(spacing: 6) {
-                Button("-") { if value.wrappedValue > range.lowerBound { value.wrappedValue -= 1 } }
-                    .font(.subheadline.weight(.bold))
-                    .foregroundColor(palette.primary)
-                Text("\(value.wrappedValue)")
-                    .font(.subheadline.weight(.bold).monospacedDigit())
-                    .foregroundColor(palette.onSurface)
-                    .frame(minWidth: 22)
-                Button("+") { if value.wrappedValue < range.upperBound { value.wrappedValue += 1 } }
-                    .font(.subheadline.weight(.bold))
-                    .foregroundColor(palette.primary)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(palette.surfaceContainerHighest)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+    private func restButton(_ icon: String, _ label: String, change: @escaping (Int) -> Int) -> some View {
+        Button {
+            item.restSeconds = change(item.restSeconds ?? defaultRest)
+        } label: {
+            Image(systemName: icon)
+                .font(.caption.weight(.bold))
+                .foregroundColor(palette.primary)
+                .frame(width: 28, height: 26)
+                .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity)
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     private func detailedSetPlanEditor(_ sets: [PlannedSet]) -> some View {
@@ -498,63 +478,35 @@ private struct RoutineExerciseEditorCard: View {
                             .clipShape(RoundedRectangle(cornerRadius: 6))
                     } else if let pct = ps.oneRmPercent {
                         HStack(spacing: 4) {
-                            TextField("75", value: Binding(
-                                get: { pct },
-                                set: { v in
-                                    var copy = sets
-                                    copy[sIdx].oneRmPercent = max(1, min(200, v))
-                                    item.setPlan = SetPlan.encode(copy)
-                                }
-                            ), format: .number)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.center)
-                            .font(.caption.weight(.semibold).monospacedDigit())
+                            NumberField("75", label: "Percent, set \(sIdx + 1)", value: pct) { v in
+                                guard let v, v >= 1 else { return }
+                                var copy = sets
+                                copy[sIdx].oneRmPercent = min(200, v)
+                                item.setPlan = SetPlan.encode(copy)
+                            }
                             Text("% \(ps.percentBase.label)")
                                 .font(.caption2.weight(.semibold))
                                 .foregroundColor(palette.primary)
                         }
-                        .padding(.horizontal, 6)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 32)
-                        .background(palette.surfaceContainerHighest)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
                     } else {
-                        TextField("Auto (\(unit.label))", text: Binding(
-                            get: { ps.weightKg.map { WeightFormatter.formatKg($0, unit: unit) } ?? "" },
-                            set: { raw in
-                                var copy = sets
-                                if let v = Double(raw.replacingOccurrences(of: ",", with: ".")), v > 0 {
-                                    copy[sIdx].weightKg = unit.toKg(v)
-                                } else {
-                                    copy[sIdx].weightKg = nil
-                                }
-                                item.setPlan = SetPlan.encode(copy)
-                            }
-                        ))
-                        .keyboardType(.decimalPad)
-                        .multilineTextAlignment(.center)
-                        .font(.caption.weight(.semibold).monospacedDigit())
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 32)
-                        .background(palette.surfaceContainerHighest)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        NumberField(
+                            "Auto (\(unit.label))",
+                            label: "Weight, set \(sIdx + 1)",
+                            value: ps.weightKg.map { unit.fromKg($0) }
+                        ) { v in
+                            var copy = sets
+                            copy[sIdx].weightKg = v.flatMap { $0 > 0 ? Limits.weightKg(unit.toKg($0)) : nil }
+                            item.setPlan = SetPlan.encode(copy)
+                        }
                     }
 
                     // Reps
-                    TextField("reps", text: Binding(
-                        get: { ps.reps.map(String.init) ?? "" },
-                        set: { raw in
-                            var copy = sets
-                            copy[sIdx].reps = Int(raw.filter(\.isNumber)).flatMap { $0 > 0 ? $0 : nil }
-                            item.setPlan = SetPlan.encode(copy)
-                        }
-                    ))
-                    .keyboardType(.numberPad)
-                    .multilineTextAlignment(.center)
-                    .font(.caption.weight(.semibold).monospacedDigit())
-                    .frame(width: 56, height: 32)
-                    .background(palette.surfaceContainerHighest)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    NumberField("reps", label: "Reps, set \(sIdx + 1)", value: ps.reps.map(Double.init), decimal: false) { v in
+                        var copy = sets
+                        copy[sIdx].reps = v.flatMap { $0 >= 1 ? Limits.whole($0, max: Limits.maxReps) : nil }
+                        item.setPlan = SetPlan.encode(copy)
+                    }
+                    .frame(width: 64)
 
                     Button {
                         var copy = sets
@@ -562,17 +514,21 @@ private struct RoutineExerciseEditorCard: View {
                         item.setPlan = copy.isEmpty ? nil : SetPlan.encode(copy)
                     } label: {
                         Image(systemName: "minus.circle")
-                            .font(.caption)
+                            .font(.subheadline)
                             .foregroundColor(palette.error)
+                            .frame(width: 28, height: 34)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Delete set \(sIdx + 1)")
                 }
             }
 
             HStack(spacing: 8) {
                 Button("+ Working set") {
                     var copy = sets
-                    copy.append(sets.last ?? PlannedSet(type: .normal, reps: 8))
+                    var next = sets.last { $0.type != .warmup } ?? PlannedSet(type: .normal, reps: 8)
+                    next.isTrainingWeight = false // There is only one training weight in a plan.
+                    copy.append(next)
                     item.setPlan = SetPlan.encode(copy)
                 }
                 Button("+ Warm-up") {

@@ -59,8 +59,6 @@ public struct FocusView: View {
     // MARK: - Full-Screen Circular Rest Countdown
 
     private func restOverlay(rest: RestTimerState, nextEntry: WorkoutExercise?, exMap: [String: Exercise]) -> some View {
-        let remaining = rest.remainingSeconds(at: appState.nowDate)
-        let progress = Double(remaining) / Double(max(1, rest.totalSeconds))
         let unit = appState.weightUnit
 
         return VStack(spacing: 16) {
@@ -69,20 +67,24 @@ public struct FocusView: View {
                 .font(.title3.weight(.medium))
                 .foregroundColor(palette.onSurfaceVariant)
 
-            ZStack {
-                Circle()
-                    .stroke(palette.surfaceContainerHighest, lineWidth: 10)
-                    .frame(width: 224, height: 224)
-                Circle()
-                    .trim(from: 0, to: CGFloat(min(1, max(0, progress))))
-                    .stroke(palette.primary, style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: 224, height: 224)
-                    .animation(.linear(duration: 0.4), value: remaining)
+            EverySecond(countingFrom: rest.endDate) { now in
+                let remaining = rest.remainingSeconds(at: now)
+                let progress = Double(remaining) / Double(max(1, rest.totalSeconds))
+                ZStack {
+                    Circle()
+                        .stroke(palette.surfaceContainerHighest, lineWidth: 10)
+                        .frame(width: 224, height: 224)
+                    Circle()
+                        .trim(from: 0, to: CGFloat(min(1, max(0, progress))))
+                        .stroke(palette.primary, style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .frame(width: 224, height: 224)
+                        .animation(.linear(duration: 0.4), value: remaining)
 
-                Text(WeightFormatter.formatDuration(Int64(remaining)))
-                    .font(.system(size: 52, weight: .bold).monospacedDigit())
-                    .foregroundColor(palette.onSurface)
+                    Text(WeightFormatter.formatDuration(Int64(remaining)))
+                        .font(.system(size: 52, weight: .bold).monospacedDigit())
+                        .foregroundColor(palette.onSurface)
+                }
             }
             .padding(.vertical, 8)
 
@@ -134,13 +136,15 @@ public struct FocusView: View {
     private func finishedStateView(entries: [WorkoutExercise]) -> some View {
         VStack(spacing: 12) {
             Spacer()
-            Image(systemName: "checkmark.circle.fill")
+            Image(systemName: entries.isEmpty ? "dumbbell.fill" : "checkmark.circle.fill")
                 .font(.system(size: 56))
                 .foregroundColor(palette.primary)
-            Text("All sets done")
+            Text(entries.isEmpty ? "Add your first exercise" : "All sets done")
                 .font(.title2.weight(.bold))
                 .foregroundColor(palette.onSurface)
-            Text("Add another set, an exercise, or finish the workout.")
+            Text(entries.isEmpty
+                 ? "Its sets show up here one at a time."
+                 : "Add another set, an exercise, or finish the workout.")
                 .font(.subheadline)
                 .foregroundColor(palette.onSurfaceVariant)
                 .multilineTextAlignment(.center)
@@ -155,18 +159,20 @@ public struct FocusView: View {
             }
             .padding(.top, 8)
 
-            Button {
-                onFinish()
-            } label: {
-                Text("Finish workout")
-                    .font(.headline)
-                    .foregroundColor(palette.onPrimary)
-                    .padding(.horizontal, 28)
-                    .padding(.vertical, 12)
-                    .background(palette.primary)
-                    .clipShape(Capsule())
+            if !entries.isEmpty {
+                Button {
+                    onFinish()
+                } label: {
+                    Text("Finish workout")
+                        .font(.headline)
+                        .foregroundColor(palette.onPrimary)
+                        .padding(.horizontal, 28)
+                        .padding(.vertical, 12)
+                        .background(palette.primary)
+                        .clipShape(Capsule())
+                }
+                .padding(.top, 6)
             }
-            .padding(.top, 6)
 
             Spacer()
         }
@@ -204,7 +210,6 @@ public struct FocusView: View {
         let sStep = secondSteps[secondStepIdx % secondSteps.count]
 
         let timerHere = track == .duration && appState.stopwatch?.setId == set.id
-        let timerSeconds = timerHere ? appState.currentStopwatchSeconds(for: set.id) : 0
         let timerTarget = timerHere ? (appState.stopwatch?.targetSec ?? 0) : 0
         let pinnedStats = appState.settings.pinFocusStats
 
@@ -402,7 +407,8 @@ public struct FocusView: View {
 
                     // Reps or Duration Stepper (with inline stopwatch for timed sets)
                     bigStepper(
-                        value: timerHere ? "\(timerSeconds)" : (track == .duration ? "\(shown.durationSec)" : "\(shown.reps)"),
+                        value: track == .duration ? "\(shown.durationSec)" : "\(shown.reps)",
+                        runningValue: timerHere ? { "\(appState.currentStopwatchSeconds(for: set.id))" } : nil,
                         suggested: repsSuggested && !timerHere,
                         unitLabel: timerHere && timerTarget > 0 ? "seconds · aim \(timerTarget)" : (track == .duration ? "seconds" : "reps"),
                         stepLabel: (track == .duration && !timerHere) ? "±\(sStep)s" : nil,
@@ -509,12 +515,12 @@ public struct FocusView: View {
             TextField("Value", text: $exactInputText)
                 .keyboardType(exactInputTarget == .weight ? .decimalPad : .numberPad)
             Button("Set") {
-                if let val = Double(exactInputText.replacingOccurrences(of: ",", with: ".")) {
+                if let val = Limits.number(exactInputText) {
                     var updated = set
                     switch exactInputTarget {
                     case .weight: updated.weightKg = unit.toKg(max(0, val))
-                    case .seconds: updated.durationSec = max(0, Int(val))
-                    case .reps: updated.reps = max(0, Int(val))
+                    case .seconds: updated.durationSec = Limits.whole(val, max: Limits.maxSeconds)
+                    case .reps: updated.reps = Limits.whole(val, max: Limits.maxReps)
                     case .none: break
                     }
                     appState.updateSet(entryId: entry.id, updated: updated)
@@ -546,6 +552,7 @@ public struct FocusView: View {
 
     private func bigStepper(
         value: String,
+        runningValue: (() -> String)? = nil,
         suggested: Bool,
         unitLabel: String,
         stepLabel: String?,
@@ -567,18 +574,26 @@ public struct FocusView: View {
             }
             .disabled(!enabled)
             .buttonStyle(.plain)
+            .accessibilityLabel("Less, \(unitLabel)")
 
             Spacer()
 
             VStack(spacing: 4) {
                 Button(action: onTapValue) {
-                    Text(value)
-                        .font(.system(size: 48, weight: .bold).monospacedDigit())
-                        .foregroundColor(suggested ? palette.onSurface.opacity(0.45) : palette.onSurface)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
+                    Group {
+                        if let runningValue {
+                            EverySecond(countingFrom: Date()) { _ in Text(runningValue()) }
+                        } else {
+                            Text(value)
+                        }
+                    }
+                    .font(.system(size: 48, weight: .bold).monospacedDigit())
+                    .foregroundColor(suggested ? palette.onSurface.opacity(0.45) : palette.onSurface)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
                 }
                 .buttonStyle(.plain)
+                .accessibilityHint("Type a number")
 
                 HStack(spacing: 8) {
                     Text(unitLabel)
@@ -611,6 +626,7 @@ public struct FocusView: View {
             }
             .disabled(!enabled)
             .buttonStyle(.plain)
+            .accessibilityLabel("More, \(unitLabel)")
         }
         .padding(.vertical, 4)
     }

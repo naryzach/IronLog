@@ -9,43 +9,14 @@ public struct ExercisesView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.ironLogPalette) private var palette
 
-    @State private var searchText: String = ""
-    @State private var selectedGroup: MuscleGroup? = nil
-    @State private var selectedEquipment: Equipment? = nil
-    @State private var favoritesOnly: Bool = false
+    @State private var search = ExerciseSearch()
     @State private var mostUsedFirst: Bool = false
-    @State private var showArchived: Bool = false
     @State private var showingCreate: Bool = false
 
     public init() {}
 
     private var filteredExercises: [Exercise] {
-        let usage = appState.exerciseUsageCounts()
-        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let base = appState.exercises.filter { ex in
-            if showArchived {
-                guard ex.isArchived else { return false }
-            } else {
-                guard !ex.isArchived else { return false }
-            }
-            if favoritesOnly && !ex.isFavorite { return false }
-            if let g = selectedGroup, !ex.primaryMuscles.contains(where: { $0.group == g }) { return false }
-            if let eq = selectedEquipment, ex.equipment != eq { return false }
-            if !q.isEmpty {
-                let hay = "\(ex.name) \(ex.displayName) \(ex.equipmentLabel) \(ex.muscleSummary(max: 6))".lowercased()
-                if !hay.contains(q) { return false }
-            }
-            return true
-        }
-        return base.sorted { a, b in
-            if mostUsedFirst {
-                let ua = usage[a.id] ?? 0
-                let ub = usage[b.id] ?? 0
-                if ua != ub { return ua > ub }
-            }
-            if a.isFavorite != b.isFavorite { return a.isFavorite && !b.isFavorite }
-            return a.displayName.localizedCaseInsensitiveCompare(b.displayName) == .orderedAscending
-        }
+        search.results(in: appState.exercises, usage: mostUsedFirst ? appState.exerciseUsageCounts() : nil)
     }
 
     public var body: some View {
@@ -72,6 +43,7 @@ public struct ExercisesView: View {
                         .listRowBackground(palette.background)
                     }
                 }
+                .aboveTabBar()
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
             }
@@ -79,7 +51,7 @@ public struct ExercisesView: View {
         .background(palette.background.ignoresSafeArea())
         .navigationTitle("Exercises (\(results.count))")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $searchText, prompt: "Search exercises")
+        .searchable(text: $search.text, prompt: "Search exercises")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
@@ -87,6 +59,7 @@ public struct ExercisesView: View {
                 } label: {
                     Image(systemName: "plus")
                 }
+                .accessibilityLabel("New exercise")
             }
         }
         .sheet(isPresented: $showingCreate) {
@@ -99,26 +72,26 @@ public struct ExercisesView: View {
     private var filterChipsBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                chip("Favorites", selected: favoritesOnly) { favoritesOnly.toggle() }
+                chip("Favorites", selected: search.favoritesOnly) { search.favoritesOnly.toggle() }
                 chip("Most used", selected: mostUsedFirst) { mostUsedFirst.toggle() }
-                chip("Archived", selected: showArchived) { showArchived.toggle() }
+                chip("Archived", selected: search.archived) { search.archived.toggle() }
 
                 Menu {
-                    Button("All muscles") { selectedGroup = nil }
+                    Button("All muscles") { search.group = nil }
                     ForEach(MuscleGroup.allCases, id: \.self) { g in
-                        Button(g.label) { selectedGroup = g }
+                        Button(g.label) { search.group = g }
                     }
                 } label: {
-                    chipLabel(selectedGroup?.label ?? "Muscle", selected: selectedGroup != nil)
+                    chipLabel(search.group?.label ?? "Muscle", selected: search.group != nil)
                 }
 
                 Menu {
-                    Button("All equipment") { selectedEquipment = nil }
+                    Button("All equipment") { search.equipment = nil }
                     ForEach(Equipment.allCases, id: \.self) { eq in
-                        Button(eq.label) { selectedEquipment = eq }
+                        Button(eq.label) { search.equipment = eq }
                     }
                 } label: {
-                    chipLabel(selectedEquipment?.label ?? "Equipment", selected: selectedEquipment != nil)
+                    chipLabel(search.equipment?.label ?? "Equipment", selected: search.equipment != nil)
                 }
             }
             .padding(.horizontal, 16)
@@ -131,6 +104,7 @@ public struct ExercisesView: View {
             chipLabel(title, selected: selected)
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func chipLabel(_ title: String, selected: Bool) -> some View {
@@ -196,10 +170,7 @@ public struct ExercisePickerSheet: View {
     let multiSelect: Bool
     let onPick: ([String], Bool) -> Void
 
-    @State private var searchText: String = ""
-    @State private var selectedGroup: MuscleGroup? = nil
-    @State private var selectedEquipment: Equipment? = nil
-    @State private var favoritesOnly: Bool = false
+    @State private var search = ExerciseSearch()
     @State private var selectedIds: [String] = []
     @State private var showingCreate: Bool = false
 
@@ -209,25 +180,7 @@ public struct ExercisePickerSheet: View {
     }
 
     private var filtered: [Exercise] {
-        let usage = appState.exerciseUsageCounts()
-        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return appState.exercises.filter { ex in
-            guard !ex.isArchived else { return false }
-            if favoritesOnly && !ex.isFavorite { return false }
-            if let g = selectedGroup, !ex.primaryMuscles.contains(where: { $0.group == g }) { return false }
-            if let eq = selectedEquipment, ex.equipment != eq { return false }
-            if !q.isEmpty {
-                let hay = "\(ex.name) \(ex.displayName) \(ex.equipmentLabel) \(ex.muscleSummary(max: 6))".lowercased()
-                if !hay.contains(q) { return false }
-            }
-            return true
-        }.sorted { a, b in
-            let ua = usage[a.id] ?? 0
-            let ub = usage[b.id] ?? 0
-            if ua != ub { return ua > ub }
-            if a.isFavorite != b.isFavorite { return a.isFavorite && !b.isFavorite }
-            return a.displayName.localizedCaseInsensitiveCompare(b.displayName) == .orderedAscending
-        }
+        search.results(in: appState.exercises, usage: appState.exerciseUsageCounts())
     }
 
     public var body: some View {
@@ -235,26 +188,35 @@ public struct ExercisePickerSheet: View {
             VStack(spacing: 0) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        filterChip("Favorites", selected: favoritesOnly) { favoritesOnly.toggle() }
+                        filterChip("Favorites", selected: search.favoritesOnly) { search.favoritesOnly.toggle() }
                         Menu {
-                            Button("All muscles") { selectedGroup = nil }
-                            ForEach(MuscleGroup.allCases, id: \.self) { g in Button(g.label) { selectedGroup = g } }
+                            Button("All muscles") { search.group = nil }
+                            ForEach(MuscleGroup.allCases, id: \.self) { g in Button(g.label) { search.group = g } }
                         } label: {
-                            chipText(selectedGroup?.label ?? "Muscle", selected: selectedGroup != nil)
+                            chipText(search.group?.label ?? "Muscle", selected: search.group != nil)
                         }
                         Menu {
-                            Button("All equipment") { selectedEquipment = nil }
-                            ForEach(Equipment.allCases, id: \.self) { eq in Button(eq.label) { selectedEquipment = eq } }
+                            Button("All equipment") { search.equipment = nil }
+                            ForEach(Equipment.allCases, id: \.self) { eq in Button(eq.label) { search.equipment = eq } }
                         } label: {
-                            chipText(selectedEquipment?.label ?? "Equipment", selected: selectedEquipment != nil)
+                            chipText(search.equipment?.label ?? "Equipment", selected: search.equipment != nil)
                         }
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
                 }
 
+                let shown = filtered
+                if shown.isEmpty {
+                    EmptyStateView(
+                        systemImage: "dumbbell",
+                        title: "No exercises found",
+                        message: "Try other words or filters, or create your own exercise with +."
+                    )
+                    Spacer()
+                }
                 List {
-                    ForEach(filtered) { ex in
+                    ForEach(shown) { ex in
                         let isChosen = selectedIds.contains(ex.id)
                         Button {
                             if multiSelect {
@@ -290,11 +252,13 @@ public struct ExercisePickerSheet: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(isChosen ? .isSelected : [])
                         .listRowBackground(isChosen ? palette.primaryContainer.opacity(0.35) : palette.background)
                     }
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
+                .scrollDismissesKeyboard(.immediately)
 
                 if multiSelect && !selectedIds.isEmpty {
                     HStack(spacing: 10) {
@@ -331,13 +295,14 @@ public struct ExercisePickerSheet: View {
                 }
             }
             .background(palette.background)
-            .searchable(text: $searchText, prompt: "Search exercises")
+            .searchable(text: $search.text, prompt: "Search exercises")
             .navigationTitle(multiSelect ? "Add exercises" : "Replace exercise")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
                     Button { showingCreate = true } label: { Image(systemName: "plus") }
+                        .accessibilityLabel("New exercise")
                 }
             }
             .sheet(isPresented: $showingCreate) {
@@ -349,7 +314,9 @@ public struct ExercisePickerSheet: View {
     }
 
     private func filterChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) { chipText(title, selected: selected) }.buttonStyle(.plain)
+        Button(action: action) { chipText(title, selected: selected) }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func chipText(_ title: String, selected: Bool) -> some View {
@@ -407,6 +374,8 @@ public struct ExerciseDetailView: View {
                 ExerciseStatsView(exercise: ex)
             }
         }
+        // The tabs stay at the top, however little is below them.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(palette.background.ignoresSafeArea())
         .navigationTitle(ex.displayName)
         .navigationBarTitleDisplayMode(.inline)
@@ -422,6 +391,7 @@ public struct ExerciseDetailView: View {
                     Image(systemName: ex.isFavorite ? "star.fill" : "star")
                         .foregroundColor(ex.isFavorite ? palette.tertiary : palette.onSurfaceVariant)
                 }
+                .accessibilityLabel(ex.isFavorite ? "Remove from favorites" : "Add to favorites")
                 Menu {
                     Button { showingEdit = true } label: { Label("Edit exercise", systemImage: "pencil") }
                     Button { showingDemoBuilder = true } label: { Label("Customize demo", systemImage: "figure.strengthtraining.traditional") }
@@ -434,6 +404,7 @@ public struct ExerciseDetailView: View {
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
+                .accessibilityLabel("Exercise options")
             }
         }
         .sheet(isPresented: $showingEdit) {

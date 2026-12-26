@@ -11,19 +11,29 @@ public struct WorkoutSummaryView: View {
     @Environment(\.dismiss) private var dismiss
 
     let workoutId: String
+    /// Shown in a sheet of its own right after the workout.
+    let isJustFinished: Bool
 
-    @State private var editingMode: Bool = false
+    @State private var editing: Workout? = nil
     @State private var showingDateSheet: Bool = false
     @State private var showingSaveRoutine: Bool = false
     @State private var routineName: String = ""
     @State private var showingDeleteConfirm: Bool = false
     @State private var startDateEdit: Date = Date()
     @State private var durationMinutesEdit: Int = 60
-    @State private var workoutNameEdit: String = ""
-    @State private var workoutNotesEdit: String = ""
 
-    public init(workoutId: String) {
+    public init(workoutId: String, isJustFinished: Bool = false) {
         self.workoutId = workoutId
+        self.isJustFinished = isJustFinished
+    }
+
+    private func repeatWorkout(_ w: Workout) {
+        if isJustFinished {
+            appState.whenSheetCloses { appState.repeatWorkout(w) }
+            dismiss()
+        } else {
+            appState.repeatWorkout(w)
+        }
     }
 
     private var workout: Workout? {
@@ -33,11 +43,7 @@ public struct WorkoutSummaryView: View {
     public var body: some View {
         Group {
             if let workout = workout {
-                if editingMode {
-                    editFinishedWorkoutView(workout)
-                } else {
-                    summaryReadOnlyView(workout)
-                }
+                summaryReadOnlyView(workout)
             } else {
                 EmptyStateView(systemImage: "doc.questionmark", title: "Workout not found", message: "This workout may have been deleted.")
             }
@@ -46,19 +52,22 @@ public struct WorkoutSummaryView: View {
         .navigationTitle(workout?.name ?? "Workout")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if isJustFinished {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
             if let w = workout {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         Button {
-                            workoutNameEdit = w.name
-                            workoutNotesEdit = w.notes
-                            editingMode.toggle()
+                            editing = w
                         } label: {
-                            Label(editingMode ? "View summary" : "Edit workout", systemImage: "pencil")
+                            Label("Edit workout", systemImage: "pencil")
                         }
                         Button {
                             startDateEdit = Date(timeIntervalSince1970: Double(w.startedAt) / 1000.0)
-                            durationMinutesEdit = max(1, Int(w.durationSeconds / 60))
+                            durationMinutesEdit = min(1440, max(1, Int(w.durationSeconds / 60)))
                             showingDateSheet = true
                         } label: {
                             Label("Change date & time", systemImage: "calendar.badge.clock")
@@ -70,7 +79,7 @@ public struct WorkoutSummaryView: View {
                             Label("Save as routine", systemImage: "bookmark")
                         }
                         Button {
-                            appState.repeatWorkout(w)
+                            repeatWorkout(w)
                         } label: {
                             Label("Repeat workout", systemImage: "arrow.counterclockwise")
                         }
@@ -83,14 +92,20 @@ public struct WorkoutSummaryView: View {
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
+                    .accessibilityLabel("Workout options")
                 }
             }
+        }
+        .sheet(item: $editing) { w in
+            WorkoutEditView(workout: w, isNew: false)
+                .environmentObject(appState)
+                .environment(\.ironLogPalette, palette)
         }
         .sheet(isPresented: $showingDateSheet) {
             NavigationStack {
                 Form {
-                    DatePicker("Started at", selection: $startDateEdit)
-                    Stepper("Duration: \(durationMinutesEdit) min", value: $durationMinutesEdit, in: 1...600, step: 5)
+                    DatePicker("Started at", selection: $startDateEdit, in: ...Date())
+                    Stepper("Duration: \(durationMinutesEdit) min", value: $durationMinutesEdit, in: 1...1440, step: 5)
                 }
                 .navigationTitle("Date & time")
                 .navigationBarTitleDisplayMode(.inline)
@@ -201,9 +216,7 @@ public struct WorkoutSummaryView: View {
                 // Bottom action buttons
                 HStack(spacing: 10) {
                     Button {
-                        workoutNameEdit = w.name
-                        workoutNotesEdit = w.notes
-                        editingMode = true
+                        editing = w
                     } label: {
                         Label("Edit workout", systemImage: "pencil")
                             .font(.subheadline.weight(.semibold))
@@ -215,7 +228,7 @@ public struct WorkoutSummaryView: View {
                     .buttonStyle(.plain)
 
                     Button {
-                        appState.repeatWorkout(w)
+                        repeatWorkout(w)
                     } label: {
                         Label("Repeat", systemImage: "arrow.counterclockwise")
                             .font(.subheadline.weight(.semibold))
@@ -231,7 +244,7 @@ public struct WorkoutSummaryView: View {
             }
             .padding(.horizontal, 12)
             .padding(.top, 8)
-            .padding(.bottom, 40)
+            .padding(.bottom, 120)
         }
     }
 
@@ -364,84 +377,6 @@ public struct WorkoutSummaryView: View {
                 }
                 .padding(14)
             }
-        }
-    }
-
-    // MARK: - Edit Past Workout Mode
-
-    private func editFinishedWorkoutView(_ w: Workout) -> some View {
-        let exMap = appState.exercisesById
-        let unit = appState.weightUnit
-
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                AppCard {
-                    VStack(spacing: 10) {
-                        TextField("Workout name", text: $workoutNameEdit)
-                            .font(.headline)
-                            .padding(10)
-                            .background(palette.surfaceContainerHighest)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                        TextField("Notes", text: $workoutNotesEdit)
-                            .font(.subheadline)
-                            .padding(10)
-                            .background(palette.surfaceContainerHighest)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                    }
-                    .padding(14)
-                }
-
-                ForEach(w.orderedExercises) { entry in
-                    let ex = exMap[entry.exerciseId]
-                    AppCard {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(ex?.displayName ?? "Exercise")
-                                .font(.headline.weight(.bold))
-                                .foregroundColor(palette.primary)
-                            ForEach(entry.orderedSets) { s in
-                                HStack {
-                                    Text(Fmt.setText(s, track: ex?.trackType ?? .weightReps, unit: unit, withRpe: true))
-                                        .font(.subheadline.monospacedDigit())
-                                        .foregroundColor(palette.onSurface)
-                                    Spacer()
-                                    Button(role: .destructive) {
-                                        var copy = w
-                                        if let ei = copy.exercises.firstIndex(where: { $0.id == entry.id }) {
-                                            copy.exercises[ei].sets.removeAll { $0.id == s.id }
-                                        }
-                                        appState.repository.saveWorkout(copy)
-                                        appState.refresh()
-                                    } label: {
-                                        Image(systemName: "trash").font(.caption)
-                                    }
-                                }
-                            }
-                        }
-                        .padding(14)
-                    }
-                }
-
-                Button {
-                    var copy = w
-                    if !workoutNameEdit.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        copy.name = workoutNameEdit.trimmingCharacters(in: .whitespacesAndNewlines)
-                    }
-                    copy.notes = workoutNotesEdit
-                    appState.repository.saveWorkout(copy)
-                    appState.refresh()
-                    editingMode = false
-                } label: {
-                    Text("Done editing")
-                        .font(.headline)
-                        .foregroundColor(palette.onPrimary)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 46)
-                        .background(palette.primary)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(16)
         }
     }
 }

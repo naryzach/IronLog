@@ -14,9 +14,10 @@ public struct WorkoutStatsBar: View {
     let onTogglePin: () -> Void
 
     public var body: some View {
-        let elapsed = max(0, Int64(appState.nowDate.timeIntervalSince1970 * 1000) - workout.startedAt)
         HStack(spacing: 8) {
-            StatTile("Duration", value: WeightFormatter.formatDuration(elapsed / 1000))
+            EverySecond(countingFrom: workout.startedAt) { now in
+                StatTile("Duration", value: workout.runningTime(at: now))
+            }
             StatTile("Volume", value: WeightFormatter.formatVolume(workout.totalVolumeKg, unit: appState.weightUnit))
             StatTile("Sets", value: "\(workout.completedSetsCount)")
             if showPinButton {
@@ -33,6 +34,7 @@ public struct WorkoutStatsBar: View {
                         )
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(pinned ? "Unpin workout totals" : "Pin workout totals")
             }
         }
     }
@@ -61,7 +63,7 @@ public struct ActiveWorkoutView: View {
     @State private var inspectExerciseId: String? = nil
     @State private var undoDeleted: (entryId: String, set: WorkoutSet, index: Int)? = nil
     @State private var showingEquipment: Bool = false
-    @State private var finishedWorkoutForSummary: Workout? = nil
+    @State private var wantsEquipment: Bool = false
 
     public init() {}
 
@@ -75,6 +77,7 @@ public struct ActiveWorkoutView: View {
                 }
             }
             .background(palette.background.ignoresSafeArea())
+            .keyboardDone()
             .onAppear { appState.syncIdleTimer() }
             .onDisappear { appState.syncIdleTimer() }
             .sheet(isPresented: $showingPicker) {
@@ -105,7 +108,12 @@ public struct ActiveWorkoutView: View {
             .sheet(isPresented: Binding(
                 get: { plateSheetTarget != nil },
                 set: { if !$0 { plateSheetTarget = nil } }
-            )) {
+            ), onDismiss: {
+                if wantsEquipment {
+                    wantsEquipment = false
+                    showingEquipment = true
+                }
+            }) {
                 if let t = plateSheetTarget {
                     PlateCalculatorSheet(
                         exercise: t.exercise,
@@ -115,7 +123,7 @@ public struct ActiveWorkoutView: View {
                             updated.weightKg = kg
                             appState.updateSet(entryId: t.entryId, updated: updated)
                         },
-                        onEditEquipment: { showingEquipment = true }
+                        onEditEquipment: { wantsEquipment = true }
                     )
                     .environmentObject(appState)
                     .environment(\.ironLogPalette, palette)
@@ -168,7 +176,7 @@ public struct ActiveWorkoutView: View {
                 TextField("Weight", text: $tmInputText).keyboardType(.decimalPad)
                 Button("Save") {
                     if let entry = tmEditTarget,
-                       let val = Double(tmInputText.replacingOccurrences(of: ",", with: ".")), val > 0 {
+                       let val = Limits.number(tmInputText), val > 0 {
                         appState.updateTrainingMax(entryId: entry.id, newTmKg: appState.weightUnit.toKg(val))
                     }
                     tmEditTarget = nil
@@ -176,15 +184,23 @@ public struct ActiveWorkoutView: View {
                 Button("Cancel", role: .cancel) { tmEditTarget = nil }
             }
             .alert("Finish workout?", isPresented: $showingConfirmFinish) {
-                Button("Finish") {
-                    _ = appState.finishActiveWorkout(discardUnfinishedSets: true)
+                if (appState.activeWorkout?.unfinishedSetsCount ?? 0) > 0 {
+                    Button("Mark all done") { appState.finishActiveWorkout(completeAll: true) }
+                    Button("Discard unfinished", role: .destructive) { appState.finishActiveWorkout() }
+                    Button("Keep going", role: .cancel) {}
+                } else {
+                    Button("Finish") { appState.finishActiveWorkout() }
+                    Button("Cancel", role: .cancel) {}
                 }
-                Button("Cancel", role: .cancel) {}
             } message: {
-                let unfinished = (appState.activeWorkout?.exercises.flatMap(\.sets).filter { !$0.completed }.count) ?? 0
-                Text(unfinished > 0
-                     ? "\(WeightFormatter.count(unfinished, "unfinished set")) will be removed when you finish."
-                     : "Save this workout to your history?")
+                let unfinished = appState.activeWorkout?.unfinishedSetsCount ?? 0
+                let done = appState.activeWorkout?.completedSetsCount ?? 0
+                if unfinished == 0 {
+                    Text(done > 0 ? "It is saved to your history." : "There is nothing in it, so it is not saved.")
+                } else {
+                    Text("\(WeightFormatter.count(unfinished, "set")) \(unfinished == 1 ? "is" : "are") not ticked off yet."
+                         + (done == 0 ? " If you discard \(unfinished == 1 ? "it" : "them"), nothing is saved." : ""))
+                }
             }
             .alert("Discard workout?", isPresented: $showingConfirmDiscard) {
                 Button("Discard", role: .destructive) { appState.discardActiveWorkout() }
@@ -257,6 +273,10 @@ public struct ActiveWorkoutView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .shadow(radius: 6)
                     .padding(.horizontal, 16)
+                    .task(id: undo.set.id) {
+                        try? await Task.sleep(nanoseconds: 5_000_000_000)
+                        if !Task.isCancelled { undoDeleted = nil }
+                    }
                 }
 
                 if !appState.settings.focusMode, let rest = appState.restTimer {
@@ -363,7 +383,9 @@ public struct ActiveWorkoutView: View {
                 Image(systemName: "ellipsis.circle")
                     .font(.title3)
                     .foregroundColor(palette.onSurfaceVariant)
+                    .frame(width: 32, height: 36)
             }
+            .accessibilityLabel("Workout options")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
@@ -371,11 +393,11 @@ public struct ActiveWorkoutView: View {
     }
 
     private func handleFinishTap(_ workout: Workout) {
-        let unfinished = workout.exercises.flatMap(\.sets).filter { !$0.completed }.count
-        if appState.settings.confirmFinishWorkout || unfinished > 0 {
+        Keyboard.close()
+        if appState.settings.confirmFinishWorkout || workout.unfinishedSetsCount > 0 || workout.completedSetsCount == 0 {
             showingConfirmFinish = true
         } else {
-            _ = appState.finishActiveWorkout(discardUnfinishedSets: true)
+            appState.finishActiveWorkout()
         }
     }
 
@@ -535,13 +557,14 @@ public struct ActiveWorkoutView: View {
     // MARK: - Dark Floating Rest Bar
 
     private func restBarView(_ rest: RestTimerState) -> some View {
-        let remaining = rest.remainingSeconds(at: appState.nowDate)
-        return HStack(spacing: 10) {
+        HStack(spacing: 10) {
             Image(systemName: "timer")
                 .foregroundColor(palette.inverseOnSurface)
-            Text(WeightFormatter.formatDuration(Int64(remaining)))
-                .font(.title3.weight(.bold).monospacedDigit())
-                .foregroundColor(palette.inverseOnSurface)
+            EverySecond(countingFrom: rest.endDate) { now in
+                Text(WeightFormatter.formatDuration(Int64(rest.remainingSeconds(at: now))))
+                    .font(.title3.weight(.bold).monospacedDigit())
+                    .foregroundColor(palette.inverseOnSurface)
+            }
             Spacer()
             Button("-15s") { appState.adjustRestTimer(by: -15) }
                 .font(.caption.weight(.bold))
@@ -716,6 +739,7 @@ private struct WorkoutExerciseCard: View {
                                 .foregroundColor(palette.onSurfaceVariant)
                                 .frame(width: 32, height: 32)
                         }
+                        .accessibilityLabel("Options for \(exercise?.displayName ?? "exercise")")
                     }
 
                     // Training Max chip
@@ -778,6 +802,7 @@ private struct WorkoutExerciseCard: View {
                         WorkoutSetRowView(
                             workoutId: workout.id,
                             entryId: entry.id,
+                            position: sIdx + 1,
                             workNumber: workNumber,
                             set: set,
                             previous: prev,
@@ -822,6 +847,8 @@ private struct WorkoutSetRowView: View {
 
     let workoutId: String
     let entryId: String
+    /// 1 for the first row, warm-ups included.
+    let position: Int
     let workNumber: Int
     let set: WorkoutSet
     let previous: WorkoutSet?
@@ -843,6 +870,7 @@ private struct WorkoutSetRowView: View {
     init(
         workoutId: String,
         entryId: String,
+        position: Int,
         workNumber: Int,
         set: WorkoutSet,
         previous: WorkoutSet?,
@@ -856,6 +884,7 @@ private struct WorkoutSetRowView: View {
     ) {
         self.workoutId = workoutId
         self.entryId = entryId
+        self.position = position
         self.workNumber = workNumber
         self.set = set
         self.previous = previous
@@ -866,9 +895,17 @@ private struct WorkoutSetRowView: View {
         self.canPlates = canPlates
         self.onOpenPlates = onOpenPlates
         self.onDelete = onDelete
-        self._weightText = State(initialValue: set.weightKg > 0 ? WeightFormatter.formatKg(set.weightKg, unit: unit) : "")
-        let countVal = track == .duration ? set.durationSec : set.reps
-        self._repsText = State(initialValue: countVal > 0 ? "\(countVal)" : "")
+        self._weightText = State(initialValue: Self.weightText(set, unit: unit))
+        self._repsText = State(initialValue: Self.countText(set, track: track))
+    }
+
+    private static func weightText(_ set: WorkoutSet, unit: WeightUnit) -> String {
+        set.weightKg > 0 ? WeightFormatter.formatKg(set.weightKg, unit: unit) : ""
+    }
+
+    private static func countText(_ set: WorkoutSet, track: TrackType) -> String {
+        let count = track == .duration ? set.durationSec : set.reps
+        return count > 0 ? "\(count)" : ""
     }
 
     private var weightPlaceholder: String {
@@ -922,6 +959,7 @@ private struct WorkoutSetRowView: View {
                         .background(set.isTrainingWeight ? palette.primaryContainer : Color.clear)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
+                .accessibilityLabel("Type of set \(position): \(set.type.label)")
 
                 // Previous column or PR badge (tap to copy previous)
                 Button {
@@ -957,11 +995,12 @@ private struct WorkoutSetRowView: View {
                             .font(.subheadline.weight(.semibold).monospacedDigit())
                             .foregroundColor(palette.onSurface)
                             .focused($focusedField, equals: .weight)
+                            .accessibilityLabel("Weight, set \(position)")
                             .onChange(of: weightText) { raw in
-                                let cleaned = raw.replacingOccurrences(of: ",", with: ".")
-                                let val = max(0, Double(cleaned) ?? 0)
+                                // Text that was filled in from the set is rounded, and must not be written back.
+                                guard focusedField == .weight else { return }
                                 var updated = set
-                                updated.weightKg = unit.toKg(val)
+                                updated.weightKg = unit.toKg(Limits.number(raw) ?? 0)
                                 appState.updateSet(entryId: entryId, updated: updated)
                             }
                         if canPlates && focusedField == .weight {
@@ -984,7 +1023,6 @@ private struct WorkoutSetRowView: View {
 
                 // Reps or Duration / Stopwatch field
                 if timerHere {
-                    let secs = appState.currentStopwatchSeconds(for: set.id)
                     let target = appState.stopwatch?.targetSec ?? 0
                     Button {
                         let finalSecs = appState.stopStopwatch()
@@ -996,9 +1034,11 @@ private struct WorkoutSetRowView: View {
                         }
                     } label: {
                         HStack(spacing: 3) {
-                            Text("\(secs)")
-                                .font(.subheadline.weight(.bold).monospacedDigit())
-                                .foregroundColor(palette.primary)
+                            EverySecond(countingFrom: Date()) { _ in
+                                Text("\(appState.currentStopwatchSeconds(for: set.id))")
+                                    .font(.subheadline.weight(.bold).monospacedDigit())
+                                    .foregroundColor(palette.primary)
+                            }
                             if target > 0 {
                                 Text("/\(target)")
                                     .font(.caption2.monospacedDigit())
@@ -1021,8 +1061,10 @@ private struct WorkoutSetRowView: View {
                             .font(.subheadline.weight(.semibold).monospacedDigit())
                             .foregroundColor(palette.onSurface)
                             .focused($focusedField, equals: .reps)
+                            .accessibilityLabel("\(track == .duration ? "Seconds" : "Reps"), set \(position)")
                             .onChange(of: repsText) { raw in
-                                let n = max(0, Int(raw.filter(\.isNumber)) ?? 0)
+                                guard focusedField == .reps else { return }
+                                let n = Limits.whole(Limits.number(raw) ?? 0, max: Limits.maxSeconds)
                                 var updated = set
                                 if track == .duration { updated.durationSec = n } else { updated.reps = n }
                                 appState.updateSet(entryId: entryId, updated: updated)
@@ -1036,8 +1078,10 @@ private struct WorkoutSetRowView: View {
                                 Image(systemName: "play.fill")
                                     .font(.caption2)
                                     .foregroundColor(palette.primary)
+                                    .frame(width: 26, height: 36)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel("Time set \(position)")
                         } else if let rpe = set.rpe, focusedField != .reps {
                             Text("@\(WeightFormatter.format(rpe))")
                                 .font(.caption2.weight(.bold))
@@ -1056,6 +1100,7 @@ private struct WorkoutSetRowView: View {
                     appState.toggleSetCompleted(entryId: entryId, setId: set.id)
                 } label: {
                     Image(systemName: "checkmark")
+                        .accessibilityHidden(true) // iOS reads every tick as "selected".
                         .font(.subheadline.weight(.bold))
                         .foregroundColor(set.completed ? palette.onPrimary : palette.onSurfaceVariant.opacity(0.6))
                         .frame(width: 36, height: 36)
@@ -1063,6 +1108,8 @@ private struct WorkoutSetRowView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Set \(position) done")
+                .accessibilityAddTraits(set.completed ? .isSelected : [])
             }
             .padding(.vertical, 3)
             .padding(.horizontal, 2)
@@ -1099,20 +1146,13 @@ private struct WorkoutSetRowView: View {
         }
         .background(set.completed ? palette.primary.opacity(0.10) : Color.clear)
         .clipShape(RoundedRectangle(cornerRadius: 10))
-        .onChange(of: set.weightKg) { newKg in
-            if focusedField != .weight {
-                weightText = newKg > 0 ? WeightFormatter.formatKg(newKg, unit: unit) : ""
-            }
+        .onChange(of: set) { new in
+            if focusedField != .weight { weightText = Self.weightText(new, unit: unit) }
+            if focusedField != .reps { repsText = Self.countText(new, track: track) }
         }
-        .onChange(of: set.reps) { newReps in
-            if focusedField != .reps && track != .duration {
-                repsText = newReps > 0 ? "\(newReps)" : ""
-            }
-        }
-        .onChange(of: set.durationSec) { newSec in
-            if focusedField != .reps && track == .duration {
-                repsText = newSec > 0 ? "\(newSec)" : ""
-            }
+        .onChange(of: focusedField) { field in
+            if field != .weight { weightText = Self.weightText(set, unit: unit) }
+            if field != .reps { repsText = Self.countText(set, track: track) }
         }
         .contextMenu {
             if canPlates { Button(action: onOpenPlates) { Label("Plate calculator", systemImage: "scalemass") } }

@@ -45,10 +45,10 @@ public struct StatsView: View {
             .compatNavigationDestination(item: $selectedWorkoutId) { wid in
                 WorkoutSummaryView(workoutId: wid)
             }
-            .sheet(isPresented: $showingWeakSpot) {
-                WeakSpotSheet(days: selectedDays == 0 ? 7 : selectedDays) { started in
+            .sheet(isPresented: $showingWeakSpot, onDismiss: { appState.sheetClosed() }) {
+                WeakSpotSheet(days: selectedDays == 0 ? 7 : selectedDays) { toStart in
+                    if let toStart { appState.whenSheetCloses { appState.startWorkout(from: toStart) } }
                     showingWeakSpot = false
-                    if started { appState.presentingActiveWorkout = true }
                 }
                 .environmentObject(appState)
                 .environment(\.ironLogPalette, palette)
