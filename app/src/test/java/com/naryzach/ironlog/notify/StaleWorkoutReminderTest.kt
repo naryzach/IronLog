@@ -7,6 +7,7 @@ import com.naryzach.ironlog.data.db.WorkoutExerciseFull
 import com.naryzach.ironlog.data.db.WorkoutFull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class StaleWorkoutReminderTest {
@@ -16,6 +17,16 @@ class StaleWorkoutReminderTest {
         assertEquals("1 hour", StaleWorkoutReminder.formatIdle(60 * 60_000L))
         assertEquals("1h 30m", StaleWorkoutReminder.formatIdle(90 * 60_000L))
         assertEquals("2 hours", StaleWorkoutReminder.formatIdle(120 * 60_000L))
+    }
+
+    @Test fun `a set timer only counts as activity until it has run for the reminder time`() {
+        val hour = 60 * 60_000L
+        assertNull(StaleWorkoutReminder.timerGraceMs(null, hour))
+        assertEquals(50 * 60_000L, StaleWorkoutReminder.timerGraceMs(10 * 60_000L, hour))
+        // forgotten: it has run as long as the reminder time, or longer, or is all but there
+        assertNull(StaleWorkoutReminder.timerGraceMs(hour, hour))
+        assertNull(StaleWorkoutReminder.timerGraceMs(3 * hour, hour))
+        assertNull(StaleWorkoutReminder.timerGraceMs(hour - 2_000L, hour))
     }
 
     @Test fun `baselineActivityTime picks latest of startedAt and completedAt`() {

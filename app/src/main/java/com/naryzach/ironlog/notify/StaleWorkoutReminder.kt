@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -165,6 +166,13 @@ object StaleWorkoutReminder {
             .apply()
     }
 
+    /**
+     * How much longer a set timer that has been running for [runningMs] counts as using the workout, or null when it
+     * doesn't (any more): one that has run for the whole reminder time [thresholdMs] has been forgotten.
+     */
+    internal fun timerGraceMs(runningMs: Long?, thresholdMs: Long): Long? =
+        runningMs?.let { thresholdMs - it }?.takeIf { it > 5_000L }
+
     internal fun formatIdle(idleMs: Long): String {
         val totalMinutes = (idleMs / 60_000L).coerceAtLeast(1L)
         val hours = totalMinutes / 60L
@@ -228,9 +236,16 @@ class StaleWorkoutWorker(context: Context, params: WorkerParameters) : Coroutine
 
         val thresholdMs = settings.staleWorkoutMinutes.coerceAtLeast(15) * 60_000L
 
-        // If a rest timer or set stopwatch is actively running, the workout is still in use.
-        if (c.restTimer.state.value != null || c.stopwatch.state.value != null) {
+        // A rest countdown ends by itself, so while one runs the workout is in use.
+        if (c.restTimer.state.value != null) {
             StaleWorkoutReminder.schedule(applicationContext, thresholdMs)
+            return Result.success()
+        }
+        // A set timer doesn't end by itself: a forgotten one must not hold the reminder off for good.
+        val timerRunningMs = c.stopwatch.state.value?.let { SystemClock.elapsedRealtime() - it.startedAt }
+        val timerGrace = StaleWorkoutReminder.timerGraceMs(timerRunningMs, thresholdMs)
+        if (timerGrace != null) {
+            StaleWorkoutReminder.schedule(applicationContext, timerGrace)
             return Result.success()
         }
 

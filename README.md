@@ -41,7 +41,7 @@ On Linux or macOS use `sh ./gradlew` in place of `gradlew.bat`.
 
 ```
 gradlew.bat :app:assembleDebug        # APK: app/build/outputs/apk/debug/app-debug.apk
-gradlew.bat :app:testDebugUnitTest    # 253 unit tests
+gradlew.bat :app:testDebugUnitTest    # 257 unit tests
 gradlew.bat :app:installDebug         # install on a connected device / emulator
 gradlew.bat :wear:installDebug        # install the watch app on a connected Wear OS watch / emulator
 gradlew.bat :wear:testDebugUnitTest   # 9 watch tests (guards that the two WearProtocol.kt copies match)
