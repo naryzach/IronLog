@@ -54,7 +54,10 @@ class MainActivity : ComponentActivity() {
 
         // Asking when a workout starts, rather than at install, means the person knows what the notification is for.
         lifecycleScope.launch {
-            combine(container.workouts.activeWorkout.map { it != null }, container.settings.settings.map { it.workoutNotification }) { active, on -> active && on }
+            combine(
+                container.workouts.activeWorkout.map { it != null },
+                container.settings.settings.map { it.workoutNotification || it.staleWorkoutReminder },
+            ) { active, on -> active && on }
                 .distinctUntilChanged()
                 .collect { wanted -> if (wanted) requestNotificationPermissionOnce() }
         }

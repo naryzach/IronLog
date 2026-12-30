@@ -38,6 +38,8 @@ class SettingsRepository(private val context: Context) {
         val prevSame = booleanPreferencesKey("previous_same_workout")
         val notif = booleanPreferencesKey("workout_notification")
         val notifRest = booleanPreferencesKey("notification_rest")
+        val staleReminder = booleanPreferencesKey("stale_workout_reminder")
+        val staleMinutes = intPreferencesKey("stale_workout_minutes")
         val pinStats = booleanPreferencesKey("pin_workout_stats")
         val pinFocusStats = booleanPreferencesKey("pin_focus_stats")
         val historyCompact = booleanPreferencesKey("history_compact")
@@ -117,6 +119,8 @@ class SettingsRepository(private val context: Context) {
             previousFromSameWorkout = this[K.prevSame] ?: false,
             workoutNotification = this[K.notif] ?: true,
             notificationRest = this[K.notifRest] ?: true,
+            staleWorkoutReminder = this[K.staleReminder] ?: true,
+            staleWorkoutMinutes = (this[K.staleMinutes] ?: 60).coerceIn(15, 240),
             pinWorkoutStats = this[K.pinStats] ?: true,
             pinFocusStats = this[K.pinFocusStats] ?: false,
             weightSteps = this[K.weightSteps(unit)]?.let(StepSizes::decodeWeight)?.takeIf { it.isNotEmpty() } ?: StepSizes.defaultWeight(unit),
@@ -183,6 +187,8 @@ class SettingsRepository(private val context: Context) {
     suspend fun setPreviousFromSameWorkout(on: Boolean) = store.edit { it[K.prevSame] = on }
     suspend fun setWorkoutNotification(on: Boolean) = store.edit { it[K.notif] = on }
     suspend fun setNotificationRest(on: Boolean) = store.edit { it[K.notifRest] = on }
+    suspend fun setStaleWorkoutReminder(on: Boolean) = store.edit { it[K.staleReminder] = on }
+    suspend fun setStaleWorkoutMinutes(minutes: Int) = store.edit { it[K.staleMinutes] = minutes.coerceIn(15, 240) }
     suspend fun setPinWorkoutStats(on: Boolean) = store.edit { it[K.pinStats] = on }
     suspend fun setPinFocusStats(on: Boolean) = store.edit { it[K.pinFocusStats] = on }
     /** The +/- sizes for [unit]'s weights, first one first; [steps] is cleaned up (see [StepSizes.cleanWeight]). */

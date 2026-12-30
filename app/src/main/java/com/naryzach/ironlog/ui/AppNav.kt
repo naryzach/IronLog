@@ -231,6 +231,15 @@ private fun StartButton(inProgress: Boolean, onClick: () -> Unit, modifier: Modi
     }
 }
 
+private fun NavHostController.openWorkout(id: String) {
+    val existing = runCatching { getBackStackEntry(Routes.WORKOUT) }.getOrNull()
+    if (existing != null && existing.arguments?.getString("id") == id) {
+        popBackStack(Routes.WORKOUT, inclusive = false)
+    } else {
+        navigate(Routes.workout(id)) { launchSingleTop = true }
+    }
+}
+
 @Composable
 fun AppNav(openWorkout: StateFlow<String?>, onOpenHandled: () -> Unit) {
     val nav = rememberNavController()
@@ -238,7 +247,7 @@ fun AppNav(openWorkout: StateFlow<String?>, onOpenHandled: () -> Unit) {
     val requested by openWorkout.collectAsStateWithLifecycle()
     LaunchedEffect(requested) {
         val id = requested ?: return@LaunchedEffect
-        nav.navigate(Routes.workout(id)) { launchSingleTop = true }
+        nav.openWorkout(id)
         onOpenHandled()
     }
     val entry by nav.currentBackStackEntryAsState()
@@ -256,14 +265,14 @@ fun AppNav(openWorkout: StateFlow<String?>, onOpenHandled: () -> Unit) {
                 // On the tab screens the raised button (and the Today card) already offer "resume".
                 if (a != null && route != Routes.WORKOUT && !onTab) {
                     val now by produceState(System.currentTimeMillis()) { while (true) { value = System.currentTimeMillis(); delay(1000) } }
-                    Surface(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().clickable { nav.navigate(Routes.workout(a.id)) }) {
+                    Surface(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().clickable { nav.openWorkout(a.id) }) {
                         // the bar's own color runs behind the system bar; the text and button stay clear of the gesture pill
                         Row(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 "${a.name} · ${Fmt.duration(now - a.startedAt)}", Modifier.weight(1f),
                                 color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.SemiBold,
                             )
-                            TextButton({ nav.navigate(Routes.workout(a.id)) }) { Text("Resume") }
+                            TextButton({ nav.openWorkout(a.id) }) { Text("Resume") }
                         }
                     }
                 }
@@ -343,9 +352,9 @@ fun AppNav(openWorkout: StateFlow<String?>, onOpenHandled: () -> Unit) {
                     exerciseId = e.arguments?.getString("id").orEmpty(),
                     onBack = { nav.popBackStack() },
                     onEdit = { nav.navigate(Routes.exerciseEdit(it)) },
-                    onAddedToWorkout = { nav.navigate(Routes.workout(it)) },
+                    onAddedToWorkout = { nav.openWorkout(it) },
                     onOpenSessions = { nav.navigate(Routes.exerciseSessions(it)) },
-                    onOpenWorkout = { nav.navigate(Routes.workout(it)) },
+                    onOpenWorkout = { nav.openWorkout(it) },
                 )
             }
             composable(
@@ -404,7 +413,7 @@ fun AppNav(openWorkout: StateFlow<String?>, onOpenHandled: () -> Unit) {
     if (onTab) {
         StartButton(
             inProgress = active != null,
-            onClick = { val a = active; if (a != null) nav.navigate(Routes.workout(a.id)) else showStart = true },
+            onClick = { val a = active; if (a != null) nav.openWorkout(a.id) else showStart = true },
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     }

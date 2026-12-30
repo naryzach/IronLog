@@ -255,24 +255,50 @@ fun WorkoutSettingsScreen(onBack: () -> Unit) {
                 SwitchRow("Show rest time in the notification", settings.notificationRest) {
                     scope.launch { c.settings.setNotificationRest(it) }
                 }
-                if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
-                    Text(
-                        "Notifications are turned off for IronLog in your phone's settings, so nothing will show.",
-                        Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    TextButton(
-                        {
-                            context.startActivity(
-                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            }
+            SwitchRow(
+                "Remind if workout is left running",
+                settings.staleWorkoutReminder,
+                "Sends a notification if an active workout hasn't been touched for a while so you don't forget to finish it.",
+            ) { scope.launch { c.settings.setStaleWorkoutReminder(it) } }
+            if (settings.staleWorkoutReminder) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Remind after inactivity", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf(
+                            30 to "30 min",
+                            45 to "45 min",
+                            60 to "1 hr",
+                            90 to "1.5 hr",
+                            120 to "2 hr",
+                            180 to "3 hr",
+                        ).forEach { (mins, label) ->
+                            FilterChip(
+                                selected = settings.staleWorkoutMinutes == mins,
+                                onClick = { scope.launch { c.settings.setStaleWorkoutMinutes(mins) } },
+                                label = { Text(label) },
                             )
-                        },
-                        Modifier.padding(horizontal = 8.dp),
-                    ) { Text("Open notification settings") }
+                        }
+                    }
                 }
+            }
+            if ((settings.workoutNotification || settings.staleWorkoutReminder) && !NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+                Text(
+                    "Notifications are turned off for IronLog in your phone's settings, so nothing will show.",
+                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                TextButton(
+                    {
+                        context.startActivity(
+                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    },
+                    Modifier.padding(horizontal = 8.dp),
+                ) { Text("Open notification settings") }
             }
         }
     }

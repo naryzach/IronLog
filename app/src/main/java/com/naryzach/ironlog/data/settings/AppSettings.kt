@@ -82,6 +82,10 @@ data class AppSettings(
     val workoutNotification: Boolean = true,
     /** The notification counts down the rest timer while one is running. */
     val notificationRest: Boolean = true,
+    /** Send a reminder notification if an active workout hasn't been touched for [staleWorkoutMinutes]. */
+    val staleWorkoutReminder: Boolean = true,
+    /** Minutes of inactivity before reminding that a workout is still running. */
+    val staleWorkoutMinutes: Int = 60,
     /** The duration / volume / sets tiles stay at the top of the workout while you scroll. */
     val pinWorkoutStats: Boolean = true,
     /** Pins the Volume / Reps / Sets bar at the top of Focus Mode. */
